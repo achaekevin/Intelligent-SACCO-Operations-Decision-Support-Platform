@@ -115,7 +115,7 @@ const Performance = () => {
                   type="date"
                   value={dateRange.startDate}
                   onChange={(e) => handleDateChange('startDate', e.target.value)}
-                  className="px-3 py-1.5 border border-ink-300 dark:border-ink-600 rounded-lg bg-white dark:bg-ink-900 text-ink-900 dark:text-ink-100 text-sm focus:ring-2 focus:ring-teal-500 focus:border-transparent"
+                  className="px-3 py-1.5 border border-ink-300 dark:border-ink-600 rounded-lg bg-white dark:bg-ink-900 text-ink-900 dark:text-ink-100 text-sm focus:ring-2 focus:ring-[#79563F] focus:border-transparent"
                 />
               </div>
               <div className="flex items-center gap-2">
@@ -124,7 +124,7 @@ const Performance = () => {
                   type="date"
                   value={dateRange.endDate}
                   onChange={(e) => handleDateChange('endDate', e.target.value)}
-                  className="px-3 py-1.5 border border-ink-300 dark:border-ink-600 rounded-lg bg-white dark:bg-ink-900 text-ink-900 dark:text-ink-100 text-sm focus:ring-2 focus:ring-teal-500 focus:border-transparent"
+                  className="px-3 py-1.5 border border-ink-300 dark:border-ink-600 rounded-lg bg-white dark:bg-ink-900 text-ink-900 dark:text-ink-100 text-sm focus:ring-2 focus:ring-[#79563F] focus:border-transparent"
                 />
               </div>
             </div>
@@ -136,8 +136,8 @@ const Performance = () => {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-6 gap-3 sm:gap-4 mb-6">
         <Card className="p-4">
           <div className="flex items-center gap-3">
-            <div className="p-3 bg-blue-50 dark:bg-blue-900/20 rounded-xl">
-              <BarChart3 className="text-blue-600" size={24} />
+            <div className="p-3 bg-[#FAF7F1] border border-[#E8E1D8] dark:bg-[#493326]/20 rounded-xl">
+              <BarChart3 className="text-[#493326]" size={24} />
             </div>
             <div>
               <div className="text-2xl font-bold text-ink-900 dark:text-ink-100">
@@ -152,8 +152,8 @@ const Performance = () => {
 
         <Card className="p-4">
           <div className="flex items-center gap-3">
-            <div className="p-3 bg-purple-50 dark:bg-purple-900/20 rounded-xl">
-              <Users className="text-purple-600" size={24} />
+            <div className="p-3 bg-[#F1ECE4] border border-[#D7BE9D] dark:bg-[#79563F]/20 rounded-xl">
+              <Users className="text-[#79563F]" size={24} />
             </div>
             <div>
               <div className="text-2xl font-bold text-ink-900 dark:text-ink-100">
@@ -168,11 +168,11 @@ const Performance = () => {
 
         <Card className="p-4">
           <div className="flex items-center gap-3">
-            <div className="p-3 bg-green-50 dark:bg-green-900/20 rounded-xl">
-              <TrendingUp className="text-green-600" size={24} />
+            <div className="p-3 bg-success-light dark:bg-green-900/20 rounded-xl">
+              <TrendingUp className="text-success" size={24} />
             </div>
             <div>
-              <div className="text-2xl font-bold text-green-600 dark:text-green-400">
+              <div className="text-2xl font-bold text-success dark:text-green-400">
                 {formatKES(summary.totalDeposits)}
               </div>
               <div className="text-xs text-ink-500 dark:text-ink-400">
@@ -184,11 +184,11 @@ const Performance = () => {
 
         <Card className="p-4">
           <div className="flex items-center gap-3">
-            <div className="p-3 bg-orange-50 dark:bg-orange-900/20 rounded-xl">
-              <DollarSign className="text-orange-600" size={24} />
+            <div className="p-3 bg-warning-light dark:bg-orange-900/20 rounded-xl">
+              <DollarSign className="text-warning" size={24} />
             </div>
             <div>
-              <div className="text-2xl font-bold text-orange-600 dark:text-orange-400">
+              <div className="text-2xl font-bold text-warning dark:text-orange-400">
                 {formatKES(summary.totalWithdrawals)}
               </div>
               <div className="text-xs text-ink-500 dark:text-ink-400">
@@ -200,11 +200,11 @@ const Performance = () => {
 
         <Card className="p-4">
           <div className="flex items-center gap-3">
-            <div className="p-3 bg-teal-50 dark:bg-teal-900/20 rounded-xl">
-              <CheckCircle className="text-teal-600" size={24} />
+            <div className="p-3 bg-[#FAF7F1] border border-[#E8E1D8] dark:bg-[#493326]/20 rounded-xl">
+              <CheckCircle className="text-[#493326]" size={24} />
             </div>
             <div>
-              <div className="text-2xl font-bold text-teal-600 dark:text-teal-400">
+              <div className="text-2xl font-bold text-[#493326] dark:text-[#D7BE9D]">
                 {summary.successRate}%
               </div>
               <div className="text-xs text-ink-500 dark:text-ink-400">
@@ -216,8 +216,8 @@ const Performance = () => {
 
         <Card className="p-4">
           <div className="flex items-center gap-3">
-            <div className="p-3 bg-yellow-50 dark:bg-yellow-900/20 rounded-xl">
-              <Clock className="text-yellow-600" size={24} />
+            <div className="p-3 bg-warning-light dark:bg-yellow-900/20 rounded-xl">
+              <Clock className="text-warning" size={24} />
             </div>
             <div>
               <div className="text-2xl font-bold text-ink-900 dark:text-ink-100">
@@ -256,21 +256,21 @@ const Performance = () => {
                     {formatNumber(summary.totalTransactions)}
                   </span>
                 </div>
-                <div className="flex justify-between items-center p-3 bg-green-50 dark:bg-green-900/20 rounded-lg">
+                <div className="flex justify-between items-center p-3 bg-success-light dark:bg-green-900/20 rounded-lg">
                   <span className="text-sm text-ink-600 dark:text-ink-400">Total Deposits</span>
-                  <span className="font-semibold text-green-600 dark:text-green-400">
+                  <span className="font-semibold text-success dark:text-green-400">
                     {formatKES(summary.totalDeposits)}
                   </span>
                 </div>
-                <div className="flex justify-between items-center p-3 bg-orange-50 dark:bg-orange-900/20 rounded-lg">
+                <div className="flex justify-between items-center p-3 bg-warning-light dark:bg-orange-900/20 rounded-lg">
                   <span className="text-sm text-ink-600 dark:text-ink-400">Total Withdrawals</span>
-                  <span className="font-semibold text-orange-600 dark:text-orange-400">
+                  <span className="font-semibold text-warning dark:text-orange-400">
                     {formatKES(summary.totalWithdrawals)}
                   </span>
                 </div>
-                <div className="flex justify-between items-center p-3 bg-teal-50 dark:bg-teal-900/20 rounded-lg">
+                <div className="flex justify-between items-center p-3 bg-[#FAF7F1] border border-[#E8E1D8] dark:bg-[#493326]/20 rounded-lg">
                   <span className="text-sm text-ink-600 dark:text-ink-400">Net Cash Flow</span>
-                  <span className="font-semibold text-teal-600 dark:text-teal-400">
+                  <span className="font-semibold text-[#493326] dark:text-[#D7BE9D]">
                     {formatKES(summary.totalDeposits - summary.totalWithdrawals)}
                   </span>
                 </div>
@@ -286,7 +286,7 @@ const Performance = () => {
               <div className="space-y-3">
                 <div className="flex justify-between items-center p-3 bg-ink-50 dark:bg-ink-900/50 rounded-lg">
                   <span className="text-sm text-ink-600 dark:text-ink-400">Success Rate</span>
-                  <span className="font-semibold text-teal-600 dark:text-teal-400">
+                  <span className="font-semibold text-[#493326] dark:text-[#D7BE9D]">
                     {summary.successRate}%
                   </span>
                 </div>
@@ -296,15 +296,15 @@ const Performance = () => {
                     {formatNumber(summary.rejectedCount)}
                   </span>
                 </div>
-                <div className="flex justify-between items-center p-3 bg-yellow-50 dark:bg-yellow-900/20 rounded-lg">
+                <div className="flex justify-between items-center p-3 bg-warning-light dark:bg-yellow-900/20 rounded-lg">
                   <span className="text-sm text-ink-600 dark:text-ink-400">Avg Processing Time</span>
-                  <span className="font-semibold text-yellow-600 dark:text-yellow-400">
+                  <span className="font-semibold text-warning dark:text-yellow-400">
                     {summary.avgProcessingTime.toFixed(1)} minutes
                   </span>
                 </div>
-                <div className="flex justify-between items-center p-3 bg-purple-50 dark:bg-purple-900/20 rounded-lg">
+                <div className="flex justify-between items-center p-3 bg-[#F1ECE4] border border-[#D7BE9D] dark:bg-[#79563F]/20 rounded-lg">
                   <span className="text-sm text-ink-600 dark:text-ink-400">Unique Members Served</span>
-                  <span className="font-semibold text-purple-600 dark:text-purple-400">
+                  <span className="font-semibold text-[#79563F] dark:text-[#D7BE9D]">
                     {formatNumber(summary.totalUniqueMembers)}
                   </span>
                 </div>
@@ -364,10 +364,10 @@ const Performance = () => {
                     <td className="px-4 py-3 text-sm text-right text-ink-900 dark:text-ink-100">
                       {formatNumber(day.uniqueMembers)}
                     </td>
-                    <td className="px-4 py-3 text-sm text-right text-green-600 dark:text-green-400 font-semibold">
+                    <td className="px-4 py-3 text-sm text-right text-success dark:text-green-400 font-semibold">
                       {formatKES(day.deposits)}
                     </td>
-                    <td className="px-4 py-3 text-sm text-right text-orange-600 dark:text-orange-400 font-semibold">
+                    <td className="px-4 py-3 text-sm text-right text-warning dark:text-orange-400 font-semibold">
                       {formatKES(day.withdrawals)}
                     </td>
                     <td className="px-4 py-3 text-sm text-right text-ink-600 dark:text-ink-400">

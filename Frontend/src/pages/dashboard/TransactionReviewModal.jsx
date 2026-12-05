@@ -48,13 +48,13 @@ const TransactionReviewModal = ({ transaction, onClose, onComplete }) => {
   };
 
   return (
-    <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+    <div className="fixed inset-0 bg-[#292521]/50 z-50 flex items-center justify-center p-4">
       <div className="bg-white dark:bg-ink-800 rounded-2xl shadow-2xl w-full max-w-lg overflow-hidden">
         {/* Header */}
         <div className="p-6 border-b border-ink-200 dark:border-ink-700 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="p-2 bg-yellow-50 dark:bg-yellow-900/20 rounded-lg">
-              <AlertCircle className="text-yellow-600" size={24} />
+            <div className="p-2 bg-warning-light dark:bg-yellow-900/20 rounded-lg">
+              <AlertCircle className="text-warning" size={24} />
             </div>
             <div>
               <h2 className="text-xl font-bold text-ink-900 dark:text-ink-100">
@@ -103,8 +103,8 @@ const TransactionReviewModal = ({ transaction, onClose, onComplete }) => {
               <span
                 className={`px-3 py-1 rounded-full text-sm font-semibold ${
                   transaction.type === 'deposit'
-                    ? 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300'
-                    : 'bg-orange-100 text-orange-800 dark:bg-orange-900/30 dark:text-orange-300'
+                    ? 'bg-success-light text-success dark:bg-green-900/30 dark:text-green-300'
+                    : 'bg-warning-light text-warning dark:bg-orange-900/30 dark:text-orange-300'
                 }`}
               >
                 {transaction.type}
@@ -116,8 +116,8 @@ const TransactionReviewModal = ({ transaction, onClose, onComplete }) => {
               <span
                 className={`text-xl font-bold ${
                   transaction.type === 'deposit'
-                    ? 'text-green-600 dark:text-green-400'
-                    : 'text-orange-600 dark:text-orange-400'
+                    ? 'text-success dark:text-green-400'
+                    : 'text-warning dark:text-orange-400'
                 }`}
               >
                 {transaction.type === 'deposit' ? '+' : '-'}
@@ -161,13 +161,13 @@ const TransactionReviewModal = ({ transaction, onClose, onComplete }) => {
                 onClick={() => setAction('approve')}
                 className={`p-4 rounded-xl border-2 transition-all ${
                   action === 'approve'
-                    ? 'border-green-500 bg-green-50 dark:bg-green-900/20'
-                    : 'border-ink-200 dark:border-ink-700 hover:border-green-300 dark:hover:border-green-700'
+                    ? 'border-[#287A52] bg-success-light dark:bg-green-900/20'
+                    : 'border-ink-200 dark:border-ink-700 hover:border-[#287A52]/50 dark:hover:border-green-700'
                 }`}
               >
                 <CheckCircle
                   className={`mx-auto mb-2 ${
-                    action === 'approve' ? 'text-green-600' : 'text-ink-400'
+                    action === 'approve' ? 'text-success' : 'text-ink-400'
                   }`}
                   size={32}
                 />
@@ -180,13 +180,13 @@ const TransactionReviewModal = ({ transaction, onClose, onComplete }) => {
                 onClick={() => setAction('reject')}
                 className={`p-4 rounded-xl border-2 transition-all ${
                   action === 'reject'
-                    ? 'border-red-500 bg-red-50 dark:bg-red-900/20'
-                    : 'border-ink-200 dark:border-ink-700 hover:border-red-300 dark:hover:border-red-700'
+                    ? 'border-[#B42318] bg-danger-light dark:bg-red-900/20'
+                    : 'border-ink-200 dark:border-ink-700 hover:border-[#B42318]/50 dark:hover:border-red-700'
                 }`}
               >
                 <XCircle
                   className={`mx-auto mb-2 ${
-                    action === 'reject' ? 'text-red-600' : 'text-ink-400'
+                    action === 'reject' ? 'text-danger' : 'text-ink-400'
                   }`}
                   size={32}
                 />
@@ -203,7 +203,7 @@ const TransactionReviewModal = ({ transaction, onClose, onComplete }) => {
               htmlFor="review-notes"
               className="block text-sm font-semibold text-ink-700 dark:text-ink-300 mb-2"
             >
-              Notes {action === 'reject' && <span className="text-red-500">*</span>}
+              Notes {action === 'reject' && <span className="text-danger">*</span>}
             </label>
             <textarea
               id="review-notes"
@@ -215,7 +215,7 @@ const TransactionReviewModal = ({ transaction, onClose, onComplete }) => {
                   : 'Add any notes (optional)...'
               }
               rows={3}
-              className="w-full px-4 py-2.5 border border-ink-300 dark:border-ink-600 rounded-lg bg-white dark:bg-ink-900 text-ink-900 dark:text-ink-100 placeholder-ink-400 focus:ring-2 focus:ring-yellow-500 focus:border-transparent resize-none"
+              className="w-full px-4 py-2.5 border border-ink-300 dark:border-ink-600 rounded-lg bg-white dark:bg-ink-900 text-ink-900 dark:text-ink-100 placeholder-ink-400 focus:ring-2 focus:ring-[#79563F] focus:border-transparent resize-none"
             />
           </div>
         </div>

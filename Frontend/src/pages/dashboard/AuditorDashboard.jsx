@@ -140,51 +140,51 @@ const AuditorDashboard = () => {
       </div>
 
       {/* Auditor Navigation Toolbar */}
-      <Card className="p-4 bg-slate-900 text-white rounded-xl shadow-lg border border-slate-800">
-        <h3 className="text-sm font-semibold text-slate-300 mb-3 uppercase tracking-wider">
+      <Card className="p-4 bg-[#493326] text-white rounded-xl border border-[#3A271C]">
+        <h3 className="text-sm font-semibold text-[#D7BE9D] mb-3 uppercase tracking-wider">
           Compliance & Audit Tools
         </h3>
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
           <button
             onClick={() => navigate('/accounting/trial-balance')}
-            className="flex flex-col items-center justify-center p-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 transition border border-slate-700/50"
+            className="flex flex-col items-center justify-center p-3 rounded-lg bg-[#5E4232] hover:bg-[#79563F] text-[#FAF7F1] transition border border-[#D7BE9D]/30"
           >
-            <Scale className="w-5 h-5 text-teal-400 mb-1" />
+            <Scale className="w-5 h-5 text-[#D7BE9D] mb-1" />
             <span className="text-xs font-medium">Trial Balance</span>
           </button>
           <button
             onClick={() => navigate('/accounting/ledgers')}
-            className="flex flex-col items-center justify-center p-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 transition border border-slate-700/50"
+            className="flex flex-col items-center justify-center p-3 rounded-lg bg-[#5E4232] hover:bg-[#79563F] text-[#FAF7F1] transition border border-[#D7BE9D]/30"
           >
-            <BookOpen className="w-5 h-5 text-blue-400 mb-1" />
+            <BookOpen className="w-5 h-5 text-[#D7BE9D] mb-1" />
             <span className="text-xs font-medium">General Ledger</span>
           </button>
           <button
             onClick={() => navigate('/accounting/balance-sheet')}
-            className="flex flex-col items-center justify-center p-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 transition border border-slate-700/50"
+            className="flex flex-col items-center justify-center p-3 rounded-lg bg-[#5E4232] hover:bg-[#79563F] text-[#FAF7F1] transition border border-[#D7BE9D]/30"
           >
-            <Landmark className="w-5 h-5 text-indigo-400 mb-1" />
+            <Landmark className="w-5 h-5 text-[#D7BE9D] mb-1" />
             <span className="text-xs font-medium">Balance Sheet</span>
           </button>
           <button
             onClick={() => navigate('/accounting/profit-and-loss')}
-            className="flex flex-col items-center justify-center p-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 transition border border-slate-700/50"
+            className="flex flex-col items-center justify-center p-3 rounded-lg bg-[#5E4232] hover:bg-[#79563F] text-[#FAF7F1] transition border border-[#D7BE9D]/30"
           >
-            <FileText className="w-5 h-5 text-amber-400 mb-1" />
+            <FileText className="w-5 h-5 text-[#D7BE9D] mb-1" />
             <span className="text-xs font-medium">Profit & Loss</span>
           </button>
           <button
             onClick={() => navigate('/audit')}
-            className="flex flex-col items-center justify-center p-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 transition border border-slate-700/50"
+            className="flex flex-col items-center justify-center p-3 rounded-lg bg-[#5E4232] hover:bg-[#79563F] text-[#FAF7F1] transition border border-[#D7BE9D]/30"
           >
-            <ShieldAlert className="w-5 h-5 text-rose-400 mb-1" />
+            <ShieldAlert className="w-5 h-5 text-[#D7BE9D] mb-1" />
             <span className="text-xs font-medium">Audit Logs</span>
           </button>
           <button
             onClick={() => navigate('/reports')}
-            className="flex flex-col items-center justify-center p-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 transition border border-slate-700/50"
+            className="flex flex-col items-center justify-center p-3 rounded-lg bg-[#5E4232] hover:bg-[#79563F] text-[#FAF7F1] transition border border-[#D7BE9D]/30"
           >
-            <FileSpreadsheet className="w-5 h-5 text-emerald-400 mb-1" />
+            <FileSpreadsheet className="w-5 h-5 text-[#D7BE9D] mb-1" />
             <span className="text-xs font-medium">Regulatory Brief</span>
           </button>
         </div>
@@ -196,10 +196,10 @@ const AuditorDashboard = () => {
           <Card className="p-4 sm:p-6">
             <div className="flex items-center justify-between mb-4">
               <div>
-                <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
+                <h2 className="text-lg font-bold text-[#292521] dark:text-ivory">
                   Security & Administrative Audit Logs
                 </h2>
-                <p className="text-xs text-slate-500">Real-time system events, role updates, and configuration changes</p>
+                <p className="text-xs text-[#746C64]">Real-time system events, role updates, and configuration changes</p>
               </div>
               <Button variant="ghost" size="sm" onClick={() => navigate('/audit')}>
                 Full Audit Trail
@@ -216,26 +216,26 @@ const AuditorDashboard = () => {
 
         <div>
           <Card className="p-4 sm:p-6">
-            <h3 className="text-md font-bold text-slate-900 dark:text-slate-100 mb-2 flex items-center gap-2">
-              <AlertOctagon className="w-4 h-4 text-amber-500" />
+            <h3 className="text-md font-bold text-[#292521] dark:text-ivory mb-2 flex items-center gap-2">
+              <AlertOctagon className="w-4 h-4 text-warning" />
               Recent Reversals & Exceptions
             </h3>
-            <p className="text-xs text-slate-500 mb-4">Transaction reversals subject to compliance audit</p>
+            <p className="text-xs text-[#746C64] mb-4">Transaction reversals subject to compliance audit</p>
             <div className="space-y-3">
               {reversals.length === 0 ? (
-                <p className="text-xs text-slate-500 py-4 text-center">No reversed transactions recorded.</p>
+                <p className="text-xs text-[#746C64] py-4 text-center">No reversed transactions recorded.</p>
               ) : (
                 reversals.map((item) => (
-                  <div key={item.id} className="p-3 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/40">
+                  <div key={item.id} className="p-3 rounded-lg bg-warning-light dark:bg-bronze-950/30 border border-[#D7BE9D] dark:border-bronze-800/40">
                     <div className="flex justify-between items-start mb-1">
-                      <span className="text-xs font-bold text-amber-900 dark:text-amber-200">{item.reference}</span>
-                      <span className="text-xs font-semibold text-amber-800 dark:text-amber-300">{formatKES(item.amount)}</span>
+                      <span className="text-xs font-bold text-[#493326] dark:text-[#D7BE9D]">{item.reference}</span>
+                      <span className="text-xs font-semibold text-warning">{formatKES(item.amount)}</span>
                     </div>
                     {item.reversedBy && (
-                      <p className="text-xs text-slate-600 dark:text-slate-400">Reversed by: {item.reversedBy}</p>
+                      <p className="text-xs text-[#746C64] dark:text-ink-400">Reversed by: {item.reversedBy}</p>
                     )}
                     {item.reason && (
-                      <p className="text-xs italic text-slate-500 mt-1">Reason: &ldquo;{item.reason}&rdquo;</p>
+                      <p className="text-xs italic text-[#746C64] mt-1">Reason: &ldquo;{item.reason}&rdquo;</p>
                     )}
                   </div>
                 ))

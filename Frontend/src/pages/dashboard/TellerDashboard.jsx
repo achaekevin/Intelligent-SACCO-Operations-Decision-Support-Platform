@@ -140,8 +140,8 @@ const TellerDashboard = () => {
       label: 'Type',
       render: (r) => (
         <span className={`px-2 py-1 rounded text-xs font-semibold ${
-          r.type === 'deposit' ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200' :
-          'bg-orange-100 text-orange-800 dark:bg-orange-900 dark:text-orange-200'
+          r.type === 'deposit' ? 'bg-success-light text-success' :
+          'bg-warning-light text-warning'
         }`}>
           {r.type}
         </span>
@@ -151,7 +151,7 @@ const TellerDashboard = () => {
       key: 'amount', 
       label: 'Amount', 
       render: (r) => (
-        <span className={r.type === 'deposit' ? 'text-green-600 font-semibold' : 'text-orange-600 font-semibold'}>
+        <span className={r.type === 'deposit' ? 'text-success font-semibold' : 'text-warning font-semibold'}>
           {r.type === 'deposit' ? '+' : '-'}{formatKES(r.amount)}
         </span>
       )
@@ -171,9 +171,9 @@ const TellerDashboard = () => {
       label: 'Status', 
       render: (r) => (
         <span className={`px-2 py-1 rounded text-xs font-semibold ${
-          r.status === 'completed' ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200' :
-          r.status === 'pending' ? 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200' :
-          'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200'
+          r.status === 'completed' ? 'bg-success-light text-success' :
+          r.status === 'pending' ? 'bg-warning-light text-warning' :
+          'bg-danger-light text-danger'
         }`}>
           {r.status}
         </span>
@@ -185,7 +185,7 @@ const TellerDashboard = () => {
       render: (r) => r.status === 'pending' ? (
         <button
           onClick={() => handleReviewTransaction(r)}
-          className="text-teal-600 hover:text-teal-700 text-sm font-medium"
+          className="text-[#493326] hover:text-[#79563F] text-sm font-medium"
         >
           Review
         </button>
@@ -329,78 +329,78 @@ const TellerDashboard = () => {
 
       {/* Quick Actions */}
       <div className="mb-6">
-        <h3 className="text-lg font-semibold text-ink-800 dark:text-ink-100 mb-4">Quick Actions</h3>
+        <h3 className="text-lg font-semibold text-[#292521] dark:text-ivory mb-4">Quick Actions</h3>
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-8 gap-3">
           <button
             onClick={() => navigate('/savings/deposit')}
-            className="flex flex-col items-center justify-center p-4 bg-green-50 dark:bg-green-900/20 border-2 border-green-200 dark:border-green-800 rounded-lg hover:bg-green-100 dark:hover:bg-green-900/30 transition-all hover:scale-105 active:scale-95"
+            className="flex flex-col items-center justify-center p-4 bg-[#FAF7F1] dark:bg-ink-800 border border-[#E8E1D8] dark:border-ink-700 rounded-xl hover:border-[#79563F] hover:bg-[#F1ECE4] transition-all"
           >
-            <TrendingUp className="text-green-600 mb-2" size={24} />
-            <span className="text-xs font-semibold text-green-900 dark:text-green-100 text-center">New Deposit</span>
+            <TrendingUp className="text-[#287A52] mb-2" size={24} />
+            <span className="text-xs font-semibold text-[#292521] dark:text-ivory text-center">New Deposit</span>
           </button>
 
           <button
             onClick={() => navigate('/savings/withdrawal')}
-            className="flex flex-col items-center justify-center p-4 bg-orange-50 dark:bg-orange-900/20 border-2 border-orange-200 dark:border-orange-800 rounded-lg hover:bg-orange-100 dark:hover:bg-orange-900/30 transition-all hover:scale-105 active:scale-95"
+            className="flex flex-col items-center justify-center p-4 bg-[#FAF7F1] dark:bg-ink-800 border border-[#E8E1D8] dark:border-ink-700 rounded-xl hover:border-[#79563F] hover:bg-[#F1ECE4] transition-all"
           >
-            <TrendingDown className="text-orange-600 mb-2" size={24} />
-            <span className="text-xs font-semibold text-orange-900 dark:text-orange-100 text-center">New Withdrawal</span>
+            <TrendingDown className="text-[#B7791F] mb-2" size={24} />
+            <span className="text-xs font-semibold text-[#292521] dark:text-ivory text-center">New Withdrawal</span>
           </button>
 
           <button
             onClick={() => navigate('/savings/transfer')}
-            className="flex flex-col items-center justify-center p-4 bg-blue-50 dark:bg-blue-900/20 border-2 border-blue-200 dark:border-blue-800 rounded-lg hover:bg-blue-100 dark:hover:bg-blue-900/30 transition-all hover:scale-105 active:scale-95"
+            className="flex flex-col items-center justify-center p-4 bg-[#FAF7F1] dark:bg-ink-800 border border-[#E8E1D8] dark:border-ink-700 rounded-xl hover:border-[#79563F] hover:bg-[#F1ECE4] transition-all"
           >
-            <ArrowRightLeft className="text-blue-600 mb-2" size={24} />
-            <span className="text-xs font-semibold text-blue-900 dark:text-blue-100 text-center">Transfer Funds</span>
+            <ArrowRightLeft className="text-[#493326] dark:text-[#D7BE9D] mb-2" size={24} />
+            <span className="text-xs font-semibold text-[#292521] dark:text-ivory text-center">Transfer Funds</span>
           </button>
 
           <button
             onClick={() => navigate('/members')}
-            className="flex flex-col items-center justify-center p-4 bg-purple-50 dark:bg-purple-900/20 border-2 border-purple-200 dark:border-purple-800 rounded-lg hover:bg-purple-100 dark:hover:bg-purple-900/30 transition-all hover:scale-105 active:scale-95"
+            className="flex flex-col items-center justify-center p-4 bg-[#FAF7F1] dark:bg-ink-800 border border-[#E8E1D8] dark:border-ink-700 rounded-xl hover:border-[#79563F] hover:bg-[#F1ECE4] transition-all"
           >
-            <Search className="text-purple-600 mb-2" size={24} />
-            <span className="text-xs font-semibold text-purple-900 dark:text-purple-100 text-center">Search Member</span>
+            <Search className="text-[#79563F] dark:text-[#D7BE9D] mb-2" size={24} />
+            <span className="text-xs font-semibold text-[#292521] dark:text-ivory text-center">Search Member</span>
           </button>
 
           <button
             onClick={() => window.print()}
-            className="flex flex-col items-center justify-center p-4 bg-gray-50 dark:bg-gray-900/20 border-2 border-gray-200 dark:border-gray-800 rounded-lg hover:bg-gray-100 dark:hover:bg-gray-900/30 transition-all hover:scale-105 active:scale-95"
+            className="flex flex-col items-center justify-center p-4 bg-[#FAF7F1] dark:bg-ink-800 border border-[#E8E1D8] dark:border-ink-700 rounded-xl hover:border-[#79563F] hover:bg-[#F1ECE4] transition-all"
           >
-            <Printer className="text-gray-600 mb-2" size={24} />
-            <span className="text-xs font-semibold text-gray-900 dark:text-gray-100 text-center">Print Receipt</span>
+            <Printer className="text-[#52677A] mb-2" size={24} />
+            <span className="text-xs font-semibold text-[#292521] dark:text-ivory text-center">Print Receipt</span>
           </button>
 
           <button
             onClick={() => setShowReceiptManagement(true)}
-            className="flex flex-col items-center justify-center p-4 bg-pink-50 dark:bg-pink-900/20 border-2 border-pink-200 dark:border-pink-800 rounded-lg hover:bg-pink-100 dark:hover:bg-pink-900/30 transition-all hover:scale-105 active:scale-95"
+            className="flex flex-col items-center justify-center p-4 bg-[#FAF7F1] dark:bg-ink-800 border border-[#E8E1D8] dark:border-ink-700 rounded-xl hover:border-[#79563F] hover:bg-[#F1ECE4] transition-all"
           >
-            <FileText className="text-pink-600 mb-2" size={24} />
-            <span className="text-xs font-semibold text-pink-900 dark:text-pink-100 text-center">Receipt Manager</span>
+            <FileText className="text-[#79563F] dark:text-[#D7BE9D] mb-2" size={24} />
+            <span className="text-xs font-semibold text-[#292521] dark:text-ivory text-center">Receipt Manager</span>
           </button>
 
           <button
             onClick={() => navigate('/transactions')}
-            className="flex flex-col items-center justify-center p-4 bg-indigo-50 dark:bg-indigo-900/20 border-2 border-indigo-200 dark:border-indigo-800 rounded-lg hover:bg-indigo-100 dark:hover:bg-indigo-900/30 transition-all hover:scale-105 active:scale-95"
+            className="flex flex-col items-center justify-center p-4 bg-[#FAF7F1] dark:bg-ink-800 border border-[#E8E1D8] dark:border-ink-700 rounded-xl hover:border-[#79563F] hover:bg-[#F1ECE4] transition-all"
           >
-            <List className="text-indigo-600 mb-2" size={24} />
-            <span className="text-xs font-semibold text-indigo-900 dark:text-indigo-100 text-center">View Transactions</span>
+            <List className="text-[#493326] dark:text-[#D7BE9D] mb-2" size={24} />
+            <span className="text-xs font-semibold text-[#292521] dark:text-ivory text-center">View Transactions</span>
           </button>
 
           <button
             onClick={() => navigate('/loans/repayment')}
-            className="flex flex-col items-center justify-center p-4 bg-yellow-50 dark:bg-yellow-900/20 border-2 border-yellow-200 dark:border-yellow-800 rounded-lg hover:bg-yellow-100 dark:hover:bg-yellow-900/30 transition-all hover:scale-105 active:scale-95"
+            className="flex flex-col items-center justify-center p-4 bg-[#FAF7F1] dark:bg-ink-800 border border-[#E8E1D8] dark:border-ink-700 rounded-xl hover:border-[#79563F] hover:bg-[#F1ECE4] transition-all"
           >
-            <HandCoins className="text-yellow-600 mb-2" size={24} />
-            <span className="text-xs font-semibold text-yellow-900 dark:text-yellow-100 text-center">Loan Repayment</span>
+            <HandCoins className="text-[#79563F] dark:text-[#D7BE9D] mb-2" size={24} />
+            <span className="text-xs font-semibold text-[#292521] dark:text-ivory text-center">Loan Repayment</span>
           </button>
 
           <button
             onClick={() => navigate('/savings/open-account')}
-            className="flex flex-col items-center justify-center p-4 bg-teal-50 dark:bg-teal-900/20 border-2 border-teal-200 dark:border-teal-800 rounded-lg hover:bg-teal-100 dark:hover:bg-teal-900/30 transition-all hover:scale-105 active:scale-95"
+            className="flex flex-col items-center justify-center p-4 bg-[#493326] border border-[#493326] rounded-xl hover:bg-[#5E4232] transition-all"
           >
-            <PlusCircle className="text-teal-600 mb-2" size={24} />
-            <span className="text-xs font-semibold text-teal-900 dark:text-teal-100 text-center">Open Account</span>
+            <PlusCircle className="text-[#FAF7F1] mb-2" size={24} />
+            <span className="text-xs font-semibold text-[#FAF7F1] text-center">Open Account</span>
           </button>
         </div>
       </div>
@@ -409,40 +409,40 @@ const TellerDashboard = () => {
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4">
         <button
           onClick={() => setShowCashCounting(true)}
-          className="p-4 bg-white dark:bg-ink-800 border-2 border-ink-200 dark:border-ink-700 rounded-lg hover:shadow-md transition-all flex items-center gap-3"
+          className="p-4 bg-white dark:bg-ink-800 border border-[#E8E1D8] dark:border-ink-700 rounded-xl hover:border-[#79563F] shadow-card transition-all flex items-center gap-3"
         >
-          <div className="p-3 bg-purple-50 dark:bg-purple-900/20 rounded-lg">
-            <Wallet className="text-purple-600" size={24} />
+          <div className="p-3 bg-[#FAF7F1] border border-[#E8E1D8] dark:bg-bronze-900/30 rounded-lg">
+            <Wallet className="text-[#493326] dark:text-[#D7BE9D]" size={24} />
           </div>
           <div className="flex-1 text-left">
-            <div className="font-semibold text-ink-900 dark:text-ink-100">Cash Counting</div>
-            <div className="text-xs text-ink-500 dark:text-ink-400">Reconcile today's cash</div>
+            <div className="font-semibold text-[#292521] dark:text-ivory">Cash Counting</div>
+            <div className="text-xs text-[#746C64] dark:text-ink-400">Reconcile today's cash</div>
           </div>
         </button>
 
         <button
           onClick={handleDownloadEODReport}
-          className="p-4 bg-white dark:bg-ink-800 border-2 border-ink-200 dark:border-ink-700 rounded-lg hover:shadow-md transition-all flex items-center gap-3"
+          className="p-4 bg-white dark:bg-ink-800 border border-[#E8E1D8] dark:border-ink-700 rounded-xl hover:border-[#79563F] shadow-card transition-all flex items-center gap-3"
         >
-          <div className="p-3 bg-blue-50 dark:bg-blue-900/20 rounded-lg">
-            <Download className="text-blue-600" size={24} />
+          <div className="p-3 bg-[#FAF7F1] border border-[#E8E1D8] dark:bg-bronze-900/30 rounded-lg">
+            <Download className="text-[#79563F] dark:text-[#D7BE9D]" size={24} />
           </div>
           <div className="flex-1 text-left">
-            <div className="font-semibold text-ink-900 dark:text-ink-100">Download EOD Report</div>
-            <div className="text-xs text-ink-500 dark:text-ink-400">End of day summary</div>
+            <div className="font-semibold text-[#292521] dark:text-ivory">Download EOD Report</div>
+            <div className="text-xs text-[#746C64] dark:text-ink-400">End of day summary</div>
           </div>
         </button>
 
         <button
           onClick={() => navigate('/teller/performance')}
-          className="p-4 bg-white dark:bg-ink-800 border-2 border-ink-200 dark:border-ink-700 rounded-lg hover:shadow-md transition-all flex items-center gap-3"
+          className="p-4 bg-white dark:bg-ink-800 border border-[#E8E1D8] dark:border-ink-700 rounded-xl hover:border-[#79563F] shadow-card transition-all flex items-center gap-3"
         >
-          <div className="p-3 bg-green-50 dark:bg-green-900/20 rounded-lg">
-            <BarChart3 className="text-green-600" size={24} />
+          <div className="p-3 bg-[#EAF5EF] dark:bg-bronze-900/30 rounded-lg">
+            <BarChart3 className="text-[#287A52]" size={24} />
           </div>
           <div className="flex-1 text-left">
-            <div className="font-semibold text-ink-900 dark:text-ink-100">View Performance</div>
-            <div className="text-xs text-ink-500 dark:text-ink-400">Analytics & metrics</div>
+            <div className="font-semibold text-[#292521] dark:text-ivory">View Performance</div>
+            <div className="text-xs text-[#746C64] dark:text-ink-400">Analytics & metrics</div>
           </div>
         </button>
       </div>

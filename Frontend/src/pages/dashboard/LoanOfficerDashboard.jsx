@@ -83,8 +83,8 @@ const LoanOfficerDashboard = () => {
       label: 'Guarantors',
       render: (r) => (
         <span className={`px-2 py-0.5 rounded text-xs font-medium ${
-          r.guarantorsStatus === 'VERIFIED' ? 'bg-emerald-100 text-emerald-800 dark:bg-emerald-900/40 dark:text-emerald-300' :
-          'bg-amber-100 text-amber-800 dark:bg-amber-900/40 dark:text-amber-300'
+          r.guarantorsStatus === 'VERIFIED' ? 'bg-success-light text-success' :
+          'bg-warning-light text-warning'
         }`}>
           {r.guarantorsStatus}
         </span>
@@ -178,51 +178,51 @@ const LoanOfficerDashboard = () => {
       </div>
 
       {/* Loan Officer Quick Command Toolbar */}
-      <Card className="p-4 bg-slate-900 text-white rounded-xl shadow-lg border border-slate-800">
-        <h3 className="text-sm font-semibold text-slate-300 mb-3 uppercase tracking-wider">
+      <Card className="p-4 bg-[#493326] text-white rounded-xl border border-[#3A271C]">
+        <h3 className="text-sm font-semibold text-[#D7BE9D] mb-3 uppercase tracking-wider">
           Credit Quick Action Desk
         </h3>
         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-3">
           <button
             onClick={() => navigate('/loans/apply')}
-            className="flex flex-col items-center justify-center p-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 transition border border-slate-700/50"
+            className="flex flex-col items-center justify-center p-3 rounded-lg bg-[#5E4232] hover:bg-[#79563F] text-[#FAF7F1] transition border border-[#D7BE9D]/30"
           >
-            <HandCoins className="w-5 h-5 text-teal-400 mb-1" />
+            <HandCoins className="w-5 h-5 text-[#D7BE9D] mb-1" />
             <span className="text-xs font-medium">New Application</span>
           </button>
           <button
             onClick={() => navigate('/loans?status=pending')}
-            className="flex flex-col items-center justify-center p-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 transition border border-slate-700/50"
+            className="flex flex-col items-center justify-center p-3 rounded-lg bg-[#5E4232] hover:bg-[#79563F] text-[#FAF7F1] transition border border-[#D7BE9D]/30"
           >
-            <Clock className="w-5 h-5 text-amber-400 mb-1" />
+            <Clock className="w-5 h-5 text-[#D7BE9D] mb-1" />
             <span className="text-xs font-medium">Credit Reviews</span>
           </button>
           <button
             onClick={() => navigate('/loans/guarantors')}
-            className="flex flex-col items-center justify-center p-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 transition border border-slate-700/50"
+            className="flex flex-col items-center justify-center p-3 rounded-lg bg-[#5E4232] hover:bg-[#79563F] text-[#FAF7F1] transition border border-[#D7BE9D]/30"
           >
-            <UserCheck className="w-5 h-5 text-blue-400 mb-1" />
+            <UserCheck className="w-5 h-5 text-[#D7BE9D] mb-1" />
             <span className="text-xs font-medium">Guarantors</span>
           </button>
           <button
             onClick={() => navigate('/loans/repayment')}
-            className="flex flex-col items-center justify-center p-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 transition border border-slate-700/50"
+            className="flex flex-col items-center justify-center p-3 rounded-lg bg-[#5E4232] hover:bg-[#79563F] text-[#FAF7F1] transition border border-[#D7BE9D]/30"
           >
-            <DollarSign className="w-5 h-5 text-emerald-400 mb-1" />
+            <DollarSign className="w-5 h-5 text-[#D7BE9D] mb-1" />
             <span className="text-xs font-medium">Loan Repayments</span>
           </button>
           <button
             onClick={() => navigate('/members/search')}
-            className="flex flex-col items-center justify-center p-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 transition border border-slate-700/50"
+            className="flex flex-col items-center justify-center p-3 rounded-lg bg-[#5E4232] hover:bg-[#79563F] text-[#FAF7F1] transition border border-[#D7BE9D]/30"
           >
-            <Search className="w-5 h-5 text-purple-400 mb-1" />
+            <Search className="w-5 h-5 text-[#D7BE9D] mb-1" />
             <span className="text-xs font-medium">Check Eligibility</span>
           </button>
           <button
             onClick={() => navigate('/reports')}
-            className="flex flex-col items-center justify-center p-3 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-100 transition border border-slate-700/50"
+            className="flex flex-col items-center justify-center p-3 rounded-lg bg-[#5E4232] hover:bg-[#79563F] text-[#FAF7F1] transition border border-[#D7BE9D]/30"
           >
-            <FileText className="w-5 h-5 text-rose-400 mb-1" />
+            <FileText className="w-5 h-5 text-[#D7BE9D] mb-1" />
             <span className="text-xs font-medium">Portfolio Reports</span>
           </button>
         </div>
@@ -235,10 +235,10 @@ const LoanOfficerDashboard = () => {
           <Card className="p-4 sm:p-6">
             <div className="flex items-center justify-between mb-4">
               <div>
-                <h2 className="text-lg font-bold text-slate-900 dark:text-slate-100">
+                <h2 className="text-lg font-bold text-[#292521] dark:text-ivory">
                   Loan Applications Awaiting Review
                 </h2>
-                <p className="text-xs text-slate-500">Requires credit assessment and guarantor verification</p>
+                <p className="text-xs text-[#746C64]">Requires credit assessment and guarantor verification</p>
               </div>
               <Button variant="ghost" size="sm" onClick={() => navigate('/loans?status=pending')}>
                 View All
@@ -256,26 +256,26 @@ const LoanOfficerDashboard = () => {
         {/* Portfolio Risk & Overdue Alerts Sidebar */}
         <div className="space-y-6">
           <Card className="p-4 sm:p-6">
-            <h3 className="text-md font-bold text-slate-900 dark:text-slate-100 mb-2 flex items-center gap-2">
-              <AlertTriangle className="w-4 h-4 text-amber-500" />
+            <h3 className="text-md font-bold text-[#292521] dark:text-ivory mb-2 flex items-center gap-2">
+              <AlertTriangle className="w-4 h-4 text-warning" />
               Overdue & Arrears Watchlist
             </h3>
-            <p className="text-xs text-slate-500 mb-4">Loans requiring immediate collection follow-up</p>
+            <p className="text-xs text-[#746C64] mb-4">Loans requiring immediate collection follow-up</p>
             <div className="space-y-3">
               {overdueLoans.length === 0 ? (
-                <p className="text-xs text-slate-500 py-4 text-center">No overdue loans in the system.</p>
+                <p className="text-xs text-[#746C64] py-4 text-center">No overdue loans in the system.</p>
               ) : (
                 overdueLoans.map((item) => (
-                  <div key={item.id} className="p-3 rounded-lg bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/40 flex justify-between items-center">
+                  <div key={item.id} className="p-3 rounded-lg bg-danger-light dark:bg-bronze-950/30 border border-[#B42318]/30 flex justify-between items-center">
                     <div>
-                      <p className="text-sm font-semibold text-rose-900 dark:text-rose-200">{item.memberName}</p>
-                      <p className="text-xs text-rose-700 dark:text-rose-400">{item.loanNumber} • {item.daysOverdue} days overdue</p>
+                      <p className="text-sm font-semibold text-danger">{item.memberName}</p>
+                      <p className="text-xs text-[#746C64]">{item.loanNumber} • {item.daysOverdue} days overdue</p>
                     </div>
                     <div className="text-right">
-                      <p className="text-sm font-bold text-rose-800 dark:text-rose-300">{formatKES(item.amountOverdue)}</p>
+                      <p className="text-sm font-bold text-danger">{formatKES(item.amountOverdue)}</p>
                       <button 
                         onClick={() => navigate(`/loans/${item.id}`)}
-                        className="text-xs font-semibold text-rose-600 dark:text-rose-400 hover:underline"
+                        className="text-xs font-semibold text-[#493326] hover:underline"
                       >
                         Follow Up
                       </button>
@@ -292,12 +292,12 @@ const LoanOfficerDashboard = () => {
           >
             <ResponsiveContainer width="100%" height={220}>
               <AreaChart data={portfolioTrend}>
-                <CartesianGrid strokeDasharray="3 3" opacity={0.2} />
-                <XAxis dataKey="month" />
-                <YAxis />
-                <Tooltip formatter={(value) => `${value}M KES`} />
-                <Area type="monotone" dataKey="Disbursed" stroke="#0ea5e9" fill="#0ea5e9" fillOpacity={0.2} />
-                <Area type="monotone" dataKey="Repaid" stroke="#10b981" fill="#10b981" fillOpacity={0.2} />
+                <CartesianGrid strokeDasharray="3 3" stroke="#E8E1D8" />
+                <XAxis dataKey="month" tick={{ fontSize: 11, fill: '#746C64' }} />
+                <YAxis tick={{ fontSize: 11, fill: '#746C64' }} />
+                <Tooltip formatter={(value) => `${value}M KES`} contentStyle={{ borderColor: '#E8E1D8', backgroundColor: '#FFFFFF', color: '#292521' }} />
+                <Area type="monotone" dataKey="Disbursed" stroke="#493326" fill="#D7BE9D" fillOpacity={0.35} />
+                <Area type="monotone" dataKey="Repaid" stroke="#287A52" fill="#EAF5EF" fillOpacity={0.5} />
               </AreaChart>
             </ResponsiveContainer>
           </ChartCard>

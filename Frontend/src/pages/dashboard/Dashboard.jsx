@@ -109,9 +109,9 @@ const Dashboard = () => {
       label: 'Status', 
       render: (r) => (
         <span className={`px-2 py-1 rounded text-xs font-semibold ${
-          r.status === 'completed' ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200' :
-          r.status === 'pending' ? 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200' :
-          'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200'
+          r.status === 'completed' ? 'bg-success-light text-success' :
+          r.status === 'pending' ? 'bg-warning-light text-warning' :
+          'bg-danger-light text-danger'
         }`}>
           {r.status}
         </span>
@@ -234,16 +234,16 @@ const Dashboard = () => {
               <AreaChart data={savingsGrowth}>
                 <defs>
                   <linearGradient id="savingsGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#0B4F4A" stopOpacity={0.35} />
-                    <stop offset="100%" stopColor="#0B4F4A" stopOpacity={0} />
+                    <stop offset="0%" stopColor="#493326" stopOpacity={0.28} />
+                    <stop offset="100%" stopColor="#493326" stopOpacity={0} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E5E7E6" />
-                <XAxis dataKey="month" tick={{ fontSize: 10 }} axisLine={false} tickLine={false} />
-                <YAxis tick={{ fontSize: 10 }} axisLine={false} tickLine={false} />
-                <Tooltip contentStyle={{ fontSize: 12 }} />
-                <Area type="monotone" dataKey="savings" name="Savings" stroke="#0B4F4A" strokeWidth={2} fill="url(#savingsGrad)" />
-                <Line type="monotone" dataKey="shareCapital" name="Share Capital" stroke="#D9A441" strokeWidth={2} dot={false} />
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E8E1D8" />
+                <XAxis dataKey="month" tick={{ fontSize: 10, fill: '#746C64' }} axisLine={false} tickLine={false} />
+                <YAxis tick={{ fontSize: 10, fill: '#746C64' }} axisLine={false} tickLine={false} />
+                <Tooltip contentStyle={{ fontSize: 12, borderColor: '#E8E1D8', backgroundColor: '#FFFFFF', color: '#292521' }} />
+                <Area type="monotone" dataKey="savings" name="Savings" stroke="#493326" strokeWidth={2} fill="url(#savingsGrad)" />
+                <Line type="monotone" dataKey="shareCapital" name="Share Capital" stroke="#79563F" strokeWidth={2} dot={false} />
                 <Legend wrapperStyle={{ fontSize: 11 }} />
               </AreaChart>
             </ResponsiveContainer>
@@ -254,15 +254,15 @@ const Dashboard = () => {
               <AreaChart data={memberGrowth}>
                 <defs>
                   <linearGradient id="memberGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#D9A441" stopOpacity={0.35} />
-                    <stop offset="100%" stopColor="#D9A441" stopOpacity={0} />
+                    <stop offset="0%" stopColor="#79563F" stopOpacity={0.28} />
+                    <stop offset="100%" stopColor="#79563F" stopOpacity={0} />
                   </linearGradient>
                 </defs>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E5E7E6" />
-                <XAxis dataKey="month" tick={{ fontSize: 10 }} axisLine={false} tickLine={false} />
-                <YAxis tick={{ fontSize: 10 }} axisLine={false} tickLine={false} />
-                <Tooltip contentStyle={{ fontSize: 12 }} />
-                <Area type="monotone" dataKey="members" stroke="#D9A441" strokeWidth={2} fill="url(#memberGrad)" />
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E8E1D8" />
+                <XAxis dataKey="month" tick={{ fontSize: 10, fill: '#746C64' }} axisLine={false} tickLine={false} />
+                <YAxis tick={{ fontSize: 10, fill: '#746C64' }} axisLine={false} tickLine={false} />
+                <Tooltip contentStyle={{ fontSize: 12, borderColor: '#E8E1D8', backgroundColor: '#FFFFFF', color: '#292521' }} />
+                <Area type="monotone" dataKey="members" stroke="#79563F" strokeWidth={2} fill="url(#memberGrad)" />
               </AreaChart>
             </ResponsiveContainer>
           </ChartCard>

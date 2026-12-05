@@ -96,11 +96,11 @@ const PendingApprovalsCard = () => {
 
   const getTypeColor = (type) => {
     const colors = {
-      large_withdrawal: 'text-orange-600 bg-orange-50 dark:bg-orange-900/20',
-      reversal: 'text-red-600 bg-red-50 dark:bg-red-900/20',
-      exceptional: 'text-purple-600 bg-purple-50 dark:bg-purple-900/20'
+      large_withdrawal: 'text-warning bg-warning-light dark:bg-yellow-900/20',
+      reversal: 'text-danger bg-danger-light dark:bg-red-900/20',
+      exceptional: 'text-[#493326] bg-[#FAF7F1] border border-[#E8E1D8] dark:bg-[#493326]/20'
     };
-    return colors[type] || 'text-gray-600 bg-gray-50 dark:bg-gray-900/20';
+    return colors[type] || 'text-[#746C64] bg-[#F1ECE4] dark:bg-ink-900/20';
   };
 
   const getStatusBadge = (status) => {
@@ -108,17 +108,17 @@ const PendingApprovalsCard = () => {
       pending: {
         icon: Clock,
         text: 'Pending',
-        class: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300'
+        class: 'bg-warning-light text-warning dark:bg-yellow-900/30 dark:text-yellow-300'
       },
       approved: {
         icon: CheckCircle,
         text: 'Approved',
-        class: 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300'
+        class: 'bg-success-light text-success dark:bg-green-900/30 dark:text-green-300'
       },
       rejected: {
         icon: XCircle,
         text: 'Rejected',
-        class: 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300'
+        class: 'bg-danger-light text-danger dark:bg-red-900/30 dark:text-red-300'
       }
     };
 
@@ -142,7 +142,7 @@ const PendingApprovalsCard = () => {
         <div className="flex items-center justify-between mb-4">
           <div>
             <h2 className="text-lg font-semibold text-ink-800 dark:text-ink-100 flex items-center gap-2">
-              <AlertCircle className="text-yellow-600" size={20} />
+              <AlertCircle className="text-warning" size={20} />
               Pending Approvals
             </h2>
             <p className="text-sm text-ink-500 dark:text-ink-400 mt-1">
@@ -171,7 +171,7 @@ const PendingApprovalsCard = () => {
             <select
               value={filter}
               onChange={(e) => setFilter(e.target.value)}
-              className="w-full px-3 py-2 text-sm border border-ink-300 dark:border-ink-600 rounded-lg bg-white dark:bg-ink-900 text-ink-900 dark:text-ink-100 focus:ring-2 focus:ring-teal-500 focus:border-transparent"
+              className="w-full px-3 py-2 text-sm border border-ink-300 dark:border-ink-600 rounded-lg bg-white dark:bg-ink-900 text-ink-900 dark:text-ink-100 focus:ring-2 focus:ring-[#79563F] focus:border-transparent"
             >
               <option value="all">All Types</option>
               <option value="large_withdrawal">Large Withdrawals</option>
@@ -188,7 +188,7 @@ const PendingApprovalsCard = () => {
             <select
               value={statusFilter}
               onChange={(e) => setStatusFilter(e.target.value)}
-              className="w-full px-3 py-2 text-sm border border-ink-300 dark:border-ink-600 rounded-lg bg-white dark:bg-ink-900 text-ink-900 dark:text-ink-100 focus:ring-2 focus:ring-teal-500 focus:border-transparent"
+              className="w-full px-3 py-2 text-sm border border-ink-300 dark:border-ink-600 rounded-lg bg-white dark:bg-ink-900 text-ink-900 dark:text-ink-100 focus:ring-2 focus:ring-[#79563F] focus:border-transparent"
             >
               <option value="pending">Pending Only</option>
               <option value="approved">Approved</option>
@@ -260,7 +260,7 @@ const PendingApprovalsCard = () => {
                       {/* Amount */}
                       <div className="flex items-center gap-2">
                         <DollarSign size={12} className="text-ink-400" />
-                        <span className="text-sm font-bold text-orange-600 dark:text-orange-400">
+                        <span className="text-sm font-bold text-[#79563F] dark:text-[#D7BE9D]">
                           {formatKES(approval.amount)}
                         </span>
                         {approval.reason && (
@@ -285,14 +285,14 @@ const PendingApprovalsCard = () => {
 
                       {/* Rejection Reason */}
                       {approval.status === 'rejected' && approval.rejectionReason && (
-                        <div className="mt-2 p-2 bg-red-50 dark:bg-red-900/20 rounded text-xs text-red-700 dark:text-red-300">
+                        <div className="mt-2 p-2 bg-danger-light dark:bg-red-900/20 rounded text-xs text-danger dark:text-red-300">
                           <strong>Rejected:</strong> {approval.rejectionReason}
                         </div>
                       )}
 
                       {/* Approval Info */}
                       {approval.status === 'approved' && approval.approvedBy && (
-                        <div className="mt-2 p-2 bg-green-50 dark:bg-green-900/20 rounded text-xs text-green-700 dark:text-green-300">
+                        <div className="mt-2 p-2 bg-success-light dark:bg-green-900/20 rounded text-xs text-success dark:text-green-300">
                           <strong>Approved by:</strong> {approval.approvedBy} on {formatDateTime(approval.approvedAt)}
                         </div>
                       )}
@@ -306,7 +306,7 @@ const PendingApprovalsCard = () => {
                     <Button
                       size="sm"
                       variant="outline"
-                      className="text-green-600 border-green-300 hover:bg-green-50 dark:hover:bg-green-900/20"
+                      className="text-success border-[#287A52]/30 hover:bg-success-light dark:hover:bg-green-900/20"
                       icon={CheckCircle}
                       onClick={() => handleApprove(approval.id)}
                     >
@@ -315,7 +315,7 @@ const PendingApprovalsCard = () => {
                     <Button
                       size="sm"
                       variant="outline"
-                      className="text-red-600 border-red-300 hover:bg-red-50 dark:hover:bg-red-900/20"
+                      className="text-danger border-[#B42318]/30 hover:bg-danger-light dark:hover:bg-red-900/20"
                       icon={XCircle}
                       onClick={() => handleReject(approval.id)}
                     >
@@ -337,13 +337,13 @@ const PendingApprovalsCard = () => {
               Showing {filteredCount} transaction{filteredCount !== 1 ? 's' : ''}
             </span>
             <div className="flex items-center gap-4">
-              <span className="text-yellow-600 dark:text-yellow-400 font-semibold">
+              <span className="text-warning dark:text-yellow-400 font-semibold">
                 {pendingCount} Pending
               </span>
-              <span className="text-green-600 dark:text-green-400 font-semibold">
+              <span className="text-success dark:text-green-400 font-semibold">
                 {approvals.filter(a => a.status === 'approved').length} Approved
               </span>
-              <span className="text-red-600 dark:text-red-400 font-semibold">
+              <span className="text-danger dark:text-red-400 font-semibold">
                 {approvals.filter(a => a.status === 'rejected').length} Rejected
               </span>
             </div>

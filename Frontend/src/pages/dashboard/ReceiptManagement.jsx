@@ -197,13 +197,13 @@ const ReceiptManagement = ({ onClose }) => {
   };
 
   return (
-    <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4 overflow-y-auto">
+    <div className="fixed inset-0 bg-[#292521]/50 z-50 flex items-center justify-center p-4 overflow-y-auto">
       <div className="bg-white dark:bg-ink-800 rounded-2xl max-w-6xl w-full max-h-[90vh] overflow-hidden flex flex-col">
         {/* Header */}
         <div className="p-6 border-b border-ink-200 dark:border-ink-700 flex items-center justify-between">
           <div>
             <h2 className="text-2xl font-bold text-ink-900 dark:text-ink-100 flex items-center gap-2">
-              <FileText size={24} className="text-teal-600" />
+              <FileText size={24} className="text-[#493326]" />
               Receipt Management
             </h2>
             <p className="text-sm text-ink-500 dark:text-ink-400 mt-1">
@@ -239,7 +239,7 @@ const ReceiptManagement = ({ onClose }) => {
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
                         placeholder="TXN-20260703-001 or Member name"
-                        className="w-full px-4 py-2.5 border border-ink-300 dark:border-ink-600 rounded-lg bg-white dark:bg-ink-900 text-ink-900 dark:text-ink-100 focus:ring-2 focus:ring-teal-500"
+                        className="w-full px-4 py-2.5 border border-ink-300 dark:border-ink-600 rounded-lg bg-white dark:bg-ink-900 text-ink-900 dark:text-ink-100 focus:ring-2 focus:ring-[#79563F]"
                       />
                     </div>
                     <Button
@@ -268,8 +268,8 @@ const ReceiptManagement = ({ onClose }) => {
                           onClick={() => handleSelectReceipt(receipt)}
                           className={`w-full p-3 rounded-lg border-2 text-left transition-all ${
                             selectedReceipt?.id === receipt.id
-                              ? 'border-teal-500 bg-teal-50 dark:bg-teal-900/20'
-                              : 'border-ink-200 dark:border-ink-700 hover:border-teal-300'
+                              ? 'border-[#493326] bg-[#FAF7F1] dark:bg-[#493326]/20'
+                              : 'border-ink-200 dark:border-ink-700 hover:border-[#D7BE9D]'
                           }`}
                         >
                           <div className="flex items-start justify-between">
@@ -285,7 +285,7 @@ const ReceiptManagement = ({ onClose }) => {
                               </div>
                             </div>
                             <div className="text-right">
-                              <div className="font-bold text-teal-600 dark:text-teal-400">
+                              <div className="font-bold text-[#493326] dark:text-[#D7BE9D]">
                                 {formatKES(receipt.amount)}
                               </div>
                               <div className="text-xs text-ink-500 mt-0.5">
@@ -314,7 +314,7 @@ const ReceiptManagement = ({ onClose }) => {
               ) : loadingReceipt ? (
                 <Card>
                   <div className="p-12 text-center">
-                    <RefreshCcw className="animate-spin mx-auto mb-4 text-teal-600" size={48} />
+                    <RefreshCcw className="animate-spin mx-auto mb-4 text-[#493326]" size={48} />
                     <p className="text-ink-600 dark:text-ink-400">Loading receipt...</p>
                   </div>
                 </Card>
@@ -325,21 +325,21 @@ const ReceiptManagement = ({ onClose }) => {
                     <Button
                       icon={Printer}
                       onClick={handlePrint}
-                      className="bg-blue-600 hover:bg-blue-700"
+                      className="bg-[#493326] hover:bg-[#3A281E]"
                     >
                       Print
                     </Button>
                     <Button
                       icon={Download}
                       onClick={handleDownloadPDF}
-                      className="bg-green-600 hover:bg-green-700"
+                      className="bg-[#79563F] hover:bg-[#624532]"
                     >
                       Download PDF
                     </Button>
                     <Button
                       icon={Mail}
                       onClick={() => setShowEmailModal(true)}
-                      className="bg-purple-600 hover:bg-purple-700"
+                      variant="secondary"
                     >
                       Email Receipt
                     </Button>
@@ -375,7 +375,7 @@ const ReceiptManagement = ({ onClose }) => {
 
                         {/* Receipt Type */}
                         <div className="text-center mb-6">
-                          <div className="inline-block px-4 py-2 bg-teal-100 dark:bg-teal-900/30 text-teal-800 dark:text-teal-300 rounded-lg font-semibold">
+                          <div className="inline-block px-4 py-2 bg-[#FAF7F1] border border-[#D7BE9D] dark:bg-[#493326]/30 text-[#493326] dark:text-[#D7BE9D] rounded-lg font-semibold">
                             {receiptData?.receipt?.type.toUpperCase()} RECEIPT
                           </div>
                         </div>
@@ -439,7 +439,7 @@ const ReceiptManagement = ({ onClose }) => {
                         {/* Amount */}
                         <div className="text-center py-6 border-t-2 border-b-2 border-dashed border-ink-300 my-6">
                           <div className="text-sm text-ink-600 dark:text-ink-400 mb-1">AMOUNT</div>
-                          <div className="text-4xl font-bold text-teal-600 dark:text-teal-400">
+                          <div className="text-4xl font-bold text-[#493326] dark:text-[#D7BE9D]">
                             {formatKES(receiptData?.receipt?.amount)}
                           </div>
                         </div>
@@ -448,7 +448,7 @@ const ReceiptManagement = ({ onClose }) => {
                         {receiptData?.receipt?.balanceAfter !== undefined && (
                           <div className="flex justify-between py-2 mb-6">
                             <span className="font-semibold text-ink-700 dark:text-ink-300">New Balance:</span>
-                            <span className="text-xl font-bold text-teal-600 dark:text-teal-400">
+                            <span className="text-xl font-bold text-[#493326] dark:text-[#D7BE9D]">
                               {formatKES(receiptData.receipt.balanceAfter)}
                             </span>
                           </div>
@@ -478,12 +478,12 @@ const ReceiptManagement = ({ onClose }) => {
 
       {/* Email Modal */}
       {showEmailModal && (
-        <div className="fixed inset-0 bg-black/50 z-[60] flex items-center justify-center p-4">
+        <div className="fixed inset-0 bg-[#292521]/50 z-[60] flex items-center justify-center p-4">
           <Card className="max-w-md w-full">
             <div className="p-6">
               <div className="flex items-center justify-between mb-4">
                 <h3 className="text-lg font-semibold text-ink-900 dark:text-ink-100 flex items-center gap-2">
-                  <Mail size={20} className="text-purple-600" />
+                  <Mail size={20} className="text-[#493326]" />
                   Email Receipt
                 </h3>
                 <button
@@ -504,7 +504,7 @@ const ReceiptManagement = ({ onClose }) => {
                     value={emailAddress}
                     onChange={(e) => setEmailAddress(e.target.value)}
                     placeholder="member@example.com"
-                    className="w-full px-4 py-2.5 border border-ink-300 dark:border-ink-600 rounded-lg bg-white dark:bg-ink-900 text-ink-900 dark:text-ink-100 focus:ring-2 focus:ring-purple-500"
+                    className="w-full px-4 py-2.5 border border-ink-300 dark:border-ink-600 rounded-lg bg-white dark:bg-ink-900 text-ink-900 dark:text-ink-100 focus:ring-2 focus:ring-[#79563F]"
                   />
                 </div>
 
@@ -519,7 +519,7 @@ const ReceiptManagement = ({ onClose }) => {
                   <Button
                     icon={Mail}
                     onClick={handleEmailReceipt}
-                    className="flex-1 bg-purple-600 hover:bg-purple-700"
+                    className="flex-1 bg-[#493326] hover:bg-[#3A281E]"
                   >
                     Send Email
                   </Button>

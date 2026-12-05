@@ -76,13 +76,13 @@ const CashCountingModal = ({ onClose, onSubmit, expectedCash }) => {
   };
 
   return (
-    <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+    <div className="fixed inset-0 bg-[#292521]/50 z-50 flex items-center justify-center p-4">
       <div className="bg-white dark:bg-ink-800 rounded-2xl shadow-2xl w-full max-w-2xl max-h-[90vh] overflow-hidden flex flex-col">
         {/* Header */}
         <div className="p-6 border-b border-ink-200 dark:border-ink-700 flex items-center justify-between">
           <div className="flex items-center gap-3">
-            <div className="p-2 bg-purple-50 dark:bg-purple-900/20 rounded-lg">
-              <Calculator className="text-purple-600" size={24} />
+            <div className="p-2 bg-[#FAF7F1] border border-[#E8E1D8] dark:bg-[#493326]/20 rounded-lg">
+              <Calculator className="text-[#493326]" size={24} />
             </div>
             <div>
               <h2 className="text-xl font-bold text-ink-900 dark:text-ink-100">
@@ -124,7 +124,7 @@ const CashCountingModal = ({ onClose, onSubmit, expectedCash }) => {
                         min="0"
                         value={counts[denom.value]}
                         onChange={(e) => handleCountChange(denom.value, e.target.value)}
-                        className="w-20 px-3 py-1.5 text-center border border-ink-300 dark:border-ink-600 rounded-lg bg-white dark:bg-ink-800 text-ink-900 dark:text-ink-100 focus:ring-2 focus:ring-purple-500 focus:border-transparent"
+                        className="w-20 px-3 py-1.5 text-center border border-ink-300 dark:border-ink-600 rounded-lg bg-white dark:bg-ink-800 text-ink-900 dark:text-ink-100 focus:ring-2 focus:ring-[#79563F] focus:border-transparent"
                       />
                       <span className="text-sm text-ink-500 dark:text-ink-400 w-24 text-right">
                         = {formatKES(denom.value * (counts[denom.value] || 0))}
@@ -136,7 +136,7 @@ const CashCountingModal = ({ onClose, onSubmit, expectedCash }) => {
             </div>
 
             {/* Summary */}
-            <div className="p-4 bg-gradient-to-r from-purple-50 to-blue-50 dark:from-purple-900/20 dark:to-blue-900/20 rounded-xl border border-purple-200 dark:border-purple-800">
+            <div className="p-4 bg-[#FAF7F1] dark:bg-[#493326]/20 rounded-xl border border-[#D7BE9D] dark:border-[#79563F]/40">
               <div className="space-y-2">
                 <div className="flex justify-between items-center">
                   <span className="text-sm font-medium text-ink-600 dark:text-ink-300">
@@ -150,11 +150,11 @@ const CashCountingModal = ({ onClose, onSubmit, expectedCash }) => {
                   <span className="text-sm font-medium text-ink-600 dark:text-ink-300">
                     Total Counted:
                   </span>
-                  <span className="text-lg font-bold text-purple-600 dark:text-purple-400">
+                  <span className="text-lg font-bold text-[#493326] dark:text-[#D7BE9D]">
                     {formatKES(totalCounted)}
                   </span>
                 </div>
-                <div className="pt-2 border-t border-purple-200 dark:border-purple-700">
+                <div className="pt-2 border-t border-[#E8E1D8] dark:border-[#79563F]/40">
                   <div className="flex justify-between items-center">
                     <span className="text-sm font-semibold text-ink-700 dark:text-ink-300">
                       Variance:
@@ -163,10 +163,10 @@ const CashCountingModal = ({ onClose, onSubmit, expectedCash }) => {
                       <span
                         className={`text-xl font-bold ${
                           variance === 0
-                            ? 'text-green-600 dark:text-green-400'
+                            ? 'text-success dark:text-[#6EE7B7]'
                             : variance > 0
-                            ? 'text-blue-600 dark:text-blue-400'
-                            : 'text-red-600 dark:text-red-400'
+                            ? 'text-info dark:text-[#93A8BC]'
+                            : 'text-danger dark:text-[#FCA5A5]'
                         }`}
                       >
                         {variance >= 0 ? '+' : ''}{formatKES(variance)}
@@ -181,8 +181,8 @@ const CashCountingModal = ({ onClose, onSubmit, expectedCash }) => {
                       <span
                         className={`px-2 py-1 rounded-full font-medium ${
                           Math.abs(variance) > 100
-                            ? 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300'
-                            : 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300'
+                            ? 'bg-danger-light text-danger dark:bg-red-900/30 dark:text-red-300'
+                            : 'bg-warning-light text-warning dark:bg-yellow-900/30 dark:text-yellow-300'
                         }`}
                       >
                         {Math.abs(variance) > 100
@@ -209,7 +209,7 @@ const CashCountingModal = ({ onClose, onSubmit, expectedCash }) => {
                 onChange={(e) => setNotes(e.target.value)}
                 placeholder="Add any notes about discrepancies, damaged notes, etc."
                 rows={3}
-                className="w-full px-4 py-2.5 border border-ink-300 dark:border-ink-600 rounded-lg bg-white dark:bg-ink-900 text-ink-900 dark:text-ink-100 placeholder-ink-400 focus:ring-2 focus:ring-purple-500 focus:border-transparent resize-none"
+                className="w-full px-4 py-2.5 border border-ink-300 dark:border-ink-600 rounded-lg bg-white dark:bg-ink-900 text-ink-900 dark:text-ink-100 placeholder-ink-400 focus:ring-2 focus:ring-[#79563F] focus:border-transparent resize-none"
               />
             </div>
           </form>
