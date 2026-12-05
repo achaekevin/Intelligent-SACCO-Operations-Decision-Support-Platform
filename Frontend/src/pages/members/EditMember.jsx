@@ -1,3 +1,4 @@
+import { useEffect } from 'react'
 import { useForm } from 'react-hook-form'
 import { yupResolver } from '@hookform/resolvers/yup'
 import * as yup from 'yup'
@@ -10,7 +11,7 @@ import { FormField, TextInput, SelectInput } from '../../components/forms/FormFi
 import Button from '../../components/common/Button'
 import EmptyState from '../../components/common/EmptyState'
 import { updateMember } from '../../redux/slices/membersSlice'
-import { BRANCHES } from '../../utils/mockData'
+import { fetchBranches } from '../../redux/slices/branchesSlice'
 
 const schema = yup.object({
   name: yup.string().required('Full name is required'),
@@ -25,7 +26,14 @@ const EditMember = () => {
   const navigate = useNavigate()
   const dispatch = useDispatch()
   const { list } = useSelector((s) => s.members)
+  const { list: branches } = useSelector((s) => s.branches)
   const member = list.find((m) => m.id === id)
+
+  useEffect(() => {
+    if (branches.length === 0) {
+      dispatch(fetchBranches())
+    }
+  }, [branches.length, dispatch])
 
   const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm({
     resolver: yupResolver(schema),
@@ -37,7 +45,7 @@ const EditMember = () => {
   }
 
   const onSubmit = async (data) => {
-    await new Promise((r) => setTimeout(r, 600))
+    await new Promise((r) => window.setTimeout(r, 600))
     dispatch(updateMember({ id, ...data }))
     toast.success('Member details updated')
     navigate(`/members/${id}`)
@@ -61,7 +69,7 @@ const EditMember = () => {
             <TextInput register={register} name="phone" error={errors.phone} />
           </FormField>
           <FormField label="Branch" error={errors.branch} required>
-            <SelectInput register={register} name="branch" error={errors.branch} options={BRANCHES.map((b) => b.name)} />
+            <SelectInput register={register} name="branch" error={errors.branch} options={branches.map((b) => b.name)} />
           </FormField>
           <FormField label="Status" error={errors.status} required>
             <SelectInput register={register} name="status" error={errors.status} options={['Active', 'Dormant', 'Pending']} />

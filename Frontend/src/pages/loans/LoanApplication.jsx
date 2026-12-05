@@ -1,17 +1,19 @@
-import { useState, useMemo } from 'react'
+import { useState, useMemo, useEffect } from 'react'
 import { useForm } from 'react-hook-form'
 import { yupResolver } from '@hookform/resolvers/yup'
 import * as yup from 'yup'
 import { useNavigate } from 'react-router-dom'
 import { useDispatch, useSelector } from 'react-redux'
+import axios from 'axios'
 import { toast } from 'react-toastify'
 import { Check } from 'lucide-react'
 import PageHeader from '../../components/common/PageHeader'
 import { FormField, TextInput, SelectInput } from '../../components/forms/FormField'
 import Button from '../../components/common/Button'
 import { addLoan } from '../../redux/slices/loansSlice'
-import { LOAN_TYPES } from '../../utils/mockData'
 import { formatKES, classNames } from '../../utils/format'
+
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1'
 
 const STEPS = ['Loan Details', 'Guarantors', 'Review & Submit']
 
@@ -29,6 +31,29 @@ const LoanApplication = () => {
   const dispatch = useDispatch()
   const { list: members } = useSelector((s) => s.members)
   const [step, setStep] = useState(0)
+  const [loanTypes, setLoanTypes] = useState([])
+
+  useEffect(() => {
+    const loadProducts = async () => {
+      try {
+        const token = localStorage.getItem('accessToken')
+        const res = await axios.get(`${API_URL}/enterprise/products?type=LOAN`, {
+          headers: { Authorization: `Bearer ${token}` },
+        })
+        const items = res.data?.data || []
+        setLoanTypes(items.map((p) => ({
+          id: p.id,
+          name: p.name,
+          interestRate: Number(p.interestRate || 0),
+          maxAmount: Number(p.maxAmount || 0),
+          maxTermMonths: Number(p.maxRepaymentMonths || p.maxTermMonths || 48),
+        })))
+      } catch {
+        setLoanTypes([])
+      }
+    }
+    loadProducts()
+  }, [])
 
   const { register, handleSubmit, watch, trigger, formState: { errors, isSubmitting } } = useForm({
     resolver: yupResolver(schema),
@@ -36,7 +61,7 @@ const LoanApplication = () => {
   })
 
   const watched = watch()
-  const selectedType = LOAN_TYPES.find((t) => t.name === watched.loanType)
+  const selectedType = loanTypes.find((t) => t.name === watched.loanType)
 
   const emi = useMemo(() => {
     const principal = Number(watched.amount) || 0
@@ -56,7 +81,7 @@ const LoanApplication = () => {
   }
 
   const onSubmit = async (data) => {
-    await new Promise((r) => setTimeout(r, 800))
+    await new Promise((r) => window.setTimeout(r, 800))
     dispatch(addLoan({
       id: `LN-${Date.now()}`,
       member: 'You',
@@ -98,7 +123,7 @@ const LoanApplication = () => {
         {step === 0 && (
           <>
             <FormField label="Loan type" error={errors.loanType} required>
-              <SelectInput register={register} name="loanType" error={errors.loanType} options={LOAN_TYPES.map((t) => t.name)} />
+              <SelectInput register={register} name="loanType" error={errors.loanType} options={loanTypes.map((t) => t.name)} />
             </FormField>
             {selectedType && (
               <p className="text-xs text-ink-400 -mt-3 mb-4">

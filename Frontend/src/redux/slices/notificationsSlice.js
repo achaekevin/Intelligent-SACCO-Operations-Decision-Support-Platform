@@ -1,8 +1,26 @@
-import { createSlice } from '@reduxjs/toolkit'
-import { NOTIFICATIONS } from '../../utils/mockData'
+import { createSlice, createAsyncThunk } from '@reduxjs/toolkit'
+import axios from 'axios'
+
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1'
+
+export const fetchNotifications = createAsyncThunk(
+  'notifications/fetchNotifications',
+  async (_, { rejectWithValue }) => {
+    try {
+      const token = localStorage.getItem('accessToken')
+      const response = await axios.get(`${API_URL}/notifications?limit=20`, {
+        headers: { Authorization: `Bearer ${token}` },
+      })
+      return response.data.data || []
+    } catch (error) {
+      return rejectWithValue(error.response?.data?.message || 'Failed to fetch notifications')
+    }
+  }
+)
 
 const initialState = {
-  list: NOTIFICATIONS,
+  list: [],
+  loading: false,
 }
 
 const notificationsSlice = createSlice({
@@ -19,6 +37,12 @@ const notificationsSlice = createSlice({
     deleteNotification(state, action) {
       state.list = state.list.filter((x) => x.id !== action.payload)
     },
+  },
+  extraReducers: (builder) => {
+    builder
+      .addCase(fetchNotifications.fulfilled, (state, action) => {
+        state.list = action.payload
+      })
   },
 })
 

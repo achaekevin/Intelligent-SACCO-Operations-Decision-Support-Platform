@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useEffect } from 'react'
 import { useSelector, useDispatch } from 'react-redux'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'react-toastify'
@@ -8,14 +8,18 @@ import DataTable from '../../components/tables/DataTable'
 import Badge from '../../components/common/Badge'
 import Button from '../../components/common/Button'
 import ConfirmDialog from '../../components/modals/ConfirmDialog'
-import { updateLoanStatus } from '../../redux/slices/loansSlice'
+import { fetchLoans, updateLoanStatus } from '../../redux/slices/loansSlice'
 import { formatKES, formatDate } from '../../utils/format'
 
 const LoanList = () => {
-  const { list } = useSelector((s) => s.loans)
+  const { list, loading } = useSelector((s) => s.loans)
   const dispatch = useDispatch()
   const navigate = useNavigate()
   const [confirm, setConfirm] = useState(null) // { id, action }
+
+  useEffect(() => {
+    dispatch(fetchLoans())
+  }, [dispatch])
 
   const handleAction = () => {
     if (!confirm) return
@@ -62,7 +66,7 @@ const LoanList = () => {
         subtitle={`${list.length} loan records`}
         actions={<Button icon={Plus} onClick={() => navigate('/loans/apply')}>New Application</Button>}
       />
-      <DataTable columns={columns} data={list} title="loans" />
+      <DataTable columns={columns} data={list} loading={loading} title="loans" />
       <ConfirmDialog
         open={!!confirm}
         onClose={() => setConfirm(null)}
