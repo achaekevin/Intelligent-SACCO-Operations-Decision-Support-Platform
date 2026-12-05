@@ -170,43 +170,43 @@ const ReportsHub = () => {
       {/* Date Range Filter */}
       <Card className="mb-6">
         <div className="flex items-center gap-2 mb-4">
-          <Filter className="w-5 h-5 text-gray-600" />
-          <h3 className="text-lg font-semibold text-gray-900">Report Filters</h3>
+          <Filter className="w-5 h-5 text-[#79563F]" />
+          <h3 className="text-lg font-semibold text-[#292521]">Report Filters</h3>
         </div>
         
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
+            <label className="block text-sm font-medium text-[#292521] mb-2">
               Start Date
             </label>
             <input
               type="date"
               value={filters.startDate}
               onChange={(e) => setFilters({ ...filters, startDate: e.target.value })}
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              className="w-full px-4 py-2 border border-[#E8E1D8] rounded-lg focus:ring-2 focus:ring-[#79563F] focus:border-transparent"
             />
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
+            <label className="block text-sm font-medium text-[#292521] mb-2">
               End Date
             </label>
             <input
               type="date"
               value={filters.endDate}
               onChange={(e) => setFilters({ ...filters, endDate: e.target.value })}
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              className="w-full px-4 py-2 border border-[#E8E1D8] rounded-lg focus:ring-2 focus:ring-[#79563F] focus:border-transparent"
             />
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
+            <label className="block text-sm font-medium text-[#292521] mb-2">
               Status Filter
             </label>
             <select
               value={filters.status}
               onChange={(e) => setFilters({ ...filters, status: e.target.value })}
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              className="w-full px-4 py-2 border border-[#E8E1D8] rounded-lg focus:ring-2 focus:ring-[#79563F] focus:border-transparent"
             >
               <option value="">All Status</option>
               <option value="active">Active</option>
@@ -219,17 +219,17 @@ const ReportsHub = () => {
       </Card>
 
       {/* Member Statement Card */}
-      <Card className="mb-6 bg-gradient-to-br from-indigo-50 to-blue-50">
+      <Card className="mb-6 bg-[#FAF7F1] border-[#D7BE9D]">
         <div className="flex items-start gap-4">
-          <div className="w-12 h-12 bg-indigo-600 rounded-lg flex items-center justify-center flex-shrink-0">
+          <div className="w-12 h-12 bg-[#493326] rounded-lg flex items-center justify-center flex-shrink-0">
             <FileText className="w-6 h-6 text-white" />
           </div>
           
           <div className="flex-1">
-            <h3 className="text-lg font-semibold text-gray-900 mb-2">
+            <h3 className="text-lg font-semibold text-[#292521] mb-2">
               My Member Statement
             </h3>
-            <p className="text-sm text-gray-600 mb-4">
+            <p className="text-sm text-[#746C64] mb-4">
               Personalized statement showing savings, loans, and transaction history
             </p>
             
@@ -256,17 +256,17 @@ const ReportsHub = () => {
       </Card>
 
       {/* Financial Report Card */}
-      <Card className="mb-6 bg-gradient-to-br from-emerald-50 to-green-50">
+      <Card className="mb-6 bg-[#FAF7F1] border-[#E8E1D8]">
         <div className="flex items-start gap-4">
-          <div className="w-12 h-12 bg-emerald-600 rounded-lg flex items-center justify-center flex-shrink-0">
+          <div className="w-12 h-12 bg-[#79563F] rounded-lg flex items-center justify-center flex-shrink-0">
             <FileBarChart className="w-6 h-6 text-white" />
           </div>
           
           <div className="flex-1">
-            <h3 className="text-lg font-semibold text-gray-900 mb-2">
+            <h3 className="text-lg font-semibold text-[#292521] mb-2">
               Financial Summary Report
             </h3>
-            <p className="text-sm text-gray-600 mb-4">
+            <p className="text-sm text-[#746C64] mb-4">
               Comprehensive financial overview: deposits, withdrawals, loans, repayments, and balances
             </p>
             
@@ -287,10 +287,10 @@ const ReportsHub = () => {
         {reports.map((report) => {
           const Icon = report.icon
           const colorClasses = {
-            blue: 'bg-blue-100 text-blue-600',
-            green: 'bg-green-100 text-green-600',
-            purple: 'bg-purple-100 text-purple-600',
-            orange: 'bg-orange-100 text-orange-600',
+            blue: 'bg-[#FAF7F1] text-[#493326] border border-[#E8E1D8]',
+            green: 'bg-success-light text-success border border-[#287A52]/20',
+            purple: 'bg-[#F1ECE4] text-[#79563F] border border-[#D7BE9D]',
+            orange: 'bg-warning-light text-warning border border-[#B7791F]/20',
           }
 
           return (
@@ -301,17 +301,17 @@ const ReportsHub = () => {
                 </div>
                 
                 <div className="flex-1">
-                  <h3 className="text-lg font-semibold text-gray-900 mb-1">
+                  <h3 className="text-lg font-semibold text-[#292521] mb-1">
                     {report.title}
                   </h3>
-                  <p className="text-sm text-gray-600">
+                  <p className="text-sm text-[#746C64]">
                     {report.description}
                   </p>
                 </div>
               </div>
 
-              <div className="border-t border-gray-200 pt-4">
-                <p className="text-xs text-gray-500 mb-3">Export formats:</p>
+              <div className="border-t border-[#E8E1D8] pt-4">
+                <p className="text-xs text-[#746C64] mb-3">Export formats:</p>
                 <div className="flex flex-wrap gap-2">
                   {report.formats.map((format) => (
                     <Button
@@ -333,12 +333,12 @@ const ReportsHub = () => {
       </div>
 
       {/* Info Card */}
-      <Card className="mt-6 bg-blue-50 border-blue-200">
+      <Card className="mt-6 bg-[#FAF7F1] border-[#D7BE9D]">
         <div className="flex gap-3">
-          <Calendar className="w-5 h-5 text-blue-600 flex-shrink-0 mt-0.5" />
+          <Calendar className="w-5 h-5 text-[#493326] flex-shrink-0 mt-0.5" />
           <div>
-            <h4 className="font-medium text-blue-900 mb-1">Report Tips</h4>
-            <ul className="text-sm text-blue-700 space-y-1">
+            <h4 className="font-medium text-[#292521] mb-1">Report Tips</h4>
+            <ul className="text-sm text-[#746C64] space-y-1">
               <li>• Use date filters to generate reports for specific periods</li>
               <li>• PDF reports are best for printing and sharing</li>
               <li>• CSV/Excel formats are ideal for further data analysis</li>

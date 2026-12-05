@@ -125,14 +125,14 @@ const Notifications = () => {
     return icons[channel] || Bell
   }
 
-  const getTypeColor = (type) => {
-    const colors = {
-      transaction: 'blue',
-      loan: 'purple',
-      member: 'green',
-      system: 'orange',
+  const getTypeStyle = (type) => {
+    const styles = {
+      transaction: { box: 'bg-[#FAF7F1] border border-[#E8E1D8]', icon: 'text-[#493326]', badge: 'info' },
+      loan: { box: 'bg-[#F1ECE4] border border-[#D7BE9D]', icon: 'text-[#79563F]', badge: 'neutral' },
+      member: { box: 'bg-success-light', icon: 'text-success', badge: 'success' },
+      system: { box: 'bg-warning-light', icon: 'text-warning', badge: 'warning' },
     }
-    return colors[type] || 'gray'
+    return styles[type] || { box: 'bg-[#F1ECE4]', icon: 'text-[#746C64]', badge: 'neutral' }
   }
 
   return (
@@ -155,23 +155,11 @@ const Notifications = () => {
         <Card>
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-sm text-gray-600">Total</p>
-              <p className="text-2xl font-bold text-gray-900 mt-1">{stats.total}</p>
+              <p className="text-sm text-[#746C64]">Total</p>
+              <p className="text-2xl font-bold text-[#292521] mt-1">{stats.total}</p>
             </div>
-            <div className="w-12 h-12 bg-blue-100 rounded-lg flex items-center justify-center">
-              <Bell className="w-6 h-6 text-blue-600" />
-            </div>
-          </div>
-        </Card>
-
-        <Card>
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm text-gray-600">Unread</p>
-              <p className="text-2xl font-bold text-orange-600 mt-1">{stats.unread}</p>
-            </div>
-            <div className="w-12 h-12 bg-orange-100 rounded-lg flex items-center justify-center">
-              <AlertCircle className="w-6 h-6 text-orange-600" />
+            <div className="w-12 h-12 bg-[#FAF7F1] border border-[#E8E1D8] rounded-lg flex items-center justify-center">
+              <Bell className="w-6 h-6 text-[#493326]" />
             </div>
           </div>
         </Card>
@@ -179,11 +167,11 @@ const Notifications = () => {
         <Card>
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-sm text-gray-600">Read</p>
-              <p className="text-2xl font-bold text-green-600 mt-1">{stats.read}</p>
+              <p className="text-sm text-[#746C64]">Unread</p>
+              <p className="text-2xl font-bold text-warning mt-1">{stats.unread}</p>
             </div>
-            <div className="w-12 h-12 bg-green-100 rounded-lg flex items-center justify-center">
-              <Check className="w-6 h-6 text-green-600" />
+            <div className="w-12 h-12 bg-warning-light rounded-lg flex items-center justify-center">
+              <AlertCircle className="w-6 h-6 text-warning" />
             </div>
           </div>
         </Card>
@@ -191,13 +179,25 @@ const Notifications = () => {
         <Card>
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-sm text-gray-600">In-App</p>
-              <p className="text-2xl font-bold text-purple-600 mt-1">
+              <p className="text-sm text-[#746C64]">Read</p>
+              <p className="text-2xl font-bold text-success mt-1">{stats.read}</p>
+            </div>
+            <div className="w-12 h-12 bg-success-light rounded-lg flex items-center justify-center">
+              <Check className="w-6 h-6 text-success" />
+            </div>
+          </div>
+        </Card>
+
+        <Card>
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm text-[#746C64]">In-App</p>
+              <p className="text-2xl font-bold text-[#79563F] mt-1">
                 {stats.byChannel.in_app || 0}
               </p>
             </div>
-            <div className="w-12 h-12 bg-purple-100 rounded-lg flex items-center justify-center">
-              <Bell className="w-6 h-6 text-purple-600" />
+            <div className="w-12 h-12 bg-[#F1ECE4] rounded-lg flex items-center justify-center">
+              <Bell className="w-6 h-6 text-[#79563F]" />
             </div>
           </div>
         </Card>
@@ -206,13 +206,13 @@ const Notifications = () => {
       {/* Filters */}
       <Card className="mb-6">
         <div className="flex items-center gap-2 mb-4">
-          <Filter className="w-5 h-5 text-gray-600" />
-          <h3 className="text-lg font-semibold text-gray-900">Filters</h3>
+          <Filter className="w-5 h-5 text-[#79563F]" />
+          <h3 className="text-lg font-semibold text-[#292521]">Filters</h3>
         </div>
 
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
+            <label className="block text-sm font-medium text-[#292521] mb-2">
               Status
             </label>
             <select
@@ -221,7 +221,7 @@ const Notifications = () => {
                 setFilter({ ...filter, isRead: e.target.value })
                 setPage(1)
               }}
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              className="w-full px-4 py-2 border border-[#E8E1D8] rounded-lg focus:ring-2 focus:ring-[#79563F] focus:border-transparent"
             >
               <option value="all">All</option>
               <option value="unread">Unread</option>
@@ -230,7 +230,7 @@ const Notifications = () => {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
+            <label className="block text-sm font-medium text-[#292521] mb-2">
               Type
             </label>
             <select
@@ -239,7 +239,7 @@ const Notifications = () => {
                 setFilter({ ...filter, type: e.target.value })
                 setPage(1)
               }}
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              className="w-full px-4 py-2 border border-[#E8E1D8] rounded-lg focus:ring-2 focus:ring-[#79563F] focus:border-transparent"
             >
               <option value="all">All Types</option>
               <option value="transaction">Transaction</option>
@@ -250,7 +250,7 @@ const Notifications = () => {
           </div>
 
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
+            <label className="block text-sm font-medium text-[#292521] mb-2">
               Channel
             </label>
             <select
@@ -259,7 +259,7 @@ const Notifications = () => {
                 setFilter({ ...filter, channel: e.target.value })
                 setPage(1)
               }}
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              className="w-full px-4 py-2 border border-[#E8E1D8] rounded-lg focus:ring-2 focus:ring-[#79563F] focus:border-transparent"
             >
               <option value="all">All Channels</option>
               <option value="in_app">In-App</option>
@@ -290,16 +290,16 @@ const Notifications = () => {
       {loading ? (
         <Card>
           <div className="text-center py-12">
-            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto"></div>
-            <p className="text-gray-600 mt-4">Loading notifications...</p>
+            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[#493326] mx-auto"></div>
+            <p className="text-[#746C64] mt-4">Loading notifications...</p>
           </div>
         </Card>
       ) : notifications.length === 0 ? (
         <Card>
           <div className="text-center py-12">
-            <Bell className="w-16 h-16 text-gray-400 mx-auto mb-4" />
-            <h3 className="text-lg font-medium text-gray-900 mb-2">No notifications</h3>
-            <p className="text-gray-600">You're all caught up!</p>
+            <Bell className="w-16 h-16 text-[#D7BE9D] mx-auto mb-4" />
+            <h3 className="text-lg font-medium text-[#292521] mb-2">No notifications</h3>
+            <p className="text-[#746C64]">You're all caught up!</p>
           </div>
         </Card>
       ) : (
@@ -307,48 +307,48 @@ const Notifications = () => {
           {notifications.map((notification) => {
             const TypeIcon = getTypeIcon(notification.type)
             const ChannelIcon = getChannelIcon(notification.channel)
-            const typeColor = getTypeColor(notification.type)
+            const typeStyle = getTypeStyle(notification.type)
 
             return (
               <Card 
                 key={notification.id}
                 className={`hover:shadow-md transition-all ${
-                  !notification.isRead ? 'bg-blue-50 border-l-4 border-l-blue-500' : ''
+                  !notification.isRead ? 'bg-[#FAF7F1] border-l-4 border-l-[#493326]' : ''
                 }`}
               >
                 <div className="flex items-start gap-4">
                   {/* Icon */}
-                  <div className={`w-12 h-12 bg-${typeColor}-100 rounded-lg flex items-center justify-center flex-shrink-0`}>
-                    <TypeIcon className={`w-6 h-6 text-${typeColor}-600`} />
+                  <div className={`w-12 h-12 ${typeStyle.box} rounded-lg flex items-center justify-center flex-shrink-0`}>
+                    <TypeIcon className={`w-6 h-6 ${typeStyle.icon}`} />
                   </div>
 
                   {/* Content */}
                   <div className="flex-1 min-w-0">
                     <div className="flex items-start justify-between mb-2">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <h3 className="text-lg font-semibold text-gray-900">
+                        <h3 className="text-lg font-semibold text-[#292521]">
                           {notification.title}
                         </h3>
-                        <Badge color={typeColor}>
+                        <Badge variant={typeStyle.badge}>
                           {notification.type}
                         </Badge>
-                        <div className="flex items-center gap-1 text-gray-500">
+                        <div className="flex items-center gap-1 text-[#746C64]">
                           <ChannelIcon className="w-4 h-4" />
                           <span className="text-xs">{notification.channel}</span>
                         </div>
                       </div>
 
                       {!notification.isRead && (
-                        <div className="w-3 h-3 bg-blue-600 rounded-full flex-shrink-0"></div>
+                        <div className="w-3 h-3 bg-[#493326] rounded-full flex-shrink-0"></div>
                       )}
                     </div>
 
-                    <p className="text-gray-700 mb-3">
+                    <p className="text-[#292521]/85 mb-3">
                       {notification.message}
                     </p>
 
                     <div className="flex items-center justify-between">
-                      <span className="text-sm text-gray-500">
+                      <span className="text-sm text-[#746C64]">
                         {formatDistanceToNow(new Date(notification.createdAt), { addSuffix: true })}
                       </span>
 
@@ -356,7 +356,7 @@ const Notifications = () => {
                         {!notification.isRead && (
                           <button
                             onClick={() => handleMarkAsRead(notification.id)}
-                            className="text-blue-600 hover:text-blue-700 text-sm font-medium flex items-center gap-1"
+                            className="text-[#493326] hover:text-[#79563F] text-sm font-medium flex items-center gap-1"
                           >
                             <Check className="w-4 h-4" />
                             Mark Read
@@ -390,7 +390,7 @@ const Notifications = () => {
             Previous
           </Button>
           
-          <span className="text-gray-700">
+          <span className="text-[#292521]">
             Page {page} of {totalPages}
           </span>
           
@@ -405,43 +405,43 @@ const Notifications = () => {
       )}
 
       {/* Notification Channels Info */}
-      <Card className="mt-6 bg-gradient-to-br from-blue-50 to-indigo-50">
-        <h3 className="text-lg font-semibold text-gray-900 mb-4">
+      <Card className="mt-6 bg-[#FAF7F1] border-[#D7BE9D]">
+        <h3 className="text-lg font-semibold text-[#292521] mb-4">
           Notification Channels
         </h3>
         
         <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
           <div className="flex items-start gap-3">
-            <div className="w-10 h-10 bg-blue-600 rounded-lg flex items-center justify-center flex-shrink-0">
+            <div className="w-10 h-10 bg-[#493326] rounded-lg flex items-center justify-center flex-shrink-0">
               <Bell className="w-5 h-5 text-white" />
             </div>
             <div>
-              <h4 className="font-medium text-gray-900 mb-1">In-App</h4>
-              <p className="text-sm text-gray-600">
+              <h4 className="font-medium text-[#292521] mb-1">In-App</h4>
+              <p className="text-sm text-[#746C64]">
                 Real-time notifications within the application
               </p>
             </div>
           </div>
 
           <div className="flex items-start gap-3">
-            <div className="w-10 h-10 bg-green-600 rounded-lg flex items-center justify-center flex-shrink-0">
+            <div className="w-10 h-10 bg-[#287A52] rounded-lg flex items-center justify-center flex-shrink-0">
               <Mail className="w-5 h-5 text-white" />
             </div>
             <div>
-              <h4 className="font-medium text-gray-900 mb-1">Email</h4>
-              <p className="text-sm text-gray-600">
+              <h4 className="font-medium text-[#292521] mb-1">Email</h4>
+              <p className="text-sm text-[#746C64]">
                 Detailed notifications sent to your email address
               </p>
             </div>
           </div>
 
           <div className="flex items-start gap-3">
-            <div className="w-10 h-10 bg-purple-600 rounded-lg flex items-center justify-center flex-shrink-0">
+            <div className="w-10 h-10 bg-[#79563F] rounded-lg flex items-center justify-center flex-shrink-0">
               <MessageSquare className="w-5 h-5 text-white" />
             </div>
             <div>
-              <h4 className="font-medium text-gray-900 mb-1">SMS</h4>
-              <p className="text-sm text-gray-600">
+              <h4 className="font-medium text-[#292521] mb-1">SMS</h4>
+              <p className="text-sm text-[#746C64]">
                 Instant text messages for critical updates
               </p>
             </div>

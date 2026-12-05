@@ -83,28 +83,28 @@ const Profile = () => {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* User Card Profile Summary */}
         <div className="bg-white dark:bg-ink-800 rounded-2xl p-6 shadow-card border border-ink-50 dark:border-ink-700 text-center space-y-4">
-          <div className="relative w-24 h-24 rounded-full bg-teal-600 text-white flex items-center justify-center text-3xl font-bold mx-auto shadow-md">
+          <div className="relative w-24 h-24 rounded-full bg-[#493326] text-white flex items-center justify-center text-3xl font-bold mx-auto shadow-md">
             {initials(displayName)}
           </div>
 
           <div>
             <h3 className="font-bold text-lg text-ink-800 dark:text-ink-50">{displayName}</h3>
-            <span className="inline-block px-3 py-1 mt-1 text-xs font-semibold rounded-full bg-teal-100 dark:bg-teal-900/40 text-teal-800 dark:text-teal-300">
+            <span className="inline-block px-3 py-1 mt-1 text-xs font-semibold rounded-full bg-[#FAF7F1] border border-[#D7BE9D] dark:bg-[#493326]/40 text-[#493326] dark:text-[#D7BE9D]">
               {userRoleLabel}
             </span>
           </div>
 
           <div className="text-left text-xs text-ink-400 dark:text-ink-300 space-y-2 pt-4 border-t border-ink-100 dark:border-ink-700">
             <div className="flex items-center gap-2">
-              <Mail className="w-4 h-4 text-teal-500" />
+              <Mail className="w-4 h-4 text-[#79563F]" />
               <span className="truncate">{user?.email || 'N/A'}</span>
             </div>
             <div className="flex items-center gap-2">
-              <Phone className="w-4 h-4 text-teal-500" />
+              <Phone className="w-4 h-4 text-[#79563F]" />
               <span>{user?.phone || 'No phone set'}</span>
             </div>
             <div className="flex items-center gap-2">
-              <UserCheck className="w-4 h-4 text-teal-500" />
+              <UserCheck className="w-4 h-4 text-[#79563F]" />
               <span>Status: Active Account</span>
             </div>
           </div>

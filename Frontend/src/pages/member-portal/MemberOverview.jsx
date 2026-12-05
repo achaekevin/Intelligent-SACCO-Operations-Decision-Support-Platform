@@ -58,9 +58,9 @@ const MemberOverview = () => {
       label: 'Status', 
       render: (r) => (
         <span className={`px-2 py-1 rounded text-xs font-semibold ${
-          r.status === 'completed' ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200' :
-          r.status === 'pending' ? 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900 dark:text-yellow-200' :
-          'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200'
+          r.status === 'completed' ? 'bg-success-light text-success dark:bg-green-900 dark:text-green-200' :
+          r.status === 'pending' ? 'bg-warning-light text-warning dark:bg-yellow-900 dark:text-yellow-200' :
+          'bg-danger-light text-danger dark:bg-red-900 dark:text-red-200'
         }`}>
           {r.status}
         </span>
@@ -115,8 +115,8 @@ const MemberOverview = () => {
       </div>
 
       {!loading && stats?.memberSince && (
-        <div className="mb-6 p-4 bg-teal-50 dark:bg-teal-900/20 rounded-lg border border-teal-200 dark:border-teal-800">
-          <div className="flex items-center gap-2 text-teal-800 dark:text-teal-300">
+        <div className="mb-6 p-4 bg-[#FAF7F1] dark:bg-[#493326]/20 rounded-lg border border-[#D7BE9D] dark:border-[#79563F]/40">
+          <div className="flex items-center gap-2 text-[#493326] dark:text-[#D7BE9D]">
             <Calendar size={20} />
             <span className="text-sm font-medium">
               Member Since: {formatDate(stats.memberSince)}
@@ -131,15 +131,15 @@ const MemberOverview = () => {
             <AreaChart data={savingsGrowth}>
               <defs>
                 <linearGradient id="mySavings" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#0B4F4A" stopOpacity={0.35} />
-                  <stop offset="100%" stopColor="#0B4F4A" stopOpacity={0} />
+                  <stop offset="0%" stopColor="#493326" stopOpacity={0.35} />
+                  <stop offset="100%" stopColor="#493326" stopOpacity={0} />
                 </linearGradient>
               </defs>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E5E7E6" />
-              <XAxis dataKey="month" tick={{ fontSize: 12 }} axisLine={false} tickLine={false} />
-              <YAxis tick={{ fontSize: 12 }} axisLine={false} tickLine={false} />
-              <Tooltip />
-              <Area type="monotone" dataKey="savings" stroke="#0B4F4A" strokeWidth={2} fill="url(#mySavings)" />
+              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E8E1D8" />
+              <XAxis dataKey="month" tick={{ fontSize: 12, fill: '#746C64' }} axisLine={false} tickLine={false} />
+              <YAxis tick={{ fontSize: 12, fill: '#746C64' }} axisLine={false} tickLine={false} />
+              <Tooltip contentStyle={{ borderRadius: '0.75rem', borderColor: '#E8E1D8', backgroundColor: '#FFFFFF' }} />
+              <Area type="monotone" dataKey="savings" stroke="#493326" strokeWidth={2} fill="url(#mySavings)" />
             </AreaChart>
           </ResponsiveContainer>
         </ChartCard>
@@ -153,7 +153,7 @@ const MemberOverview = () => {
       )}
 
       {!loading && transactions.length === 0 && (
-        <div className="mt-6 text-center py-8 text-gray-500">
+        <div className="mt-6 text-center py-8 text-[#746C64]">
           No transactions yet
         </div>
       )}
