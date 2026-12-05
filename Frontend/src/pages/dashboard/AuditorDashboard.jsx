@@ -3,8 +3,8 @@ import { useNavigate } from 'react-router-dom'
 import axios from 'axios'
 import { toast } from 'react-hot-toast'
 import {
-  ShieldAlert, FileText, CheckCircle2, AlertOctagon, Scale,
-  Eye, RefreshCw, Landmark, BookOpen, AlertTriangle, FileSpreadsheet, Lock
+  ShieldAlert, FileText, AlertOctagon, Scale,
+  RefreshCw, Landmark, BookOpen, FileSpreadsheet,
 } from 'lucide-react'
 import PageHeader from '../../components/common/PageHeader'
 import StatCard from '../../components/cards/StatCard'
@@ -13,7 +13,7 @@ import DataTable from '../../components/tables/DataTable'
 import Button from '../../components/common/Button'
 import Card from '../../components/common/Card'
 import { useAuth } from '../../hooks/useAuth'
-import { formatKES, formatDate } from '../../utils/format'
+import { formatKES, formatDate, formatNumber } from '../../utils/format'
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1'
 
@@ -24,11 +24,9 @@ const AuditorDashboard = () => {
   const [refreshing, setRefreshing] = useState(false)
   const [auditStats, setAuditStats] = useState({
     trialBalanceStatus: 'BALANCED',
-    totalJournalsMTD: 342,
-    unpostedEntries: 0,
-    reversalsCount: 3,
-    highRiskAuditEvents: 2,
-    systemExceptions: 0
+    totalJournalsMTD: 0,
+    reversalsCount: 0,
+    highRiskAuditEvents: 0,
   })
   const [auditLogs, setAuditLogs] = useState([])
   const [reversals, setReversals] = useState([])
@@ -45,26 +43,19 @@ const AuditorDashboard = () => {
       const token = localStorage.getItem('accessToken')
       const headers = { Authorization: `Bearer ${token}` }
 
-      const [logsRes, txRes] = await Promise.all([
-        axios.get(`${API_URL}/audit/logs?limit=5`, { headers }).catch(() => ({ data: { data: [] } })),
-        axios.get(`${API_URL}/transactions?status=reversed&limit=5`, { headers }).catch(() => ({ data: { data: [] } }))
-      ])
+      const res = await axios.get(`${API_URL}/dashboard/auditor/stats`, { headers })
+      const payload = res.data?.data || {}
 
-      setAuditLogs(logsRes.data.data || [
-        { id: 'a1', action: 'ROLE_PERMISSION_CHANGE', entityName: 'roles', userEmail: 'admin@sacco.com', ipAddress: '192.168.1.10', createdAt: '2026-07-28 14:20:00' },
-        { id: 'a2', action: 'INTEREST_RATE_UPDATE', entityName: 'savings_products', userEmail: 'admin@sacco.com', ipAddress: '192.168.1.10', createdAt: '2026-07-28 11:15:00' },
-        { id: 'a3', action: 'TRANSACTION_REVERSAL', entityName: 'transactions', userEmail: 'teller@sacco.com', ipAddress: '192.168.1.14', createdAt: '2026-07-27 16:45:00' }
-      ])
-
-      setReversals(txRes.data.data || [
-        { id: 'r1', reference: 'TX-REV-901', originalRef: 'TX-8912', amount: 50000, reversedBy: 'John Teller', reason: 'Duplicate teller entry', date: '2026-07-27' },
-        { id: 'r2', reference: 'TX-REV-902', originalRef: 'TX-8944', amount: 12000, reversedBy: 'John Teller', reason: 'Member cash miscount corrected', date: '2026-07-26' }
-      ])
+      if (payload.auditStats) {
+        setAuditStats(payload.auditStats)
+      }
+      setAuditLogs(payload.auditLogs || [])
+      setReversals(payload.reversals || [])
 
       if (showToast) toast.success('Audit Desk refreshed')
     } catch (error) {
-      console.error('Failed to fetch auditor data:', error)
-      toast.error('Failed to update audit metrics')
+      window.console.error('Failed to fetch auditor data:', error)
+      toast.error('Failed to load audit metrics')
     } finally {
       setLoading(false)
       setRefreshing(false)
@@ -231,16 +222,24 @@ const AuditorDashboard = () => {
             </h3>
             <p className="text-xs text-slate-500 mb-4">Transaction reversals subject to compliance audit</p>
             <div className="space-y-3">
-              {reversals.map((item) => (
-                <div key={item.id} className="p-3 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/40">
-                  <div className="flex justify-between items-start mb-1">
-                    <span className="text-xs font-bold text-amber-900 dark:text-amber-200">{item.reference}</span>
-                    <span className="text-xs font-semibold text-amber-800 dark:text-amber-300">{formatKES(item.amount)}</span>
+              {reversals.length === 0 ? (
+                <p className="text-xs text-slate-500 py-4 text-center">No reversed transactions recorded.</p>
+              ) : (
+                reversals.map((item) => (
+                  <div key={item.id} className="p-3 rounded-lg bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-900/40">
+                    <div className="flex justify-between items-start mb-1">
+                      <span className="text-xs font-bold text-amber-900 dark:text-amber-200">{item.reference}</span>
+                      <span className="text-xs font-semibold text-amber-800 dark:text-amber-300">{formatKES(item.amount)}</span>
+                    </div>
+                    {item.reversedBy && (
+                      <p className="text-xs text-slate-600 dark:text-slate-400">Reversed by: {item.reversedBy}</p>
+                    )}
+                    {item.reason && (
+                      <p className="text-xs italic text-slate-500 mt-1">Reason: &ldquo;{item.reason}&rdquo;</p>
+                    )}
                   </div>
-                  <p className="text-xs text-slate-600 dark:text-slate-400">Reversed by: {item.reversedBy}</p>
-                  <p className="text-xs italic text-slate-500 mt-1">Reason: "{item.reason}"</p>
-                </div>
-              ))}
+                ))
+              )}
             </div>
           </Card>
         </div>

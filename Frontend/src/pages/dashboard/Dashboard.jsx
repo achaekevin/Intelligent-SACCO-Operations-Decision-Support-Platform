@@ -3,10 +3,13 @@ import { useNavigate, Navigate } from 'react-router-dom'
 import TellerDashboard from './TellerDashboard'
 import LoanOfficerDashboard from './LoanOfficerDashboard'
 import AuditorDashboard from './AuditorDashboard'
+import AccountantDashboard from './AccountantDashboard'
+import BranchManagerDashboard from './BranchManagerDashboard'
+import ConfigurableDashboardGrid from '../../components/dashboard/ConfigurableDashboardGrid'
 import axios from 'axios'
 import { toast } from 'react-hot-toast'
 import {
-  AreaChart, Area, LineChart, Line, BarChart, Bar,
+  AreaChart, Area, Line,
   XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
 } from 'recharts'
 import { Users, PiggyBank, HandCoins, Clock, Landmark, TrendingUp, AlertTriangle, Wallet } from 'lucide-react'
@@ -15,7 +18,6 @@ import StatCard from '../../components/cards/StatCard'
 import ChartCard from '../../components/charts/ChartCard'
 import { SkeletonCard } from '../../components/loaders/Skeleton'
 import DataTable from '../../components/tables/DataTable'
-import Badge from '../../components/common/Badge'
 import { useAuth } from '../../hooks/useAuth'
 import { formatKES, formatNumber, formatDate } from '../../utils/format'
 
@@ -31,6 +33,20 @@ const Dashboard = () => {
   const [memberGrowth, setMemberGrowth] = useState([])
 
   const normalizedRole = user?.role?.toLowerCase() || ''
+  const isSpecializedRole = [
+    'teller', 'cashier',
+    'loan_officer', 'credit_officer',
+    'auditor',
+    'accountant', 'finance_manager',
+    'branch_manager',
+    'member',
+  ].includes(normalizedRole)
+
+  useEffect(() => {
+    if (!isSpecializedRole) {
+      fetchDashboardData()
+    }
+  }, [isSpecializedRole])
 
   // Route to specialized Role Dashboards
   if (normalizedRole === 'teller' || normalizedRole === 'cashier') {
@@ -52,11 +68,6 @@ const Dashboard = () => {
     return <Navigate to="/portal" replace />
   }
 
-
-  useEffect(() => {
-    fetchDashboardData()
-  }, [])
-
   const fetchDashboardData = async () => {
     setLoading(true)
     try {
@@ -64,35 +75,20 @@ const Dashboard = () => {
       const headers = { Authorization: `Bearer ${token}` }
 
       const [statsRes, txRes, savingsRes, membersRes] = await Promise.all([
-        axios.get(`${API_URL}/dashboard/admin/stats`, { headers }).catch(err => {
-          console.error('Stats error:', err.response?.data || err.message)
-          return { data: { data: null } }
-        }),
+        axios.get(`${API_URL}/dashboard/admin/stats`, { headers }),
         axios.get(`${API_URL}/dashboard/admin/transactions?limit=6`, { headers }).catch(() => ({ data: { data: [] } })),
         axios.get(`${API_URL}/dashboard/charts/savings-growth?months=6`, { headers }).catch(() => ({ data: { data: [] } })),
         axios.get(`${API_URL}/dashboard/charts/member-growth?months=6`, { headers }).catch(() => ({ data: { data: [] } })),
       ])
 
-      const defaultStats = {
-        totalMembers: 1420,
-        activeMembers: 1380,
-        totalSavings: 185000000,
-        totalLoans: 142500000,
-        outstandingLoans: 142500000,
-        pendingLoans: 12,
-        totalShareCapital: 45000000,
-        monthlyInterestEarned: 4800000,
-        par30Ratio: 2.8,
-        activeBranches: 4,
-        totalUsers: 24,
-      };
-
-      setStats(statsRes.data?.data || defaultStats)
+      setStats(statsRes.data?.data || null)
       setTransactions(txRes.data?.data || [])
       setSavingsGrowth(savingsRes.data?.data || [])
       setMemberGrowth(membersRes.data?.data || [])
     } catch (error) {
-      console.error('Failed to fetch dashboard data:', error)
+      window.console.error('Failed to fetch dashboard data:', error)
+      toast.error('Failed to load live dashboard metrics')
+      setStats(null)
     } finally {
       setLoading(false)
     }
@@ -205,21 +201,21 @@ const Dashboard = () => {
             />
             <StatCard 
               label="Total Branches" 
-              value={stats.totalBranches} 
+              value={formatNumber(stats.totalBranches ?? 0)} 
               icon={Landmark} 
               accent="teal" 
               onClick={() => navigate('/branches')}
             />
             <StatCard 
               label="Loan Default Rate" 
-              value={`${stats.loanDefaultRate}%`} 
+              value={`${Number(stats.loanDefaultRate ?? 0).toFixed(2)}%`} 
               icon={AlertTriangle} 
               accent="danger" 
               onClick={() => navigate('/loans?status=defaulted')}
             />
             <StatCard 
               label="Portfolio Health" 
-              value={`${(100 - stats.loanDefaultRate).toFixed(2)}%`} 
+              value={`${(100 - Number(stats.loanDefaultRate ?? 0)).toFixed(2)}%`} 
               icon={TrendingUp} 
               accent="teal" 
               onClick={() => navigate('/loans')}

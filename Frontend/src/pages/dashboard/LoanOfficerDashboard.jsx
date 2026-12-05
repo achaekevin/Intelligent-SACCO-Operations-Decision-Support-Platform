@@ -3,13 +3,13 @@ import { useNavigate } from 'react-router-dom'
 import axios from 'axios'
 import { toast } from 'react-hot-toast'
 import {
-  AreaChart, Area, BarChart, Bar,
+  AreaChart, Area,
   XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer
 } from 'recharts'
 import {
-  HandCoins, FileText, Clock, AlertTriangle, ShieldCheck,
-  TrendingUp, CheckCircle, XCircle, Search, ArrowRight,
-  UserCheck, DollarSign, Filter, RefreshCw
+  HandCoins, FileText, Clock, AlertTriangle,
+  TrendingUp, Search,
+  UserCheck, DollarSign, RefreshCw
 } from 'lucide-react'
 import PageHeader from '../../components/common/PageHeader'
 import StatCard from '../../components/cards/StatCard'
@@ -18,9 +18,8 @@ import { SkeletonCard } from '../../components/loaders/Skeleton'
 import DataTable from '../../components/tables/DataTable'
 import Button from '../../components/common/Button'
 import Card from '../../components/common/Card'
-import Badge from '../../components/common/Badge'
 import { useAuth } from '../../hooks/useAuth'
-import { formatKES, formatNumber, formatDate } from '../../utils/format'
+import { formatKES, formatNumber } from '../../utils/format'
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1'
 
@@ -30,16 +29,16 @@ const LoanOfficerDashboard = () => {
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
   const [stats, setStats] = useState({
-    activePortfolio: 14250000,
-    pendingApplications: 12,
-    outstandingLoans: 18900000,
-    portfolioAtRisk: 3.2,
-    overdueLoansCount: 5,
-    monthlyDisbursed: 4200000,
-    guarantorsPending: 4
+    activePortfolio: 0,
+    pendingApplications: 0,
+    outstandingLoans: 0,
+    portfolioAtRisk: 0,
+    overdueLoansCount: 0,
+    monthlyDisbursed: 0,
   })
   const [pendingLoans, setPendingLoans] = useState([])
   const [overdueLoans, setOverdueLoans] = useState([])
+  const [portfolioTrend, setPortfolioTrend] = useState([])
 
   useEffect(() => {
     fetchLoanOfficerData()
@@ -53,51 +52,25 @@ const LoanOfficerDashboard = () => {
       const token = localStorage.getItem('accessToken')
       const headers = { Authorization: `Bearer ${token}` }
 
-      const [statsRes, pendingRes, loansRes] = await Promise.all([
-        axios.get(`${API_URL}/dashboard/admin/stats`, { headers }).catch(() => ({ data: { data: null } })),
-        axios.get(`${API_URL}/loans?status=pending&limit=6`, { headers }).catch(() => ({ data: { data: [] } })),
-        axios.get(`${API_URL}/loans?status=disbursed&limit=6`, { headers }).catch(() => ({ data: { data: [] } }))
-      ])
+      const res = await axios.get(`${API_URL}/dashboard/loan-officer/stats`, { headers })
+      const payload = res.data?.data || {}
 
-      if (statsRes.data.data) {
-        setStats(prev => ({
-          ...prev,
-          activePortfolio: statsRes.data.data.outstandingLoans || prev.activePortfolio,
-          pendingApplications: statsRes.data.data.pendingLoans || prev.pendingApplications,
-          outstandingLoans: statsRes.data.data.outstandingLoans || prev.outstandingLoans
-        }))
+      if (payload.stats) {
+        setStats(payload.stats)
       }
-
-      setPendingLoans(pendingRes.data.data || [
-        { id: '1', applicationNumber: 'LA-2026-089', memberName: 'Alice Wambui', productName: 'Emergency Loan', amount: 150000, durationMonths: 12, guarantorsStatus: 'VERIFIED', appliedDate: '2026-07-26' },
-        { id: '2', applicationNumber: 'LA-2026-090', memberName: 'David Ochieng', productName: 'Development Loan', amount: 500000, durationMonths: 36, guarantorsStatus: 'PENDING', appliedDate: '2026-07-27' },
-        { id: '3', applicationNumber: 'LA-2026-091', memberName: 'Grace Mutua', productName: 'School Fees Loan', amount: 85000, durationMonths: 6, guarantorsStatus: 'VERIFIED', appliedDate: '2026-07-28' },
-        { id: '4', applicationNumber: 'LA-2026-092', memberName: 'Peter Kamau', productName: 'Business Expansion', amount: 300000, durationMonths: 24, guarantorsStatus: 'VERIFIED', appliedDate: '2026-07-28' }
-      ])
-
-      setOverdueLoans(loansRes.data.data || [
-        { id: '101', loanNumber: 'LN-2025-412', memberName: 'Joseph Kiptoo', amountOverdue: 24500, daysOverdue: 45, status: 'PAR_30' },
-        { id: '102', loanNumber: 'LN-2025-388', memberName: 'Mary Otieno', amountOverdue: 18000, daysOverdue: 18, status: 'WATCH' }
-      ])
+      setPendingLoans(payload.pendingLoans || [])
+      setOverdueLoans(payload.overdueLoans || [])
+      setPortfolioTrend(payload.portfolioTrend || [])
 
       if (showToast) toast.success('Loan Officer Dashboard refreshed')
     } catch (error) {
-      console.error('Error fetching loan officer data:', error)
-      toast.error('Failed to update loan metrics')
+      window.console.error('Error fetching loan officer data:', error)
+      toast.error('Failed to load loan metrics')
     } finally {
       setLoading(false)
       setRefreshing(false)
     }
   }
-
-  const portfolioTrend = [
-    { month: 'Feb', Disbursed: 3.2, Repaid: 2.8 },
-    { month: 'Mar', Disbursed: 4.1, Repaid: 3.5 },
-    { month: 'Apr', Disbursed: 3.8, Repaid: 3.9 },
-    { month: 'May', Disbursed: 4.8, Repaid: 4.1 },
-    { month: 'Jun', Disbursed: 5.2, Repaid: 4.6 },
-    { month: 'Jul', Disbursed: 4.2, Repaid: 4.3 },
-  ]
 
   const pendingColumns = [
     { key: 'applicationNumber', label: 'App No' },
@@ -289,23 +262,27 @@ const LoanOfficerDashboard = () => {
             </h3>
             <p className="text-xs text-slate-500 mb-4">Loans requiring immediate collection follow-up</p>
             <div className="space-y-3">
-              {overdueLoans.map((item) => (
-                <div key={item.id} className="p-3 rounded-lg bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/40 flex justify-between items-center">
-                  <div>
-                    <p className="text-sm font-semibold text-rose-900 dark:text-rose-200">{item.memberName}</p>
-                    <p className="text-xs text-rose-700 dark:text-rose-400">{item.loanNumber} • {item.daysOverdue} days overdue</p>
+              {overdueLoans.length === 0 ? (
+                <p className="text-xs text-slate-500 py-4 text-center">No overdue loans in the system.</p>
+              ) : (
+                overdueLoans.map((item) => (
+                  <div key={item.id} className="p-3 rounded-lg bg-rose-50 dark:bg-rose-950/30 border border-rose-200 dark:border-rose-900/40 flex justify-between items-center">
+                    <div>
+                      <p className="text-sm font-semibold text-rose-900 dark:text-rose-200">{item.memberName}</p>
+                      <p className="text-xs text-rose-700 dark:text-rose-400">{item.loanNumber} • {item.daysOverdue} days overdue</p>
+                    </div>
+                    <div className="text-right">
+                      <p className="text-sm font-bold text-rose-800 dark:text-rose-300">{formatKES(item.amountOverdue)}</p>
+                      <button 
+                        onClick={() => navigate(`/loans/${item.id}`)}
+                        className="text-xs font-semibold text-rose-600 dark:text-rose-400 hover:underline"
+                      >
+                        Follow Up
+                      </button>
+                    </div>
                   </div>
-                  <div className="text-right">
-                    <p className="text-sm font-bold text-rose-800 dark:text-rose-300">{formatKES(item.amountOverdue)}</p>
-                    <button 
-                      onClick={() => navigate(`/loans/${item.id}`)}
-                      className="text-xs font-semibold text-rose-600 dark:text-rose-400 hover:underline"
-                    >
-                      Follow Up
-                    </button>
-                  </div>
-                </div>
-              ))}
+                ))
+              )}
             </div>
           </Card>
 

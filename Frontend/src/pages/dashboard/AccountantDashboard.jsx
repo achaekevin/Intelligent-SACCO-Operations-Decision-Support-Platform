@@ -1,40 +1,47 @@
 import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
+import axios from 'axios';
 import {
   Wallet, DollarSign, ArrowUpRight, ArrowDownLeft, FileText,
-  PieChart as PieIcon, RefreshCw, BarChart3, Landmark, CheckCircle2, AlertCircle
+  BarChart3, Landmark,
 } from 'lucide-react';
-import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid, BarChart, Bar } from 'recharts';
+import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts';
 import { formatKES, formatDate } from '../../utils/format';
+
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1';
 
 export default function AccountantDashboard() {
   const navigate = useNavigate();
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
+  const [cashMetrics, setCashMetrics] = useState({
+    totalCashPosition: 0,
+    monthlyNetProfit: 0,
+    monthlyIncome: 0,
+    operatingExpenses: 0,
+    liquidityRatio: 0,
+  });
+  const [cashFlowTrend, setCashFlowTrend] = useState([]);
+  const [recentJournals, setRecentJournals] = useState([]);
 
-  const cashMetrics = {
-    totalCashPosition: 48500000,
-    monthlyNetProfit: 4390000,
-    operatingExpenses: 2150000,
-    liquidityRatio: 28.5,
-    cashInBank: 34000000,
-    vaultCash: 14500000,
-  };
-
-  const cashFlowTrend = [
-    { month: 'Jan', Income: 4850000, Expenses: 1800000, Profit: 3050000 },
-    { month: 'Feb', Income: 5200000, Expenses: 1900000, Profit: 3300000 },
-    { month: 'Mar', Income: 5520000, Expenses: 1950000, Profit: 3570000 },
-    { month: 'Apr', Income: 5900000, Expenses: 2000000, Profit: 3900000 },
-    { month: 'May', Income: 6150000, Expenses: 2050000, Profit: 4100000 },
-    { month: 'Jun', Income: 6490000, Expenses: 2100000, Profit: 4390000 },
-  ];
-
-  const recentJournals = [
-    { id: 'JNL-901', date: '2026-07-28', description: 'Monthly Savings Interest Posting', amount: 1240500, type: 'DEBIT_EXPENSE' },
-    { id: 'JNL-902', date: '2026-07-28', description: 'Loan Origination Processing Fee Income', amount: 385000, type: 'CREDIT_INCOME' },
-    { id: 'JNL-903', date: '2026-07-27', description: 'Branch Server & IT Infrastructure Maintenance', amount: 85000, type: 'DEBIT_EXPENSE' },
-    { id: 'JNL-904', date: '2026-07-27', description: 'Development Loan Principal Interest Repayment', amount: 850000, type: 'CREDIT_INCOME' },
-  ];
+  useEffect(() => {
+    const loadAccountantData = async () => {
+      try {
+        const token = localStorage.getItem('accessToken');
+        const res = await axios.get(`${API_URL}/dashboard/accountant/stats`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const data = res.data?.data || {};
+        if (data.cashMetrics) setCashMetrics(data.cashMetrics);
+        setCashFlowTrend(data.cashFlowTrend || []);
+        setRecentJournals(data.recentJournals || []);
+      } catch (err) {
+        window.console.error('Failed to load accountant stats:', err);
+      } finally {
+        setLoading(false);
+      }
+    };
+    loadAccountantData();
+  }, []);
 
   return (
     <div className="p-6 space-y-6 max-w-7xl mx-auto">
@@ -42,7 +49,7 @@ export default function AccountantDashboard() {
       <div className="bg-gradient-to-r from-indigo-950 via-slate-900 to-indigo-900 p-6 rounded-2xl text-white shadow-xl flex justify-between items-center border border-indigo-800/40">
         <div>
           <span className="px-3 py-1 bg-indigo-500/20 text-indigo-300 border border-indigo-400/30 text-xs font-bold uppercase rounded-full">
-            Financial & Accounting Desk
+            Financial &amp; Accounting Desk
           </span>
           <h1 className="text-3xl font-extrabold mt-2">Accountant Financial Control Dashboard</h1>
           <p className="text-indigo-200 text-sm mt-1">
@@ -69,31 +76,39 @@ export default function AccountantDashboard() {
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white p-5 rounded-2xl border border-indigo-100 shadow-sm space-y-1">
           <div className="flex justify-between items-center text-xs text-slate-500 font-extrabold uppercase">
-            <span>Total Cash Position</span>
+            <span>Net Cash Position</span>
             <Wallet className="w-4 h-4 text-indigo-600" />
           </div>
-          <p className="text-2xl font-black text-slate-900">{formatKES(cashMetrics.totalCashPosition)}</p>
-          <p className="text-xs text-emerald-600 font-semibold flex items-center gap-1">
-            <ArrowUpRight className="w-3.5 h-3.5" /> Bank: {formatKES(cashMetrics.cashInBank)}
+          <p className="text-2xl font-black text-slate-900">
+            {loading ? '—' : formatKES(cashMetrics.totalCashPosition || 0)}
+          </p>
+          <p className="text-xs text-slate-500 font-semibold flex items-center gap-1">
+            <ArrowUpRight className="w-3.5 h-3.5" /> Savings minus active loan book
           </p>
         </div>
 
         <div className="bg-white p-5 rounded-2xl border border-indigo-100 shadow-sm space-y-1">
           <div className="flex justify-between items-center text-xs text-slate-500 font-extrabold uppercase">
-            <span>Monthly Net Profit</span>
+            <span>Monthly Net Surplus</span>
             <DollarSign className="w-4 h-4 text-emerald-600" />
           </div>
-          <p className="text-2xl font-black text-slate-900">{formatKES(cashMetrics.monthlyNetProfit)}</p>
-          <p className="text-xs text-emerald-600 font-semibold">+12.4% vs last month</p>
+          <p className="text-2xl font-black text-slate-900">
+            {loading ? '—' : formatKES(cashMetrics.monthlyNetProfit || 0)}
+          </p>
+          <p className="text-xs text-slate-500 font-semibold">
+            Income: {formatKES(cashMetrics.monthlyIncome || 0)}
+          </p>
         </div>
 
         <div className="bg-white p-5 rounded-2xl border border-indigo-100 shadow-sm space-y-1">
           <div className="flex justify-between items-center text-xs text-slate-500 font-extrabold uppercase">
-            <span>Operating Expenses</span>
+            <span>Operating Expenses (MTD)</span>
             <ArrowDownLeft className="w-4 h-4 text-rose-600" />
           </div>
-          <p className="text-2xl font-black text-slate-900">{formatKES(cashMetrics.operatingExpenses)}</p>
-          <p className="text-xs text-slate-500 font-semibold">Budget utilization: 72%</p>
+          <p className="text-2xl font-black text-slate-900">
+            {loading ? '—' : formatKES(cashMetrics.operatingExpenses || 0)}
+          </p>
+          <p className="text-xs text-slate-500 font-semibold">Recorded expenses this month</p>
         </div>
 
         <div className="bg-white p-5 rounded-2xl border border-indigo-100 shadow-sm space-y-1">
@@ -101,8 +116,10 @@ export default function AccountantDashboard() {
             <span>Liquidity Ratio</span>
             <Landmark className="w-4 h-4 text-indigo-600" />
           </div>
-          <p className="text-2xl font-black text-slate-900">{cashMetrics.liquidityRatio}%</p>
-          <p className="text-xs text-indigo-600 font-semibold">Statutory floor >= 20.0%</p>
+          <p className="text-2xl font-black text-slate-900">
+            {loading ? '—' : `${Number(cashMetrics.liquidityRatio || 0)}%`}
+          </p>
+          <p className="text-xs text-indigo-600 font-semibold">Statutory floor &gt;= 20.0%</p>
         </div>
       </div>
 
@@ -131,20 +148,21 @@ export default function AccountantDashboard() {
           <h3 className="text-md font-bold text-slate-800 border-b pb-2 flex items-center gap-2">
             <FileText className="w-5 h-5 text-indigo-600" /> Recent General Ledger Postings
           </h3>
-          <div className="space-y-3">
-            {recentJournals.map((j) => (
-              <div key={j.id} className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
-                <div className="flex justify-between items-center text-xs">
-                  <span className="font-mono text-slate-400">{j.id}</span>
-                  <span className={`font-bold ${j.type.includes('INCOME') ? 'text-emerald-600' : 'text-rose-600'}`}>
-                    {j.type.includes('INCOME') ? '+' : '-'}{formatKES(j.amount)}
-                  </span>
+          {recentJournals.length === 0 ? (
+            <p className="text-xs text-slate-500 py-6 text-center">No journal entries posted yet.</p>
+          ) : (
+            <div className="space-y-3">
+              {recentJournals.map((j) => (
+                <div key={j.id} className="p-3 rounded-xl bg-slate-50 border border-slate-100 space-y-1">
+                  <div className="flex justify-between items-center text-xs">
+                    <span className="font-mono text-slate-500">{j.reference || j.id}</span>
+                    <span className="text-[11px] text-slate-400">{formatDate(j.date)}</span>
+                  </div>
+                  <p className="text-xs font-bold text-slate-800">{j.description}</p>
                 </div>
-                <p className="text-xs font-bold text-slate-800">{j.description}</p>
-                <p className="text-[10px] text-slate-400">{j.date}</p>
-              </div>
-            ))}
-          </div>
+              ))}
+            </div>
+          )}
         </div>
       </div>
     </div>

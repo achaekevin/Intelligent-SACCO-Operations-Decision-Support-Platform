@@ -1,29 +1,43 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import {
-  Building2, Users, Target, ShieldAlert, Award, ArrowUpRight,
-  UserCheck, DollarSign, BarChart2, CheckCircle2, TrendingUp
-} from 'lucide-react';
-import { ResponsiveContainer, BarChart, Bar, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts';
+import axios from 'axios';
+import { Users, DollarSign, Award, UserCheck, HandCoins } from 'lucide-react';
 import { formatKES } from '../../utils/format';
+
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1';
 
 export default function BranchManagerDashboard() {
   const navigate = useNavigate();
+  const [loading, setLoading] = useState(true);
+  const [branchKPIs, setBranchKPIs] = useState({
+    branchName: 'Branch Operations',
+    branchLocation: '',
+    activeMembers: 0,
+    totalMembers: 0,
+    totalSavings: 0,
+    activeLoans: 0,
+    recoveryRate: 0,
+  });
+  const [staffPerformance, setStaffPerformance] = useState([]);
 
-  const branchKPIs = {
-    branchName: 'Nairobi Central Headquarters',
-    activeMembers: 1420,
-    vaultBalance: 12500000,
-    vaultLimit: 15000000,
-    monthlyDisbursementTarget: 88, // %
-    recoveryRate: 99.1,
-  };
-
-  const staffPerformance = [
-    { name: 'Brian Otieno (Teller)', role: 'Cashier', transactionsCount: 142, volumeKES: 1850000, rating: '98%' },
-    { name: 'Peter Kamau (Loan Officer)', role: 'Credit Officer', applicationsProcessed: 38, disbursedKES: 14200000, rating: '95%' },
-    { name: 'Mary Wambui (Loan Officer)', role: 'Credit Officer', applicationsProcessed: 32, disbursedKES: 11800000, rating: '94%' },
-  ];
+  useEffect(() => {
+    const loadData = async () => {
+      try {
+        const token = localStorage.getItem('accessToken');
+        const res = await axios.get(`${API_URL}/dashboard/branch-manager/stats`, {
+          headers: { Authorization: `Bearer ${token}` },
+        });
+        const data = res.data?.data || {};
+        if (data.branchKPIs) setBranchKPIs(data.branchKPIs);
+        setStaffPerformance(data.staffPerformance || []);
+      } catch (err) {
+        window.console.error('Failed to load branch stats:', err);
+      } finally {
+        setLoading(false);
+      }
+    };
+    loadData();
+  }, []);
 
   return (
     <div className="p-6 space-y-6 max-w-7xl mx-auto">
@@ -35,7 +49,9 @@ export default function BranchManagerDashboard() {
           </span>
           <h1 className="text-3xl font-extrabold mt-2">{branchKPIs.branchName}</h1>
           <p className="text-cyan-100 text-sm mt-1">
-            Branch operational performance, staff efficiency matrix, vault cash monitoring, and target execution.
+            {branchKPIs.branchLocation
+              ? `${branchKPIs.branchLocation} · Live branch metrics and staff directory.`
+              : 'Live branch operational metrics and staff directory.'}
           </p>
         </div>
         <div className="flex gap-2">
@@ -55,71 +71,83 @@ export default function BranchManagerDashboard() {
             <span>Branch Active Members</span>
             <Users className="w-4 h-4 text-cyan-600" />
           </div>
-          <p className="text-2xl font-black text-slate-900">{branchKPIs.activeMembers?.toLocaleString()}</p>
-          <p className="text-xs text-emerald-600 font-semibold">+42 new members this month</p>
+          <p className="text-2xl font-black text-slate-900">
+            {loading ? '—' : Number(branchKPIs.activeMembers || 0).toLocaleString()}
+          </p>
+          <p className="text-xs text-slate-500 font-semibold">
+            Total registered: {Number(branchKPIs.totalMembers || 0).toLocaleString()}
+          </p>
         </div>
 
         <div className="bg-white p-5 rounded-2xl border border-cyan-100 shadow-sm space-y-1">
           <div className="flex justify-between items-center text-xs text-slate-500 font-extrabold uppercase">
-            <span>Vault Cash Balance</span>
+            <span>Branch Savings Balance</span>
             <DollarSign className="w-4 h-4 text-indigo-600" />
           </div>
-          <p className="text-2xl font-black text-slate-900">{formatKES(branchKPIs.vaultBalance)}</p>
-          <p className="text-xs text-slate-500 font-semibold">Limit: {formatKES(branchKPIs.vaultLimit)}</p>
+          <p className="text-2xl font-black text-slate-900">
+            {loading ? '—' : formatKES(branchKPIs.totalSavings || 0)}
+          </p>
+          <p className="text-xs text-slate-500 font-semibold">Active savings accounts</p>
         </div>
 
         <div className="bg-white p-5 rounded-2xl border border-cyan-100 shadow-sm space-y-1">
           <div className="flex justify-between items-center text-xs text-slate-500 font-extrabold uppercase">
-            <span>Monthly Target Execution</span>
-            <Target className="w-4 h-4 text-cyan-600" />
+            <span>Active Loans</span>
+            <HandCoins className="w-4 h-4 text-cyan-600" />
           </div>
-          <p className="text-2xl font-black text-slate-900">{branchKPIs.monthlyDisbursementTarget}%</p>
-          <p className="text-xs text-cyan-600 font-semibold">On track to meet goal</p>
+          <p className="text-2xl font-black text-slate-900">
+            {loading ? '—' : Number(branchKPIs.activeLoans || 0).toLocaleString()}
+          </p>
+          <p className="text-xs text-slate-500 font-semibold">Disbursed facilities</p>
         </div>
 
         <div className="bg-white p-5 rounded-2xl border border-cyan-100 shadow-sm space-y-1">
           <div className="flex justify-between items-center text-xs text-slate-500 font-extrabold uppercase">
-            <span>Branch Loan Recovery Rate</span>
+            <span>Loan Recovery Rate</span>
             <Award className="w-4 h-4 text-emerald-600" />
           </div>
-          <p className="text-2xl font-black text-slate-900">{branchKPIs.recoveryRate}%</p>
-          <p className="text-xs text-emerald-600 font-semibold">Top performing branch</p>
+          <p className="text-2xl font-black text-slate-900">
+            {loading ? '—' : `${Number(branchKPIs.recoveryRate || 0)}%`}
+          </p>
+          <p className="text-xs text-slate-500 font-semibold">Based on recorded repayments</p>
         </div>
       </div>
 
-      {/* Staff Performance Matrix Table */}
+      {/* Staff Directory Table */}
       <div className="bg-white p-6 rounded-2xl border border-slate-200 shadow-sm space-y-4">
         <h3 className="text-md font-bold text-slate-800 border-b pb-3 flex items-center gap-2">
-          <UserCheck className="w-5 h-5 text-cyan-600" /> Branch Staff Operational Performance Matrix
+          <UserCheck className="w-5 h-5 text-cyan-600" /> Branch Staff Directory
         </h3>
 
         <div className="overflow-x-auto">
-          <table className="w-full text-left border-collapse">
-            <thead>
-              <tr className="border-b border-slate-200 text-xs font-extrabold uppercase text-slate-500 bg-slate-50">
-                <th className="p-3">Staff Name</th>
-                <th className="p-3">Role</th>
-                <th className="p-3">Activity Volume</th>
-                <th className="p-3">Total Value</th>
-                <th className="p-3">Efficiency Score</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-slate-100 text-sm font-semibold text-slate-800">
-              {staffPerformance.map((s, idx) => (
-                <tr key={idx} className="hover:bg-slate-50">
-                  <td className="p-3 font-bold text-slate-900">{s.name}</td>
-                  <td className="p-3 text-xs text-slate-500 uppercase">{s.role}</td>
-                  <td className="p-3">{s.transactionsCount || s.applicationsProcessed} Items</td>
-                  <td className="p-3">{formatKES(s.volumeKES || s.disbursedKES)}</td>
-                  <td className="p-3">
-                    <span className="px-2.5 py-1 rounded text-xs font-extrabold bg-cyan-100 text-cyan-800">
-                      {s.rating}
-                    </span>
-                  </td>
+          {staffPerformance.length === 0 ? (
+            <p className="text-sm text-slate-500 py-4 text-center">No staff accounts found.</p>
+          ) : (
+            <table className="w-full text-left border-collapse">
+              <thead>
+                <tr className="border-b border-slate-200 text-xs font-extrabold uppercase text-slate-500 bg-slate-50">
+                  <th className="p-3">Staff Name</th>
+                  <th className="p-3">Email</th>
+                  <th className="p-3">Role</th>
+                  <th className="p-3">Status</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody className="divide-y divide-slate-100 text-sm font-semibold text-slate-800">
+                {staffPerformance.map((s, idx) => (
+                  <tr key={idx} className="hover:bg-slate-50">
+                    <td className="p-3 font-bold text-slate-900">{s.name}</td>
+                    <td className="p-3 text-xs text-slate-600">{s.email}</td>
+                    <td className="p-3 text-xs text-slate-500 uppercase">{s.role}</td>
+                    <td className="p-3">
+                      <span className="px-2.5 py-1 rounded text-xs font-extrabold bg-cyan-100 text-cyan-800">
+                        {s.status}
+                      </span>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          )}
         </div>
       </div>
     </div>

@@ -2,14 +2,13 @@ import { Outlet, NavLink } from 'react-router-dom'
 import { useSelector, useDispatch } from 'react-redux'
 import { ToastContainer } from 'react-toastify'
 import 'react-toastify/dist/ReactToastify.css'
-import { Landmark, Sun, Moon, LogOut } from 'lucide-react'
+import { Sun, Moon, LogOut } from 'lucide-react'
 import { MEMBER_NAV_ITEMS } from '../constants/nav'
 import { toggleTheme } from '../redux/slices/uiSlice'
 import { useAuth } from '../hooks/useAuth'
 import { useSessionTimeout } from '../hooks/useSessionTimeout'
 import { classNames, initials } from '../utils/format'
 import { useNavigate } from 'react-router-dom'
-import Footer from '../components/common/Footer'
 import ImaraLogo from '../components/common/ImaraLogo'
 
 const MemberLayout = () => {
@@ -65,7 +64,6 @@ const MemberLayout = () => {
         <main className="flex-1 max-w-5xl mx-auto px-4 py-6 w-full">
           <Outlet />
         </main>
-        <Footer />
       </div>
       <ToastContainer position="top-right" autoClose={3500} theme={theme} />
     </div>
