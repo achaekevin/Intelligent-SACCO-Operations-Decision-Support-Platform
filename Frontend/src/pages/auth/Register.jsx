@@ -67,15 +67,15 @@ const Register = () => {
   }
 
   return (
-    <div className="min-h-screen w-full bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 flex items-center justify-center p-4">
+    <div className="relative min-h-screen w-full overflow-hidden bg-gradient-to-br from-slate-900 via-slate-800 to-slate-900 flex items-center justify-center px-4 py-8 sm:py-12">
       {/* Animated Background */}
-      <div className="absolute inset-0 bg-[url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNjAiIGhlaWdodD0iNjAiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PGRlZnM+PHBhdHRlcm4gaWQ9ImdyaWQiIHdpZHRoPSI2MCIgaGVpZ2h0PSI2MCIgcGF0dGVyblVuaXRzPSJ1c2VyU3BhY2VPblVzZSI+PHBhdGggZD0iTSAxMCAwIEwgMCAwIDAgMTAiIGZpbGw9Im5vbmUiIHN0cm9rZT0icmdiYSgyNTUsMjU1LDI1NSwwLjA1KSIgc3Ryb2tlLXdpZHRoPSIxIi8+PC9wYXR0ZXJuPjwvZGVmcz48cmVjdCB3aWR0aD0iMTAwJSIgaGVpZ2h0PSIxMDAlIiBmaWxsPSJ1cmwoI2dyaWQpIi8+PC9zdmc+')] opacity-20"></div>
+      <div className="pointer-events-none absolute inset-0 bg-[url('data:image/svg+xml;base64,PHN2ZyB3aWR0aD0iNjAiIGhlaWdodD0iNjAiIHhtbG5zPSJodHRwOi8vd3d3LnczLm9yZy8yMDAwL3N2ZyI+PGRlZnM+PHBhdHRlcm4gaWQ9ImdyaWQiIHdpZHRoPSI2MCIgaGVpZ2h0PSI2MCIgcGF0dGVyblVuaXRzPSJ1c2VyU3BhY2VPblVzZSI+PHBhdGggZD0iTSAxMCAwIEwgMCAwIDAgMTAiIGZpbGw9Im5vbmUiIHN0cm9rZT0icmdiYSgyNTUsMjU1LDI1NSwwLjA1KSIgc3Ryb2tlLXdpZHRoPSIxIi8+PC9wYXR0ZXJuPjwvZGVmcz48cmVjdCB3aWR0aD0iMTAwJSIgaGVpZ2h0PSIxMDAlIiBmaWxsPSJ1cmwoI2dyaWQpIi8+PC9zdmc+')] opacity-20"></div>
       
       {/* Floating Orbs */}
-      <div className="absolute top-20 left-20 w-72 h-72 bg-teal-500/20 rounded-full blur-3xl animate-pulse"></div>
-      <div className="absolute bottom-20 right-20 w-96 h-96 bg-purple-500/20 rounded-full blur-3xl animate-pulse delay-700"></div>
+      <div className="pointer-events-none absolute top-20 left-20 w-72 h-72 bg-teal-500/20 rounded-full blur-3xl animate-pulse"></div>
+      <div className="pointer-events-none absolute bottom-20 right-20 w-96 h-96 bg-purple-500/20 rounded-full blur-3xl animate-pulse delay-700"></div>
 
-      <div className="relative z-10 w-full max-w-4xl px-4">
+      <div className="relative z-10 w-full max-w-4xl">
         {/* Back to Login Link */}
         <Link to="/login" className="inline-flex items-center gap-2 text-slate-300 hover:text-white mb-4 md:mb-6 transition text-sm md:text-base">
           <ArrowLeft className="w-4 h-4" />
@@ -103,59 +103,59 @@ const Register = () => {
                 <Building2 className="w-5 h-5 text-teal-400" />
                 Organization Details
               </h3>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
                 {/* Organization Name */}
-                <div className="md:col-span-2">
+                <div className="md:col-span-2 min-w-0">
                   <label className="block text-sm font-medium text-slate-200 mb-2">SACCO Name</label>
                   <input
                     {...register('organizationName')}
                     type="text"
-                    placeholder="Enter your SACCO name"
+                    placeholder=""
                     className="w-full bg-white/10 border border-white/20 rounded-xl px-4 py-3 text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-transparent transition"
                   />
                   {errors.organizationName && <p className="mt-1 text-sm text-red-400">{errors.organizationName.message}</p>}
                 </div>
 
                 {/* Organization Email */}
-                <div>
+                <div className="min-w-0">
                   <label className="block text-sm font-medium text-slate-200 mb-2">Organization Email</label>
                   <div className="relative">
-                    <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
+                    <Mail className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
                     <input
                       {...register('organizationEmail')}
                       type="email"
-                      placeholder="info@yoursacco.co.ke"
-                      className="w-full bg-white/10 border border-white/20 rounded-xl px-11 py-3 text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-transparent transition"
+                      placeholder=""
+                      className="w-full bg-white/10 border border-white/20 rounded-xl pl-11 pr-4 py-3 text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-transparent transition"
                     />
                   </div>
                   {errors.organizationEmail && <p className="mt-1 text-sm text-red-400">{errors.organizationEmail.message}</p>}
                 </div>
 
                 {/* Organization Phone */}
-                <div>
+                <div className="min-w-0">
                   <label className="block text-sm font-medium text-slate-200 mb-2">Phone Number</label>
                   <div className="relative">
-                    <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
+                    <Phone className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
                     <input
                       {...register('organizationPhone')}
                       type="tel"
-                      placeholder="+254 700 000000"
-                      className="w-full bg-white/10 border border-white/20 rounded-xl px-11 py-3 text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-transparent transition"
+                      placeholder=""
+                      className="w-full bg-white/10 border border-white/20 rounded-xl pl-11 pr-4 py-3 text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-transparent transition"
                     />
                   </div>
                   {errors.organizationPhone && <p className="mt-1 text-sm text-red-400">{errors.organizationPhone.message}</p>}
                 </div>
 
                 {/* Address */}
-                <div className="md:col-span-2">
+                <div className="md:col-span-2 min-w-0">
                   <label className="block text-sm font-medium text-slate-200 mb-2">Physical Address</label>
                   <div className="relative">
-                    <MapPin className="absolute left-3 top-3 w-5 h-5 text-slate-400" />
+                    <MapPin className="pointer-events-none absolute left-3 top-3.5 w-5 h-5 text-slate-400" />
                     <textarea
                       {...register('address')}
                       rows="2"
-                      placeholder="Enter your SACCO physical address"
-                      className="w-full bg-white/10 border border-white/20 rounded-xl px-11 py-3 text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-transparent transition resize-none"
+                      placeholder=""
+                      className="w-full bg-white/10 border border-white/20 rounded-xl pl-11 pr-4 py-3 text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-transparent transition resize-none"
                     />
                   </div>
                   {errors.address && <p className="mt-1 text-sm text-red-400">{errors.address.message}</p>}
@@ -169,75 +169,77 @@ const Register = () => {
                 <User className="w-5 h-5 text-teal-400" />
                 Administrator Details
               </h3>
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
                 {/* First Name */}
-                <div>
+                <div className="min-w-0">
                   <label className="block text-sm font-medium text-slate-200 mb-2">First Name</label>
                   <input
                     {...register('firstName')}
                     type="text"
-                    placeholder="Enter first name"
+                    placeholder=""
                     className="w-full bg-white/10 border border-white/20 rounded-xl px-4 py-3 text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-transparent transition"
                   />
                   {errors.firstName && <p className="mt-1 text-sm text-red-400">{errors.firstName.message}</p>}
                 </div>
 
                 {/* Last Name */}
-                <div>
+                <div className="min-w-0">
                   <label className="block text-sm font-medium text-slate-200 mb-2">Last Name</label>
                   <input
                     {...register('lastName')}
                     type="text"
-                    placeholder="Enter last name"
+                    placeholder=""
                     className="w-full bg-white/10 border border-white/20 rounded-xl px-4 py-3 text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-transparent transition"
                   />
                   {errors.lastName && <p className="mt-1 text-sm text-red-400">{errors.lastName.message}</p>}
                 </div>
 
                 {/* Admin Email */}
-                <div>
+                <div className="min-w-0">
                   <label className="block text-sm font-medium text-slate-200 mb-2">Email Address</label>
                   <div className="relative">
-                    <Mail className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
+                    <Mail className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
                     <input
                       {...register('email')}
                       type="email"
-                      placeholder="admin@yoursacco.co.ke"
-                      className="w-full bg-white/10 border border-white/20 rounded-xl px-11 py-3 text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-transparent transition"
+                      placeholder=""
+                      className="w-full bg-white/10 border border-white/20 rounded-xl pl-11 pr-4 py-3 text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-transparent transition"
                     />
                   </div>
                   {errors.email && <p className="mt-1 text-sm text-red-400">{errors.email.message}</p>}
                 </div>
 
                 {/* Admin Phone */}
-                <div>
+                <div className="min-w-0">
                   <label className="block text-sm font-medium text-slate-200 mb-2">Phone Number</label>
                   <div className="relative">
-                    <Phone className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
+                    <Phone className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
                     <input
                       {...register('phone')}
                       type="tel"
-                      placeholder="+254 700 000000"
-                      className="w-full bg-white/10 border border-white/20 rounded-xl px-11 py-3 text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-transparent transition"
+                      placeholder=""
+                      className="w-full bg-white/10 border border-white/20 rounded-xl pl-11 pr-4 py-3 text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-transparent transition"
                     />
                   </div>
                   {errors.phone && <p className="mt-1 text-sm text-red-400">{errors.phone.message}</p>}
                 </div>
 
                 {/* Password */}
-                <div>
+                <div className="min-w-0">
                   <label className="block text-sm font-medium text-slate-200 mb-2">Password</label>
                   <div className="relative">
-                    <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
+                    <Lock className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
                     <input
                       {...register('password')}
                       type={showPassword ? 'text' : 'password'}
-                      placeholder="••••••••"
-                      className="w-full bg-white/10 border border-white/20 rounded-xl px-11 py-3 text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-transparent transition"
+                      autoComplete="new-password"
+                      placeholder=""
+                      className="w-full bg-white/10 border border-white/20 rounded-xl pl-11 pr-11 py-3 text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-transparent transition"
                     />
                     <button
                       type="button"
                       onClick={() => setShowPassword(!showPassword)}
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
                       className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white transition"
                     >
                       {showPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}
@@ -247,19 +249,21 @@ const Register = () => {
                 </div>
 
                 {/* Confirm Password */}
-                <div>
+                <div className="min-w-0">
                   <label className="block text-sm font-medium text-slate-200 mb-2">Confirm Password</label>
                   <div className="relative">
-                    <Lock className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
+                    <Lock className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-slate-400" />
                     <input
                       {...register('confirmPassword')}
                       type={showConfirmPassword ? 'text' : 'password'}
-                      placeholder="••••••••"
-                      className="w-full bg-white/10 border border-white/20 rounded-xl px-11 py-3 text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-transparent transition"
+                      autoComplete="new-password"
+                      placeholder=""
+                      className="w-full bg-white/10 border border-white/20 rounded-xl pl-11 pr-11 py-3 text-white placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-teal-500 focus:border-transparent transition"
                     />
                     <button
                       type="button"
                       onClick={() => setShowConfirmPassword(!showConfirmPassword)}
+                      aria-label={showConfirmPassword ? 'Hide confirm password' : 'Show confirm password'}
                       className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-white transition"
                     >
                       {showConfirmPassword ? <EyeOff className="w-5 h-5" /> : <Eye className="w-5 h-5" />}

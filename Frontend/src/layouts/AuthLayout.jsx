@@ -2,24 +2,29 @@ import { Outlet, useLocation } from 'react-router-dom'
 import { useSelector } from 'react-redux'
 import { ToastContainer } from 'react-toastify'
 import 'react-toastify/dist/ReactToastify.css'
-import { Landmark, ShieldCheck, TrendingUp, Users } from 'lucide-react'
-import Footer from '../components/common/Footer'
+import { ShieldCheck, TrendingUp, Users } from 'lucide-react'
 import ImaraLogo from '../components/common/ImaraLogo'
 
 const AuthLayout = () => {
   const { theme } = useSelector((s) => s.ui)
   const location = useLocation()
-  const isLoginPage = location.pathname === '/login' || location.pathname === '/'
+  const normalizedPath = location.pathname.replace(/\/+$/, '') || '/'
+  const isFullScreenPage = [
+    '/',
+    '/login',
+    '/register',
+    '/join-member',
+    '/verify-email',
+  ].includes(normalizedPath)
 
-  // Full-screen layout for login page
-  if (isLoginPage) {
+  // Full-screen layout for login, signup, and verification pages
+  if (isFullScreenPage) {
     return (
       <div className={theme === 'dark' ? 'dark' : ''}>
-        <div className="h-screen flex flex-col overflow-hidden">
-          <div className="flex-1 overflow-y-auto">
+        <div className="min-h-screen flex flex-col">
+          <div className="flex-1">
             <Outlet />
           </div>
-          <Footer />
         </div>
         <ToastContainer position="top-right" autoClose={3500} theme={theme} />
       </div>
@@ -66,13 +71,6 @@ const AuthLayout = () => {
               </div>
             </div>
           </div>
-
-          <div className="relative animate-fade-in-up delay-500">
-            <p className="text-xs text-ink-400">© 2026 Imara SACCO. All rights reserved.</p>
-            <p className="text-xs text-ink-500 mt-1">
-              Designed by <span className="text-gold-400 font-semibold">Kevin Achae</span>
-            </p>
-          </div>
         </div>
 
         <div className="flex flex-col min-h-screen lg:min-h-0">
@@ -80,9 +78,6 @@ const AuthLayout = () => {
             <div className="w-full max-w-sm">
               <Outlet />
             </div>
-          </div>
-          <div className="lg:hidden">
-            <Footer />
           </div>
         </div>
       </div>
