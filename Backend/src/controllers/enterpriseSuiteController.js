@@ -79,8 +79,13 @@ export const getMemberTimeline = async (req, res, next) => {
   }
 };
 
-export const getFinancialHealth = (req, res) => {
-  res.json({ success: true, data: FinancialHealthService.getFinancialHealthOverview() });
+export const getFinancialHealth = async (req, res, next) => {
+  try {
+    const data = await FinancialHealthService.getFinancialHealthOverview(req.user?.organizationId);
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
 };
 
 export const getSmartAlerts = (req, res) => {
@@ -134,8 +139,13 @@ export const triggerAutomationJob = (req, res) => {
   res.json({ success: true, data: result });
 };
 
-export const getAnalyticsOverview = (req, res) => {
-  res.json({ success: true, data: AnalyticsService.getAnalyticsOverview() });
+export const getAnalyticsOverview = async (req, res, next) => {
+  try {
+    const data = await AnalyticsService.getAnalyticsOverview(req.user?.organizationId);
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
 };
 
 export const getInternalMessages = (req, res) => {

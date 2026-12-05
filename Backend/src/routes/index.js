@@ -14,6 +14,7 @@ import auditLogRoutes from './auditLogRoutes.js';
 import dashboardRoutes from './dashboardRoutes.js';
 import tellerRoutes from './tellerRoutes.js';
 import enterpriseRoutes from './enterpriseRoutes.js';
+import dashboardController from '../controllers/dashboardController.js';
 
 const router = Router();
 
@@ -26,6 +27,8 @@ router.get('/health', (req, res) => {
     environment: process.env.NODE_ENV,
   });
 });
+
+router.get('/public/stats', dashboardController.getPublicStats);
 
 router.use('/auth',          authRoutes);
 router.use('/organizations', organizationRoutes);

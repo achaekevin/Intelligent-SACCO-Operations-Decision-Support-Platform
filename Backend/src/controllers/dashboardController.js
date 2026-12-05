@@ -31,7 +31,8 @@ class DashboardController {
     try {
       const stats = await dashboardService.getMemberStats(
         req.user.organizationId,
-        req.user.id
+        req.user.id,
+        req.user.email
       );
       return successResponse(res, { data: stats });
     } catch (err) {
@@ -46,9 +47,24 @@ class DashboardController {
       const transactions = await dashboardService.getMemberTransactions(
         req.user.organizationId,
         req.user.id,
-        parseInt(limit)
+        parseInt(limit),
+        req.user.email
       );
       return successResponse(res, { data: transactions });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  // Member Loans
+  async getMemberLoans(req, res, next) {
+    try {
+      const loans = await dashboardService.getMemberLoans(
+        req.user.organizationId,
+        req.user.id,
+        req.user.email
+      );
+      return successResponse(res, { data: loans });
     } catch (err) {
       next(err);
     }
@@ -104,6 +120,56 @@ class DashboardController {
         parseInt(limit)
       );
       return successResponse(res, { data: transactions });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  // Loan Officer Dashboard Stats
+  async getLoanOfficerStats(req, res, next) {
+    try {
+      const data = await dashboardService.getLoanOfficerStats(req.user.organizationId);
+      return successResponse(res, { data });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  // Branch Manager Dashboard Stats
+  async getBranchManagerStats(req, res, next) {
+    try {
+      const data = await dashboardService.getBranchManagerStats(req.user.organizationId);
+      return successResponse(res, { data });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  // Accountant Dashboard Stats
+  async getAccountantStats(req, res, next) {
+    try {
+      const data = await dashboardService.getAccountantStats(req.user.organizationId);
+      return successResponse(res, { data });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  // Auditor Dashboard Stats
+  async getAuditorStats(req, res, next) {
+    try {
+      const data = await dashboardService.getAuditorStats(req.user.organizationId);
+      return successResponse(res, { data });
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  // Public Aggregate Landing Summary (Non-PII)
+  async getPublicStats(req, res, next) {
+    try {
+      const data = await dashboardService.getPublicSummary();
+      return successResponse(res, { data });
     } catch (err) {
       next(err);
     }

@@ -1,41 +1,79 @@
-// Financial Health & Key Metrics Service
+import dashboardService from './dashboardService.js';
+
+// Financial Health & Key Metrics Service (backed by live MySQL queries)
 export class FinancialHealthService {
-  static getFinancialHealthOverview() {
+  static async getFinancialHealthOverview(organizationId = null) {
+    const orgId = await dashboardService.resolveOrganizationId(organizationId);
+    const [adminStats, accountant, publicSummary] = await Promise.all([
+      dashboardService.getAdminStats(orgId),
+      dashboardService.getAccountantStats(orgId),
+      dashboardService.getPublicSummary(),
+    ]);
+
+    const par30 = adminStats.par30Ratio || 0;
+    let portfolioQualityScore = 'EXCELLENT';
+    if (par30 >= 10) portfolioQualityScore = 'RISK';
+    else if (par30 >= 5) portfolioQualityScore = 'FAIR';
+    else if (par30 >= 3) portfolioQualityScore = 'GOOD';
+
+    const loanToDepositRatio =
+      adminStats.totalSavings > 0
+        ? parseFloat(((adminStats.outstandingLoans / adminStats.totalSavings) * 100).toFixed(1))
+        : 0;
+
+    const memberRetentionRate =
+      adminStats.totalMembers > 0
+        ? parseFloat(((adminStats.activeMembers / adminStats.totalMembers) * 100).toFixed(1))
+        : 0;
+
     return {
       portfolioAtRisk: {
-        par30: 2.8, // 2.8%
-        par60: 1.4,
-        par90: 0.9,
-        totalDefaultRate: 0.4,
-        portfolioQualityScore: 'EXCELLENT', // EXCELLENT (A+), GOOD (B), FAIR (C), RISK (D)
+        par30,
+        par60: 0,
+        par90: 0,
+        totalDefaultRate: adminStats.loanDefaultRate || 0,
+        portfolioQualityScore: adminStats.outstandingLoans > 0 ? portfolioQualityScore : 'N/A',
       },
-      loanRecoveryRate: 98.4, // %
-      savingsGrowthRate: 14.2, // % YoY
-      liquidityRatio: 28.5, // Statutory min is 20%
-      memberRetentionRate: 96.8, // %
-      totalLoanPortfolioKES: 142500000,
-      totalSavingsDepositsKES: 185000000,
-      totalShareCapitalKES: 45000000,
-      branchPerformance: [
-        { name: 'Nairobi Central Branch', activeLoans: 450, totalSavings: 68000000, recoveryRate: 99.1, status: 'TOP_PERFORMER' },
-        { name: 'Mombasa Coastal Branch', activeLoans: 280, totalSavings: 42000000, recoveryRate: 97.8, status: 'STABLE' },
-        { name: 'Eldoret Rift Branch', activeLoans: 310, totalSavings: 48000000, recoveryRate: 98.2, status: 'HIGH_GROWTH' },
-        { name: 'Kisumu Western Branch', activeLoans: 190, totalSavings: 27000000, recoveryRate: 96.5, status: 'STABLE' },
-      ],
-      revenueTrends: [
-        { month: 'Jan', interestIncome: 4200000, feeIncome: 650000, expenses: 1800000, netProfit: 3050000 },
-        { month: 'Feb', interestIncome: 4500000, feeIncome: 700000, expenses: 1900000, netProfit: 3300000 },
-        { month: 'Mar', interestIncome: 4800000, feeIncome: 720000, expenses: 1950000, netProfit: 3570000 },
-        { month: 'Apr', interestIncome: 5100000, feeIncome: 800000, expenses: 2000000, netProfit: 3900000 },
-        { month: 'May', interestIncome: 5300000, feeIncome: 850000, expenses: 2050000, netProfit: 4100000 },
-        { month: 'Jun', interestIncome: 5600000, feeIncome: 890000, expenses: 2100000, netProfit: 4390000 },
-        { month: 'Jul', interestIncome: 6000000, feeIncome: 950000, expenses: 2150000, netProfit: 4800000 },
-      ],
+      loanRecoveryRate: adminStats.loanRecoveryRate || 0,
+      savingsGrowthRate: 0,
+      liquidityRatio: adminStats.liquidityRatio || 0,
+      memberRetentionRate,
+      totalLoanPortfolioKES: adminStats.outstandingLoans || 0,
+      totalSavingsDepositsKES: adminStats.totalSavings || 0,
+      totalShareCapitalKES: adminStats.totalShareCapital || 0,
+      branchPerformance: (publicSummary.branches || []).map((b) => ({
+        name: b.name,
+        activeLoans: adminStats.activeLoans,
+        totalSavings: b.savings,
+        recoveryRate: b.recoveryRate,
+        status: b.recoveryRate >= 95 ? 'HEALTHY' : 'ACTIVE',
+      })),
+      revenueTrends: (accountant.cashFlowTrend || []).map((t) => ({
+        month: t.month,
+        interestIncome: t.Income,
+        feeIncome: 0,
+        expenses: t.Expenses,
+        netProfit: t.Profit,
+      })),
       healthChecklist: [
-        { indicator: 'Liquidity Ratio', value: '28.5%', target: '>= 20%', status: 'HEALTHY' },
-        { indicator: 'PAR > 30 Days', value: '2.8%', target: '< 5.0%', status: 'HEALTHY' },
-        { indicator: 'Capital Adequacy', value: '18.4%', target: '>= 10%', status: 'HEALTHY' },
-        { indicator: 'Loan-to-Deposit Ratio', value: '77.0%', target: '70% - 80%', status: 'OPTIMAL' },
+        {
+          indicator: 'Liquidity Ratio',
+          value: `${adminStats.liquidityRatio || 0}%`,
+          target: '>= 20%',
+          status: (adminStats.liquidityRatio || 0) >= 20 ? 'HEALTHY' : 'MONITOR',
+        },
+        {
+          indicator: 'PAR > 30 Days',
+          value: `${par30}%`,
+          target: '< 5.0%',
+          status: par30 < 5 ? 'HEALTHY' : 'MONITOR',
+        },
+        {
+          indicator: 'Loan-to-Deposit Ratio',
+          value: `${loanToDepositRatio}%`,
+          target: '70% - 80%',
+          status: loanToDepositRatio <= 80 ? 'OPTIMAL' : 'MONITOR',
+        },
       ],
     };
   }

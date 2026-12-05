@@ -51,6 +51,7 @@ router.get('/member/stats', dashboardController.getMemberStats);
  *     security: [{ bearerAuth: [] }]
  */
 router.get('/member/transactions', dashboardController.getMemberTransactions);
+router.get('/member/loans', dashboardController.getMemberLoans);
 
 /**
  * @swagger
@@ -91,5 +92,9 @@ router.get('/teller/stats', dashboardController.getTellerStats);
  *     security: [{ bearerAuth: [] }]
  */
 router.get('/teller/transactions', dashboardController.getTellerTransactions);
+router.get('/loan-officer/stats', dashboardController.getLoanOfficerStats);
+router.get('/branch-manager/stats', dashboardController.getBranchManagerStats);
+router.get('/accountant/stats', dashboardController.getAccountantStats);
+router.get('/auditor/stats', dashboardController.getAuditorStats);
 
 export default router;

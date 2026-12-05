@@ -4,6 +4,7 @@ import { Op } from 'sequelize';
 import sequelize from '../config/database.js';
 import { NotFoundError, AppError } from '../utils/errors.js';
 import logger from '../utils/logger.js';
+import dashboardService, { getSchemaInfo } from './dashboardService.js';
 
 class TellerService {
   /**
@@ -163,29 +164,37 @@ class TellerService {
     const endOfDay = new Date(startOfDay);
     endOfDay.setDate(endOfDay.getDate() + 1);
 
-    // Get actual performance
-    const [[result]] = await sequelize.query(
-      `SELECT 
-        COUNT(DISTINCT memberId) as membersServed,
-        COUNT(*) as totalTransactions,
-        SUM(CASE WHEN type = 'deposit' AND status = 'completed' THEN amount ELSE 0 END) as deposits
-       FROM savings_transactions 
-       WHERE organizationId = ? AND createdAt >= ? AND createdAt < ?`,
-      { replacements: [organizationId, startOfDay, endOfDay] }
-    );
-
-    // Default targets (these could come from a settings table)
+    const schema = await getSchemaInfo();
     const targets = {
       membersServed: 50,
       totalTransactions: 100,
       deposits: 500000
     };
 
-    const actual = {
-      membersServed: parseInt(result?.membersServed || 0),
-      totalTransactions: parseInt(result?.totalTransactions || 0),
-      deposits: parseFloat(result?.deposits || 0)
-    };
+    let actual;
+    if (schema.hasSavingsTransactions) {
+      const [[result]] = await sequelize.query(
+        `SELECT 
+          COUNT(DISTINCT memberId) as membersServed,
+          COUNT(*) as totalTransactions,
+          SUM(CASE WHEN type = 'deposit' AND status = 'completed' THEN amount ELSE 0 END) as deposits
+         FROM savings_transactions 
+         WHERE organizationId = ? AND createdAt >= ? AND createdAt < ?`,
+        { replacements: [organizationId, startOfDay, endOfDay] }
+      );
+      actual = {
+        membersServed: parseInt(result?.membersServed || 0),
+        totalTransactions: parseInt(result?.totalTransactions || 0),
+        deposits: parseFloat(result?.deposits || 0)
+      };
+    } else {
+      const tellerStats = await dashboardService.getTellerStats(organizationId);
+      actual = {
+        membersServed: tellerStats.activeMembersServed || 0,
+        totalTransactions: tellerStats.totalTransactionsToday || 0,
+        deposits: tellerStats.totalDepositsToday || 0
+      };
+    }
 
     return {
       date: startOfDay,
