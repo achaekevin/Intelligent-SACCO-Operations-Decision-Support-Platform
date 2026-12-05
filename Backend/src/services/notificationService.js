@@ -420,9 +420,6 @@ class NotificationService {
                       <p style="margin: 0; color: #6b7280; font-size: 12px;">
                         This is an automated notification from Imara SACCO Management System
                       </p>
-                      <p style="margin: 8px 0 0; color: #9ca3af; font-size: 11px;">
-                        © ${new Date().getFullYear()} Imara SACCO. All rights reserved.
-                      </p>
                     </td>
                   </tr>
                 </table>
