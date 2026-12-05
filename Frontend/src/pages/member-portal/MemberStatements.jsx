@@ -1,30 +1,56 @@
+import { useState } from 'react'
+import axios from 'axios'
 import { FileDown } from 'lucide-react'
+import { toast } from 'react-hot-toast'
 import PageHeader from '../../components/common/PageHeader'
 import Button from '../../components/common/Button'
-import { formatDate } from '../../utils/format'
 
-const STATEMENTS = [
-  { id: 'STM-2026-06', period: 'June 2026', generated: '2026-06-20' },
-  { id: 'STM-2026-05', period: 'May 2026', generated: '2026-05-31' },
-  { id: 'STM-2026-04', period: 'April 2026', generated: '2026-04-30' },
-  { id: 'STM-2026-03', period: 'March 2026', generated: '2026-03-31' },
-]
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1'
 
-const MemberStatements = () => (
-  <div>
-    <PageHeader title="Statements" subtitle="Download your monthly account statements" />
-    <div className="bg-white dark:bg-ink-800 rounded-2xl shadow-card border border-ink-50 dark:border-ink-700 divide-y divide-ink-50 dark:divide-ink-700/60">
-      {STATEMENTS.map((s) => (
-        <div key={s.id} className="flex items-center justify-between p-4">
-          <div>
-            <p className="text-sm font-medium text-ink-800 dark:text-ink-50">{s.period} Statement</p>
-            <p className="text-xs text-ink-400 mt-0.5">Generated {formatDate(s.generated)}</p>
-          </div>
-          <Button variant="outline" icon={FileDown}>Download PDF</Button>
+const MemberStatements = () => {
+  const [downloading, setDownloading] = useState(false)
+
+  const handleDownloadStatement = async () => {
+    setDownloading(true)
+    try {
+      const token = localStorage.getItem('accessToken')
+      const res = await axios.get(`${API_URL}/reports/statement?format=pdf`, {
+        headers: { Authorization: `Bearer ${token}` },
+        responseType: 'blob',
+      })
+      const blob = new window.Blob([res.data], { type: 'application/pdf' })
+      const url = window.URL.createObjectURL(blob)
+      const link = document.createElement('a')
+      link.href = url
+      link.download = `member-statement-${new Date().toISOString().slice(0, 10)}.pdf`
+      document.body.appendChild(link)
+      link.click()
+      document.body.removeChild(link)
+      window.URL.revokeObjectURL(url)
+      toast.success('Statement downloaded')
+    } catch {
+      toast.error('No statement records available to export yet')
+    } finally {
+      setDownloading(false)
+    }
+  }
+
+  return (
+    <div>
+      <PageHeader title="Statements" subtitle="Generate and download your live account statement" />
+      <div className="bg-white dark:bg-ink-800 rounded-2xl shadow-card border border-ink-50 dark:border-ink-700 p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-4">
+        <div>
+          <p className="text-sm font-medium text-ink-800 dark:text-ink-50">Account Statement (PDF)</p>
+          <p className="text-xs text-ink-400 mt-0.5">
+            Generated directly from your verified savings and loan ledger entries.
+          </p>
         </div>
-      ))}
+        <Button variant="outline" icon={FileDown} loading={downloading} onClick={handleDownloadStatement}>
+          Download Statement
+        </Button>
+      </div>
     </div>
-  </div>
-)
+  )
+}
 
 export default MemberStatements
