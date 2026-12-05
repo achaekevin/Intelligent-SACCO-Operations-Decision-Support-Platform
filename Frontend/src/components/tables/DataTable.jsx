@@ -58,7 +58,7 @@ const DataTable = ({ columns, data, loading, title = 'records', pageSize = 8, ex
       head: [columns.map((c) => c.label)],
       body: sorted.map((row) => columns.map((c) => (c.exportValue ? c.exportValue(row) : row[c.key]))),
       styles: { fontSize: 8 },
-      headStyles: { fillColor: [11, 79, 74] },
+      headStyles: { fillColor: [73, 51, 38] },
     })
     doc.save(`${title}.pdf`)
   }
@@ -66,23 +66,23 @@ const DataTable = ({ columns, data, loading, title = 'records', pageSize = 8, ex
   if (loading) return <SkeletonTable cols={columns.length} />
 
   return (
-    <div className="bg-white dark:bg-ink-800 rounded-2xl shadow-card border border-ink-50 dark:border-ink-700 overflow-hidden">
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 border-b border-ink-100 dark:border-ink-700">
-        <div className="flex items-center gap-2 bg-ink-50 dark:bg-ink-700/50 rounded-lg px-3 py-2 w-full sm:max-w-xs">
-          <Search size={16} className="text-ink-400 shrink-0" />
+    <div className="bg-white dark:bg-ink-800 rounded-2xl shadow-card border border-[#E8E1D8] dark:border-ink-700 overflow-hidden">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 border-b border-[#E8E1D8] dark:border-ink-700">
+        <div className="flex items-center gap-2 bg-[#FAF7F1] border border-[#E8E1D8] dark:bg-ink-700/50 dark:border-ink-600 rounded-lg px-3 py-2 w-full sm:max-w-xs">
+          <Search size={16} className="text-[#746C64] shrink-0" />
           <input
             value={search}
             onChange={(e) => { setSearch(e.target.value); setPage(1) }}
             placeholder={`Search ${title}...`}
-            className="bg-transparent text-sm outline-none w-full placeholder:text-ink-400 text-ink-700 dark:text-ink-100"
+            className="bg-transparent text-sm outline-none w-full placeholder:text-[#746C64] text-[#292521] dark:text-ink-100"
           />
         </div>
         {exportable && (
           <div className="flex items-center gap-2">
-            <button onClick={exportExcel} className="flex items-center gap-1.5 text-xs font-medium px-3 py-2 rounded-lg border border-ink-200 dark:border-ink-600 text-ink-600 dark:text-ink-200 hover:bg-ink-50 dark:hover:bg-ink-700">
+            <button onClick={exportExcel} className="flex items-center gap-1.5 text-xs font-medium px-3 py-2 rounded-lg border border-[#E8E1D8] dark:border-ink-600 text-[#292521] dark:text-ink-200 hover:bg-[#FAF7F1] dark:hover:bg-ink-700">
               <FileSpreadsheet size={14} /> Excel
             </button>
-            <button onClick={exportPdf} className="flex items-center gap-1.5 text-xs font-medium px-3 py-2 rounded-lg border border-ink-200 dark:border-ink-600 text-ink-600 dark:text-ink-200 hover:bg-ink-50 dark:hover:bg-ink-700">
+            <button onClick={exportPdf} className="flex items-center gap-1.5 text-xs font-medium px-3 py-2 rounded-lg border border-[#E8E1D8] dark:border-ink-600 text-[#292521] dark:text-ink-200 hover:bg-[#FAF7F1] dark:hover:bg-ink-700">
               <Download size={14} /> PDF
             </button>
           </div>
@@ -96,11 +96,11 @@ const DataTable = ({ columns, data, loading, title = 'records', pageSize = 8, ex
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
-                <tr className="bg-ink-50/60 dark:bg-ink-700/30 text-left">
+                <tr className="bg-[#FAF7F1] dark:bg-ink-700/30 text-left">
                   {columns.map((col) => (
-                    <th key={col.key} className="px-4 py-3 font-semibold text-ink-500 dark:text-ink-300 text-xs uppercase tracking-wide whitespace-nowrap">
+                    <th key={col.key} className="px-4 py-3 font-semibold text-[#746C64] dark:text-ink-300 text-xs uppercase tracking-wide whitespace-nowrap">
                       <button
-                        className={classNames('flex items-center gap-1', col.sortable !== false && 'hover:text-teal-600 dark:hover:text-gold-400')}
+                        className={classNames('flex items-center gap-1', col.sortable !== false && 'hover:text-[#493326] dark:hover:text-[#D7BE9D]')}
                         onClick={() => col.sortable !== false && toggleSort(col.key)}
                       >
                         {col.label}
@@ -112,9 +112,9 @@ const DataTable = ({ columns, data, loading, title = 'records', pageSize = 8, ex
               </thead>
               <tbody>
                 {paged.map((row, i) => (
-                  <tr key={row.id || i} className="border-t border-ink-50 dark:border-ink-700/60 hover:bg-ink-50/60 dark:hover:bg-ink-700/30">
+                  <tr key={row.id || i} className="border-t border-[#E8E1D8] dark:border-ink-700/60 hover:bg-[#FAF7F1]/70 dark:hover:bg-ink-700/30">
                     {columns.map((col) => (
-                      <td key={col.key} className="px-4 py-3 text-ink-700 dark:text-ink-100 whitespace-nowrap">
+                      <td key={col.key} className="px-4 py-3 text-[#292521] dark:text-ink-100 whitespace-nowrap">
                         {col.render ? col.render(row) : row[col.key]}
                       </td>
                     ))}
@@ -124,23 +124,23 @@ const DataTable = ({ columns, data, loading, title = 'records', pageSize = 8, ex
             </table>
           </div>
 
-          <div className="flex items-center justify-between px-4 py-3 border-t border-ink-100 dark:border-ink-700">
-            <p className="text-xs text-ink-400">
+          <div className="flex items-center justify-between px-4 py-3 border-t border-[#E8E1D8] dark:border-ink-700">
+            <p className="text-xs text-[#746C64]">
               Showing {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, sorted.length)} of {sorted.length}
             </p>
             <div className="flex items-center gap-1">
               <button
                 disabled={page === 1}
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
-                className="p-1.5 rounded-lg border border-ink-200 dark:border-ink-600 disabled:opacity-40 text-ink-600 dark:text-ink-200"
+                className="p-1.5 rounded-lg border border-[#E8E1D8] dark:border-ink-600 disabled:opacity-40 text-[#292521] dark:text-ink-200 hover:bg-[#FAF7F1]"
               >
                 <ChevronLeft size={14} />
               </button>
-              <span className="text-xs text-ink-500 px-2">{page} / {totalPages}</span>
+              <span className="text-xs text-[#746C64] px-2">{page} / {totalPages}</span>
               <button
                 disabled={page === totalPages}
                 onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                className="p-1.5 rounded-lg border border-ink-200 dark:border-ink-600 disabled:opacity-40 text-ink-600 dark:text-ink-200"
+                className="p-1.5 rounded-lg border border-[#E8E1D8] dark:border-ink-600 disabled:opacity-40 text-[#292521] dark:text-ink-200 hover:bg-[#FAF7F1]"
               >
                 <ChevronRight size={14} />
               </button>

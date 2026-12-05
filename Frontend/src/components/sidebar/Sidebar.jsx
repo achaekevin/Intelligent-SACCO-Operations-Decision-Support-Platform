@@ -30,7 +30,7 @@ const Sidebar = () => {
     <>
       {mobileSidebarOpen && (
         <div
-          className="fixed inset-0 bg-ink-900/50 z-30 lg:hidden"
+          className="fixed inset-0 bg-[#292521]/50 z-30 lg:hidden"
           onClick={() => dispatch(closeMobileSidebar())}
           aria-hidden="true"
         />
@@ -38,23 +38,23 @@ const Sidebar = () => {
       <aside
         className={classNames(
           'fixed lg:sticky top-0 left-0 h-screen z-40 flex flex-col',
-          'bg-ink-800 text-ink-50 transition-all duration-200 ease-out',
+          'bg-[#493326] text-[#FAF7F1] border-r border-[#3A271C] transition-all duration-200 ease-out',
           sidebarCollapsed ? 'lg:w-[76px]' : 'lg:w-64',
           'w-64',
           mobileSidebarOpen ? 'translate-x-0' : '-translate-x-full lg:translate-x-0'
         )}
       >
-        <div className="flex items-center justify-between px-4 h-16 border-b border-ink-700/60 shrink-0">
+        <div className="flex items-center justify-between px-4 h-16 border-b border-[#614432]/60 shrink-0">
           <div className="flex items-center gap-2 overflow-hidden">
-            <div className="w-9 h-9 rounded-lg bg-gold-400 flex items-center justify-center shrink-0">
-              <ImaraLogo size={20} />
+            <div className="w-9 h-9 rounded-lg bg-[#FAF7F1] flex items-center justify-center shrink-0">
+              <ImaraLogo size={20} variant="editorial" />
             </div>
             {!sidebarCollapsed && (
-              <span className="font-display font-bold text-lg tracking-tight whitespace-nowrap">Imara SACCO</span>
+              <span className="font-display font-bold text-lg tracking-tight whitespace-nowrap text-[#FAF7F1]">Imara SACCO</span>
             )}
           </div>
           <button
-            className="lg:hidden text-ink-200 hover:text-white"
+            className="lg:hidden text-[#D7BE9D] hover:text-white"
             onClick={() => dispatch(closeMobileSidebar())}
             aria-label="Close sidebar"
           >
@@ -73,8 +73,8 @@ const Sidebar = () => {
                     classNames(
                       'flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors group relative',
                       isActive
-                        ? 'bg-teal-600 text-white'
-                        : 'text-ink-200 hover:bg-ink-700 hover:text-white'
+                        ? 'bg-[#D7BE9D] text-[#292521] font-semibold'
+                        : 'text-[#FAF7F1]/85 hover:bg-[#79563F]/60 hover:text-white'
                     )
                   }
                   title={sidebarCollapsed ? item.label : undefined}
@@ -88,10 +88,10 @@ const Sidebar = () => {
         </nav>
 
         {/* Logout Button */}
-        <div className="border-t border-ink-700/60 p-2">
+        <div className="border-t border-[#614432]/60 p-2">
           <button
             onClick={handleLogout}
-            className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors text-red-400 hover:bg-red-500/10 hover:text-red-300"
+            className="w-full flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors text-[#F8B4AE] hover:bg-[#B42318]/20 hover:text-white"
             title={sidebarCollapsed ? 'Logout' : undefined}
           >
             <LogOut size={19} className="shrink-0" />
@@ -100,10 +100,10 @@ const Sidebar = () => {
         </div>
 
         {/* Collapse Toggle */}
-        <div className="hidden lg:flex items-center justify-center border-t border-ink-700/60 py-3">
+        <div className="hidden lg:flex items-center justify-center border-t border-[#614432]/60 py-3">
           <button
             onClick={() => dispatch(toggleSidebar())}
-            className="text-ink-300 hover:text-gold-400 p-2 rounded-lg hover:bg-ink-700 transition-colors"
+            className="text-[#D7BE9D] hover:text-white p-2 rounded-lg hover:bg-[#79563F]/60 transition-colors"
             aria-label="Toggle sidebar"
           >
             {sidebarCollapsed ? <ChevronsRight size={18} /> : <ChevronsLeft size={18} />}

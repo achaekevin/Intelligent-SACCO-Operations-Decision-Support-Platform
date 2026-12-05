@@ -1,11 +1,12 @@
 import { classNames } from '../../utils/format'
 
 const VARIANTS = {
-  primary: 'bg-teal-600 hover:bg-teal-700 text-white',
-  gold: 'bg-gold-400 hover:bg-gold-500 text-ink-900',
-  outline: 'border border-ink-200 dark:border-ink-600 text-ink-600 dark:text-ink-200 hover:bg-ink-50 dark:hover:bg-ink-700',
-  ghost: 'text-ink-600 dark:text-ink-200 hover:bg-ink-50 dark:hover:bg-ink-700',
-  danger: 'bg-danger hover:bg-danger/90 text-white',
+  primary: 'bg-[#493326] hover:bg-[#5E4232] text-white',
+  secondary: 'bg-[#79563F] hover:bg-[#614432] text-white',
+  gold: 'bg-[#D7BE9D] hover:bg-[#C9AD88] text-[#292521]',
+  outline: 'border border-[#E8E1D8] dark:border-ink-600 bg-white dark:bg-transparent text-[#292521] dark:text-ink-100 hover:bg-[#FAF7F1] dark:hover:bg-ink-700 hover:border-[#79563F]',
+  ghost: 'text-[#746C64] dark:text-ink-200 hover:bg-[#F1ECE4] dark:hover:bg-ink-700 hover:text-[#292521]',
+  danger: 'bg-[#B42318] hover:bg-[#961D13] text-white',
 }
 
 const Button = ({ children, variant = 'primary', icon: Icon, className = '', loading, ...rest }) => (

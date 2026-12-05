@@ -18,23 +18,23 @@ export default function ConfigurableDashboardGrid({ userRole = 'LOAN_OFFICER' })
 
   return (
     <div className="space-y-4">
-      <div className="flex justify-between items-center bg-white p-4 rounded-xl border border-slate-200 shadow-xs">
+      <div className="flex justify-between items-center bg-white dark:bg-ink-800 p-4 rounded-xl border border-[#E8E1D8] dark:border-ink-700 shadow-card">
         <div className="flex items-center gap-2">
-          <LayoutGrid className="w-5 h-5 text-indigo-600" />
-          <span className="font-extrabold text-slate-800 text-sm">Role View Profile: {userRole}</span>
+          <LayoutGrid className="w-5 h-5 text-[#79563F] dark:text-[#D7BE9D]" />
+          <span className="font-extrabold text-[#292521] dark:text-ivory text-sm">Role View Profile: {userRole}</span>
         </div>
         <button
           onClick={() => setIsConfiguring(!isConfiguring)}
-          className="px-3 py-1.5 bg-slate-100 hover:bg-slate-200 text-slate-700 rounded-lg text-xs font-bold flex items-center gap-1.5 transition"
+          className="px-3 py-1.5 bg-[#FAF7F1] hover:bg-[#F1ECE4] border border-[#E8E1D8] text-[#292521] rounded-lg text-xs font-bold flex items-center gap-1.5 transition"
         >
-          <Settings className="w-4 h-4" />
+          <Settings className="w-4 h-4 text-[#79563F]" />
           {isConfiguring ? 'Done Customizing' : 'Customize Dashboard Layout'}
         </button>
       </div>
 
       {isConfiguring && (
-        <div className="p-4 rounded-xl bg-indigo-50/70 border border-indigo-200 space-y-2">
-          <p className="text-xs font-bold text-indigo-900 uppercase">Toggle Visible Dashboard Widgets</p>
+        <div className="p-4 rounded-xl bg-[#FAF7F1] border border-[#E8E1D8] space-y-2">
+          <p className="text-xs font-bold text-[#493326] uppercase">Toggle Visible Dashboard Widgets</p>
           <div className="flex flex-wrap gap-2">
             {widgets.map((w) => (
               <button
@@ -42,8 +42,8 @@ export default function ConfigurableDashboardGrid({ userRole = 'LOAN_OFFICER' })
                 onClick={() => toggleWidget(w.id)}
                 className={`px-3 py-1.5 rounded-lg text-xs font-bold flex items-center gap-1.5 transition ${
                   w.visible
-                    ? 'bg-indigo-600 text-white shadow-xs'
-                    : 'bg-white border border-slate-300 text-slate-500'
+                    ? 'bg-[#493326] text-white'
+                    : 'bg-white border border-[#E8E1D8] text-[#746C64]'
                 }`}
               >
                 {w.visible ? <Eye className="w-3.5 h-3.5" /> : <EyeOff className="w-3.5 h-3.5" />}

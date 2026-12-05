@@ -1,22 +1,22 @@
 const ImaraLogoAdvanced = ({ size = 40, className = '', variant = 'default' }) => {
   const variants = {
     default: {
-      primary: '#064e3b',
-      secondary: '#1e40af',
-      accent: '#10b981',
-      highlight: '#3b82f6'
+      primary: '#493326',
+      secondary: '#D7BE9D',
+      accent: '#79563F',
+      highlight: '#D7BE9D'
     },
     light: {
-      primary: '#10b981',
-      secondary: '#3b82f6',
-      accent: '#34d399',
-      highlight: '#60a5fa'
+      primary: '#79563F',
+      secondary: '#FAF7F1',
+      accent: '#D7BE9D',
+      highlight: '#FAF7F1'
     },
     dark: {
-      primary: '#022c22',
-      secondary: '#1e3a8a',
-      accent: '#065f46',
-      highlight: '#1d4ed8'
+      primary: '#493326',
+      secondary: '#79563F',
+      accent: '#33231A',
+      highlight: '#D7BE9D'
     }
   };
 

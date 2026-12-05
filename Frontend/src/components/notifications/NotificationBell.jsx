@@ -97,11 +97,11 @@ const NotificationBell = () => {
       {/* Bell Icon */}
       <button
         onClick={() => setIsOpen(!isOpen)}
-        className="relative p-2 text-gray-600 hover:text-gray-900 hover:bg-gray-100 rounded-lg transition-colors"
+        className="relative p-2 text-[#746C64] hover:text-[#292521] hover:bg-[#FAF7F1] rounded-lg transition-colors"
       >
         <Bell className="w-6 h-6" />
         {unreadCount > 0 && (
-          <span className="absolute top-0 right-0 w-5 h-5 bg-red-500 text-white text-xs font-bold rounded-full flex items-center justify-center">
+          <span className="absolute top-0 right-0 w-5 h-5 bg-[#B42318] text-white text-xs font-bold rounded-full flex items-center justify-center">
             {unreadCount > 9 ? '9+' : unreadCount}
           </span>
         )}
@@ -109,20 +109,20 @@ const NotificationBell = () => {
 
       {/* Dropdown */}
       {isOpen && (
-        <div className="absolute right-0 mt-2 w-96 bg-white rounded-lg shadow-xl border border-gray-200 z-50 max-h-[600px] overflow-hidden flex flex-col">
+        <div className="absolute right-0 mt-2 w-96 bg-white rounded-lg shadow-card-hover border border-[#E8E1D8] z-50 max-h-[600px] overflow-hidden flex flex-col">
           {/* Header */}
-          <div className="p-4 border-b border-gray-200 flex items-center justify-between bg-gray-50">
+          <div className="p-4 border-b border-[#E8E1D8] flex items-center justify-between bg-[#FAF7F1]">
             <div>
-              <h3 className="text-lg font-semibold text-gray-900">Notifications</h3>
-              <p className="text-sm text-gray-600">
+              <h3 className="text-lg font-semibold text-[#292521]">Notifications</h3>
+              <p className="text-sm text-[#746C64]">
                 {unreadCount > 0 ? `${unreadCount} unread` : 'All caught up!'}
               </p>
             </div>
             <button
               onClick={() => setIsOpen(false)}
-              className="p-1 hover:bg-gray-200 rounded transition-colors"
+              className="p-1 hover:bg-[#F1ECE4] rounded transition-colors"
             >
-              <X className="w-5 h-5 text-gray-600" />
+              <X className="w-5 h-5 text-[#746C64]" />
             </button>
           </div>
 
@@ -130,21 +130,21 @@ const NotificationBell = () => {
           <div className="flex-1 overflow-y-auto">
             {loading ? (
               <div className="p-8 text-center">
-                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mx-auto"></div>
-                <p className="text-gray-600 text-sm mt-2">Loading...</p>
+                <div className="animate-spin rounded-full h-8 w-8 border-b-2 border-[#493326] mx-auto"></div>
+                <p className="text-[#746C64] text-sm mt-2">Loading...</p>
               </div>
             ) : notifications.length === 0 ? (
               <div className="p-8 text-center">
-                <Bell className="w-12 h-12 text-gray-400 mx-auto mb-3" />
-                <p className="text-gray-600">No notifications yet</p>
+                <Bell className="w-12 h-12 text-[#D7BE9D] mx-auto mb-3" />
+                <p className="text-[#746C64]">No notifications yet</p>
               </div>
             ) : (
-              <div className="divide-y divide-gray-200">
+              <div className="divide-y divide-[#E8E1D8]">
                 {notifications.map((notification) => (
                   <div
                     key={notification.id}
-                    className={`p-4 hover:bg-gray-50 transition-colors cursor-pointer ${
-                      !notification.isRead ? 'bg-blue-50' : ''
+                    className={`p-4 hover:bg-[#FAF7F1] transition-colors cursor-pointer ${
+                      !notification.isRead ? 'bg-[#FAF7F1]' : ''
                     }`}
                     onClick={() => {
                       if (!notification.isRead) {
@@ -155,17 +155,17 @@ const NotificationBell = () => {
                     <div className="flex items-start justify-between gap-2">
                       <div className="flex-1 min-w-0">
                         <div className="flex items-center gap-2 mb-1">
-                          <h4 className="font-medium text-gray-900 text-sm truncate">
+                          <h4 className="font-medium text-[#292521] text-sm truncate">
                             {notification.title}
                           </h4>
                           {!notification.isRead && (
-                            <div className="w-2 h-2 bg-blue-600 rounded-full flex-shrink-0"></div>
+                            <div className="w-2 h-2 bg-[#79563F] rounded-full flex-shrink-0"></div>
                           )}
                         </div>
-                        <p className="text-sm text-gray-600 line-clamp-2">
+                        <p className="text-sm text-[#746C64] line-clamp-2">
                           {notification.message}
                         </p>
-                        <p className="text-xs text-gray-500 mt-1">
+                        <p className="text-xs text-[#746C64] mt-1">
                           {formatDistanceToNow(new Date(notification.createdAt), { addSuffix: true })}
                         </p>
                       </div>
@@ -174,18 +174,18 @@ const NotificationBell = () => {
                         {!notification.isRead && (
                           <button
                             onClick={(e) => handleMarkAsRead(notification.id, e)}
-                            className="p-1 hover:bg-gray-200 rounded transition-colors"
+                            className="p-1 hover:bg-[#F1ECE4] rounded transition-colors"
                             title="Mark as read"
                           >
-                            <Check className="w-4 h-4 text-blue-600" />
+                            <Check className="w-4 h-4 text-[#493326]" />
                           </button>
                         )}
                         <button
                           onClick={(e) => handleDelete(notification.id, e)}
-                          className="p-1 hover:bg-gray-200 rounded transition-colors"
+                          className="p-1 hover:bg-[#FDECEC] rounded transition-colors"
                           title="Delete"
                         >
-                          <Trash2 className="w-4 h-4 text-red-600" />
+                          <Trash2 className="w-4 h-4 text-[#B42318]" />
                         </button>
                       </div>
                     </div>
@@ -197,10 +197,10 @@ const NotificationBell = () => {
 
           {/* Footer */}
           {notifications.length > 0 && (
-            <div className="p-3 border-t border-gray-200 bg-gray-50">
+            <div className="p-3 border-t border-[#E8E1D8] bg-[#FAF7F1]">
               <button
                 onClick={handleViewAll}
-                className="w-full py-2 px-4 text-sm font-medium text-blue-600 hover:text-blue-700 hover:bg-blue-50 rounded-lg transition-colors"
+                className="w-full py-2 px-4 text-sm font-medium text-[#493326] hover:bg-[#F1ECE4] rounded-lg transition-colors"
               >
                 View All Notifications
               </button>
