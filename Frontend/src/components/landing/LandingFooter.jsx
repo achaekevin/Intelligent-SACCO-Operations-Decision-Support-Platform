@@ -25,9 +25,9 @@ const LandingFooter = () => {
   };
 
   return (
-    <footer className="bg-[#181C1B] text-[#E6E2D8] border-t border-[#2B312F]">
+    <footer className="bg-[#493326] text-[#FAF7F1] border-t border-[#3A271C]">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-10 pb-12 border-b border-[#2B312F]">
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-10 pb-12 border-b border-[#79563F]/50">
           {/* Platform Information */}
           <div className="md:col-span-5 space-y-4">
             <Link to="/" className="inline-flex items-center gap-2.5">
@@ -36,12 +36,12 @@ const LandingFooter = () => {
                 <span className="font-display font-semibold text-base text-white block leading-tight">
                   Imara SACCO
                 </span>
-                <span className="text-[11px] uppercase tracking-[0.12em] text-[#B5975B] block">
+                <span className="text-[11px] uppercase tracking-[0.12em] text-[#D7BE9D] block">
                   Operations &amp; Decision Support
                 </span>
               </div>
             </Link>
-            <p className="text-sm text-[#A9AFAC] leading-relaxed max-w-sm">
+            <p className="text-sm text-[#FAF7F1]/80 leading-relaxed max-w-sm">
               An intelligent cooperative banking platform built for disciplined member management,
               automated credit scoring, and real-time financial oversight.
             </p>
@@ -49,7 +49,7 @@ const LandingFooter = () => {
 
           {/* Navigation Links */}
           <div className="md:col-span-3 space-y-3">
-            <h3 className="text-xs font-semibold uppercase tracking-[0.12em] text-[#C4AA74]">
+            <h3 className="text-xs font-semibold uppercase tracking-[0.12em] text-[#D7BE9D]">
               Platform
             </h3>
             <ul className="space-y-2.5 text-sm">
@@ -57,7 +57,7 @@ const LandingFooter = () => {
                 <a
                   href="/#home"
                   onClick={(e) => handleAnchor(e, 'home')}
-                  className="text-[#C7CBC8] hover:text-white transition-colors"
+                  className="text-[#FAF7F1]/85 hover:text-white transition-colors"
                 >
                   Home
                 </a>
@@ -66,7 +66,7 @@ const LandingFooter = () => {
                 <a
                   href="/#features"
                   onClick={(e) => handleAnchor(e, 'features')}
-                  className="text-[#C7CBC8] hover:text-white transition-colors"
+                  className="text-[#FAF7F1]/85 hover:text-white transition-colors"
                 >
                   Features
                 </a>
@@ -75,7 +75,7 @@ const LandingFooter = () => {
                 <a
                   href="/#about"
                   onClick={(e) => handleAnchor(e, 'about')}
-                  className="text-[#C7CBC8] hover:text-white transition-colors"
+                  className="text-[#FAF7F1]/85 hover:text-white transition-colors"
                 >
                   About
                 </a>
@@ -84,18 +84,18 @@ const LandingFooter = () => {
                 <a
                   href="/#contact"
                   onClick={(e) => handleAnchor(e, 'contact')}
-                  className="text-[#C7CBC8] hover:text-white transition-colors"
+                  className="text-[#FAF7F1]/85 hover:text-white transition-colors"
                 >
                   Contact
                 </a>
               </li>
               <li>
-                <Link to="/login" className="text-[#C7CBC8] hover:text-white transition-colors">
+                <Link to="/login" className="text-[#FAF7F1]/85 hover:text-white transition-colors">
                   Workspace Login
                 </Link>
               </li>
               <li>
-                <Link to="/register" className="text-[#C7CBC8] hover:text-white transition-colors">
+                <Link to="/register" className="text-[#FAF7F1]/85 hover:text-white transition-colors">
                   Register SACCO
                 </Link>
               </li>
@@ -104,24 +104,24 @@ const LandingFooter = () => {
 
           {/* Contact Information */}
           <div className="md:col-span-4 space-y-3">
-            <h3 className="text-xs font-semibold uppercase tracking-[0.12em] text-[#C4AA74]">
+            <h3 className="text-xs font-semibold uppercase tracking-[0.12em] text-[#D7BE9D]">
               Contact
             </h3>
-            <ul className="space-y-3 text-sm text-[#C7CBC8]">
+            <ul className="space-y-3 text-sm text-[#FAF7F1]/85">
               <li className="flex items-start gap-2.5">
-                <Mail size={16} className="text-[#C4AA74] mt-0.5 shrink-0" />
+                <Mail size={16} className="text-[#D7BE9D] mt-0.5 shrink-0" />
                 <a href="mailto:hello@imarasacco.co.ke" className="hover:text-white transition-colors">
                   hello@imarasacco.co.ke
                 </a>
               </li>
               <li className="flex items-start gap-2.5">
-                <Phone size={16} className="text-[#C4AA74] mt-0.5 shrink-0" />
+                <Phone size={16} className="text-[#D7BE9D] mt-0.5 shrink-0" />
                 <a href="tel:+254700412890" className="hover:text-white transition-colors">
                   +254 700 412 890
                 </a>
               </li>
               <li className="flex items-start gap-2.5">
-                <MapPin size={16} className="text-[#C4AA74] mt-0.5 shrink-0" />
+                <MapPin size={16} className="text-[#D7BE9D] mt-0.5 shrink-0" />
                 <span>Upper Hill Financial District, Nairobi, Kenya</span>
               </li>
             </ul>
@@ -129,21 +129,13 @@ const LandingFooter = () => {
         </div>
 
         {/* Legal & Bottom Bar */}
-        <div className="pt-7 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#949A97]">
-          <div className="flex flex-wrap items-center justify-center sm:justify-start gap-x-4 gap-y-1">
-            <span>© {new Date().getFullYear()} Imara SACCO. All rights reserved.</span>
-            <span>
-              Designed by <span className="text-[#C4AA74] font-medium">Kevin Achae</span>
-            </span>
-          </div>
-          <div className="flex items-center gap-6">
-            <Link to="/privacy" className="hover:text-white transition-colors">
-              Privacy Policy
-            </Link>
-            <Link to="/terms" className="hover:text-white transition-colors">
-              Terms &amp; Conditions
-            </Link>
-          </div>
+        <div className="pt-7 flex items-center justify-center sm:justify-end gap-6 text-xs text-[#D7BE9D]">
+          <Link to="/privacy" className="hover:text-white transition-colors">
+            Privacy Policy
+          </Link>
+          <Link to="/terms" className="hover:text-white transition-colors">
+            Terms &amp; Conditions
+          </Link>
         </div>
       </div>
     </footer>

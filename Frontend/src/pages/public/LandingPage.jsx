@@ -181,14 +181,14 @@ const LandingPage = () => {
 
   return (
     <MotionConfig reducedMotion="user">
-      <div className="min-h-screen flex flex-col bg-[#F7F5F0] text-[#1A1E1D]">
+      <div className="min-h-screen flex flex-col bg-[#F8F6F2] text-[#292521]">
         <LandingNavbar />
 
         <main className="flex-1">
           {/* 1. HERO SECTION */}
           <section
             id="home"
-            className="scroll-mt-20 border-b border-[#E4DFD4] bg-[#F7F5F0] py-12 sm:py-16 lg:py-20"
+            className="scroll-mt-20 border-b border-[#E8E1D8] bg-brand-gradient py-12 sm:py-16 lg:py-20"
           >
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-10 items-center">
@@ -200,17 +200,17 @@ const LandingPage = () => {
                   className="lg:col-span-6 space-y-6"
                 >
                   <div className="inline-flex items-center gap-2.5">
-                    <span className="w-6 h-[1.5px] bg-[#B5975B] shrink-0" aria-hidden="true" />
-                    <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#7A653A] font-medium">
+                    <span className="w-6 h-[1.5px] bg-[#D7BE9D] shrink-0" aria-hidden="true" />
+                    <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#FAF7F1] font-medium">
                       Intelligent SACCO Operations &amp; Decision Support
                     </span>
                   </div>
 
-                  <h1 className="font-display text-3xl sm:text-4xl lg:text-[2.85rem] font-semibold tracking-tight text-[#1A1E1D] leading-[1.13]">
+                  <h1 className="font-display text-3xl sm:text-4xl lg:text-[2.85rem] font-semibold tracking-tight text-white leading-[1.13]">
                     Cooperative banking clarity, engineered for modern SACCOs.
                   </h1>
 
-                  <p className="text-base sm:text-lg text-[#434B48] leading-relaxed max-w-xl">
+                  <p className="text-base sm:text-lg text-[#FAF7F1]/90 leading-relaxed max-w-xl">
                     Unify member records, savings ledgers, automated loan eligibility, and
                     executive portfolio analytics in one disciplined financial operating system.
                   </p>
@@ -219,7 +219,7 @@ const LandingPage = () => {
                   <div className="flex flex-wrap items-center gap-3.5 pt-1">
                     <Link
                       to="/register"
-                      className="inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-medium text-white bg-[#1A1E1D] hover:bg-[#2C3331] rounded-md transition-colors"
+                      className="inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold text-white bg-[#493326] hover:bg-[#33231A] border border-[#D7BE9D]/40 rounded-md transition-colors"
                     >
                       Get Started
                       <ArrowRight size={16} />
@@ -227,24 +227,24 @@ const LandingPage = () => {
                     <button
                       type="button"
                       onClick={handleExploreFeatures}
-                      className="inline-flex items-center justify-center px-5 py-3 text-sm font-medium text-[#1A1E1D] bg-white border border-[#D8D2C5] hover:border-[#B5975B] hover:bg-[#FAF8F4] rounded-md transition-colors"
+                      className="inline-flex items-center justify-center px-5 py-3 text-sm font-medium text-[#292521] bg-[#FAF7F1] border border-[#E8E1D8] hover:bg-white rounded-md transition-colors"
                     >
                       Explore Features
                     </button>
                   </div>
 
                   {/* Secondary Member & Trust Line */}
-                  <div className="pt-4 border-t border-[#E4DFD4] flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#5F6663]">
+                  <div className="pt-4 border-t border-[#FAF7F1]/25 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#FAF7F1]/90">
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[11px]">
                       <span>9-Factor Credit Scoring</span>
-                      <span className="text-[#C4AA74]">•</span>
+                      <span className="text-[#D7BE9D]">•</span>
                       <span>Double-Entry Ledgers</span>
-                      <span className="text-[#C4AA74]">•</span>
+                      <span className="text-[#D7BE9D]">•</span>
                       <span>Full Audit Trail</span>
                     </div>
                     <Link
                       to="/join-member"
-                      className="font-medium text-[#1A1E1D] hover:text-[#8F7442] underline underline-offset-4 decoration-[#C4AA74] transition-colors shrink-0"
+                      className="font-medium text-white hover:text-[#FAF7F1] underline underline-offset-4 decoration-[#D7BE9D] transition-colors shrink-0"
                     >
                       Member application →
                     </Link>
@@ -258,16 +258,16 @@ const LandingPage = () => {
                   transition={{ duration: 0.55, delay: 0.1, ease: [0.22, 1, 0.36, 1] }}
                   className="lg:col-span-6 space-y-3.5"
                 >
-                  <figure className="bg-white border border-[#E2DDD2] rounded-lg overflow-hidden shadow-[0_14px_40px_-20px_rgba(26,30,29,0.16)]">
+                  <figure className="bg-white border border-[#E8E1D8] rounded-lg overflow-hidden shadow-card">
                     <img
                       src="/assets/hero-african-finance-team.webp"
                       alt="African business professionals reviewing financial reports and portfolio analytics on a laptop"
                       className="w-full aspect-[16/10] object-cover object-top"
                       decoding="async"
                     />
-                    <figcaption className="px-4 py-2.5 border-t border-[#EAE6DC] bg-[#FCFBF8] flex items-center justify-between gap-2 text-xs text-[#5F6663]">
+                    <figcaption className="px-4 py-2.5 border-t border-[#E8E1D8] bg-[#FAF7F1] flex items-center justify-between gap-2 text-xs text-[#746C64]">
                       <span>Cooperative financial operations · East Africa</span>
-                      <span className="font-mono text-[11px] text-[#8F7442] font-medium">
+                      <span className="font-mono text-[11px] text-[#79563F] font-medium">
                         Real-time KES Ledgers
                       </span>
                     </figcaption>
@@ -281,17 +281,17 @@ const LandingPage = () => {
           {/* 2. FEATURES SECTION */}
           <section
             id="features"
-            className="scroll-mt-20 py-20 sm:py-24 bg-[#FAF8F4] border-b border-[#E4DFD4]"
+            className="scroll-mt-20 py-20 sm:py-24 bg-[#FAF7F1] border-b border-[#E8E1D8]"
           >
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
               <motion.div {...REVEAL_PROPS} className="max-w-2xl mb-12">
-                <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#8F7442] font-medium">
+                <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#79563F] font-medium">
                   Core Capabilities
                 </span>
-                <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-[#1A1E1D] mt-2">
+                <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-[#292521] mt-2">
                   Four pillars of disciplined cooperative finance
                 </h2>
-                <p className="text-sm sm:text-base text-[#4B5350] mt-3 leading-relaxed">
+                <p className="text-sm sm:text-base text-[#746C64] mt-3 leading-relaxed">
                   Purpose-built modules that connect daily counter operations directly to credit
                   governance and board-level reporting.
                 </p>
@@ -300,23 +300,23 @@ const LandingPage = () => {
               {/* Hairline-divided 2x2 Architectural Grid */}
               <motion.div
                 {...REVEAL_PROPS}
-                className="grid grid-cols-1 md:grid-cols-2 gap-px bg-[#E4DFD4] border border-[#E4DFD4] rounded-lg overflow-hidden"
+                className="grid grid-cols-1 md:grid-cols-2 gap-px bg-[#E8E1D8] border border-[#E8E1D8] rounded-lg overflow-hidden"
               >
                 {FEATURES.map((feature) => {
                   const Icon = feature.icon;
                   return (
                     <div
                       key={feature.title}
-                      className="bg-white p-7 sm:p-9 flex flex-col justify-between gap-6 hover:bg-[#FCFBF8] transition-colors"
+                      className="bg-white p-7 sm:p-9 flex flex-col justify-between gap-6 hover:bg-[#FAF7F1] transition-colors"
                     >
                       <div className="space-y-4">
                         <div className="flex items-center justify-between">
-                          <span className="font-mono text-xs text-[#8F7442] font-medium">
+                          <span className="font-mono text-xs text-[#79563F] font-medium">
                             {feature.index}
                           </span>
-                          <Icon size={19} strokeWidth={1.75} className="text-[#1A1E1D]" />
+                          <Icon size={19} strokeWidth={1.75} className="text-[#493326]" />
                         </div>
-                        <div className="rounded-md overflow-hidden border border-[#E8E3D9] bg-[#F7F5F0]">
+                        <div className="rounded-md overflow-hidden border border-[#E8E1D8] bg-[#F8F6F2]">
                           <img
                             src={feature.image}
                             alt={feature.imageAlt}
@@ -326,16 +326,16 @@ const LandingPage = () => {
                           />
                         </div>
                         <div>
-                          <h3 className="font-display text-lg font-semibold text-[#1A1E1D]">
+                          <h3 className="font-display text-lg font-semibold text-[#292521]">
                             {feature.title}
                           </h3>
-                          <p className="text-sm text-[#4B5350] leading-relaxed mt-2">
+                          <p className="text-sm text-[#746C64] leading-relaxed mt-2">
                             {feature.description}
                           </p>
                         </div>
                       </div>
 
-                      <div className="pt-4 border-t border-[#F0ECE3] font-mono text-[11px] text-[#6C7470]">
+                      <div className="pt-4 border-t border-[#E8E1D8] font-mono text-[11px] text-[#746C64]">
                         {feature.meta}
                       </div>
                     </div>
@@ -348,14 +348,14 @@ const LandingPage = () => {
           {/* 3. HOW IT WORKS */}
           <section
             id="how-it-works"
-            className="scroll-mt-20 py-20 sm:py-24 bg-[#F7F5F0] border-b border-[#E4DFD4]"
+            className="scroll-mt-20 py-20 sm:py-24 bg-[#F8F6F2] border-b border-[#E8E1D8]"
           >
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
               <motion.div {...REVEAL_PROPS} className="max-w-2xl mb-14">
-                <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#8F7442] font-medium">
+                <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#79563F] font-medium">
                   Operational Flow
                 </span>
-                <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-[#1A1E1D] mt-2">
+                <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-[#292521] mt-2">
                   How the platform works across your SACCO
                 </h2>
               </motion.div>
@@ -368,19 +368,19 @@ const LandingPage = () => {
                   <div
                     key={item.step}
                     className={`relative flex flex-col ${
-                      idx > 0 ? 'md:border-l md:border-[#DFD9CC] md:pl-8' : ''
+                      idx > 0 ? 'md:border-l md:border-[#E8E1D8] md:pl-8' : ''
                     } ${idx < HOW_IT_WORKS_STEPS.length - 1 ? 'md:pr-8' : ''}`}
                   >
                     <div className="flex items-center gap-3 mb-4">
-                      <span className="inline-flex items-center justify-center w-8 h-8 rounded bg-white border border-[#DED8CA] font-mono text-xs font-semibold text-[#1A1E1D]">
+                      <span className="inline-flex items-center justify-center w-8 h-8 rounded bg-white border border-[#E8E1D8] font-mono text-xs font-semibold text-[#493326]">
                         {item.step}
                       </span>
-                      <span className="h-px flex-1 bg-[#E4DFD4] md:hidden" aria-hidden="true" />
+                      <span className="h-px flex-1 bg-[#E8E1D8] md:hidden" aria-hidden="true" />
                     </div>
-                    <h3 className="font-display text-lg font-semibold text-[#1A1E1D]">
+                    <h3 className="font-display text-lg font-semibold text-[#292521]">
                       {item.title}
                     </h3>
-                    <p className="text-sm text-[#4B5350] leading-relaxed mt-2.5">
+                    <p className="text-sm text-[#746C64] leading-relaxed mt-2.5">
                       {item.description}
                     </p>
                   </div>
@@ -392,27 +392,27 @@ const LandingPage = () => {
           {/* 4. ABOUT & PLATFORM BENEFITS */}
           <section
             id="about"
-            className="scroll-mt-20 py-20 sm:py-24 bg-white border-b border-[#E4DFD4]"
+            className="scroll-mt-20 py-20 sm:py-24 bg-white border-b border-[#E8E1D8]"
           >
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
                 {/* Left Editorial Narrative & Architectural Image */}
                 <motion.div {...REVEAL_PROPS} className="lg:col-span-5 space-y-6">
                   <div>
-                    <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#8F7442] font-medium">
+                    <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#79563F] font-medium">
                       About &amp; Platform Benefits
                     </span>
-                    <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-[#1A1E1D] mt-2">
+                    <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-[#292521] mt-2">
                       Built for institutional accountability and steady member growth.
                     </h2>
-                    <p className="text-sm sm:text-base text-[#4B5350] leading-relaxed mt-3">
+                    <p className="text-sm sm:text-base text-[#746C64] leading-relaxed mt-3">
                       Imara SACCO combines core cooperative banking ledgers with proactive risk
                       intelligence, giving administrators, tellers, loan officers, and auditors one
                       verifiable operational record.
                     </p>
                   </div>
 
-                  <figure className="border border-[#E4DFD4] rounded-lg overflow-hidden bg-[#FAF8F4]">
+                  <figure className="border border-[#E8E1D8] rounded-lg overflow-hidden bg-[#FAF7F1]">
                     <img
                       src="/assets/about-cooperative-meeting.webp"
                       alt="East African cooperative members reviewing financial ledger books during a SACCO group meeting"
@@ -420,9 +420,9 @@ const LandingPage = () => {
                       loading="lazy"
                       decoding="async"
                     />
-                    <figcaption className="px-4 py-3 border-t border-[#E4DFD4] flex items-center justify-between text-xs text-[#5F6663]">
+                    <figcaption className="px-4 py-3 border-t border-[#E8E1D8] flex items-center justify-between text-xs text-[#746C64]">
                       <span>Cooperative member assembly</span>
-                      <span className="font-mono text-[#8F7442]">SASRA-aligned governance</span>
+                      <span className="font-mono text-[#79563F]">SASRA-aligned governance</span>
                     </figcaption>
                   </figure>
                 </motion.div>
@@ -430,7 +430,7 @@ const LandingPage = () => {
                 {/* Right Benefits List */}
                 <motion.div
                   {...REVEAL_PROPS}
-                  className="lg:col-span-7 border-t border-[#E4DFD4] divide-y divide-[#E4DFD4]"
+                  className="lg:col-span-7 border-t border-[#E8E1D8] divide-y divide-[#E8E1D8]"
                 >
                   {PLATFORM_BENEFITS.map((benefit) => (
                     <div
@@ -438,16 +438,16 @@ const LandingPage = () => {
                       className="py-6 sm:py-7 flex items-start gap-4 first:pt-6"
                     >
                       <span
-                        className="mt-1 w-5 h-5 rounded-full bg-[#F4EFE3] border border-[#DECFA9] flex items-center justify-center shrink-0"
+                        className="mt-1 w-5 h-5 rounded-full bg-[#FAF7F1] border border-[#D7BE9D] flex items-center justify-center shrink-0"
                         aria-hidden="true"
                       >
-                        <Check size={12} className="text-[#7A653A]" />
+                        <Check size={12} className="text-[#493326]" />
                       </span>
                       <div>
-                        <h3 className="font-display text-base sm:text-lg font-semibold text-[#1A1E1D]">
+                        <h3 className="font-display text-base sm:text-lg font-semibold text-[#292521]">
                           {benefit.title}
                         </h3>
-                        <p className="text-sm text-[#4B5350] leading-relaxed mt-1.5">
+                        <p className="text-sm text-[#746C64] leading-relaxed mt-1.5">
                           {benefit.description}
                         </p>
                       </div>
@@ -457,14 +457,14 @@ const LandingPage = () => {
                   <div className="pt-7 flex flex-wrap items-center gap-4">
                     <Link
                       to="/register"
-                      className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium text-white bg-[#1A1E1D] hover:bg-[#2C3331] rounded-md transition-colors"
+                      className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium text-white bg-[#493326] hover:bg-[#5E4232] rounded-md transition-colors"
                     >
                       Register Your SACCO
                       <ArrowRight size={15} />
                     </Link>
                     <Link
                       to="/login"
-                      className="inline-flex items-center px-5 py-2.5 text-sm font-medium text-[#1A1E1D] bg-[#FAF8F4] border border-[#DCD6C8] hover:border-[#B5975B] rounded-md transition-colors"
+                      className="inline-flex items-center px-5 py-2.5 text-sm font-medium text-[#292521] bg-[#FAF7F1] border border-[#E8E1D8] hover:border-[#79563F] rounded-md transition-colors"
                     >
                       Sign In to Existing Account
                     </Link>
@@ -475,7 +475,7 @@ const LandingPage = () => {
           </section>
 
           {/* 5. CONTACT SECTION */}
-          <section id="contact" className="scroll-mt-20 py-20 sm:py-24 bg-[#F7F5F0]">
+          <section id="contact" className="scroll-mt-20 py-20 sm:py-24 bg-[#F8F6F2]">
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
               <motion.div
                 {...REVEAL_PROPS}
@@ -484,26 +484,26 @@ const LandingPage = () => {
                 {/* Left Contact Info */}
                 <div className="lg:col-span-5 space-y-6">
                   <div>
-                    <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#8F7442] font-medium">
+                    <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#79563F] font-medium">
                       Contact &amp; Onboarding
                     </span>
-                    <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-[#1A1E1D] mt-2">
+                    <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-[#292521] mt-2">
                       Speak with our implementation team
                     </h2>
-                    <p className="text-sm sm:text-base text-[#4B5350] leading-relaxed mt-3">
+                    <p className="text-sm sm:text-base text-[#746C64] leading-relaxed mt-3">
                       Ready to migrate member ledgers, configure automated credit scoring, or
                       schedule an institutional walkthrough? Reach out directly.
                     </p>
                   </div>
 
-                  <div className="border-t border-[#E4DFD4] pt-6 space-y-4 text-sm text-[#353D3B]">
+                  <div className="border-t border-[#E8E1D8] pt-6 space-y-4 text-sm text-[#292521]">
                     <div className="flex items-start gap-3">
-                      <Mail size={17} className="text-[#8F7442] mt-0.5 shrink-0" />
+                      <Mail size={17} className="text-[#79563F] mt-0.5 shrink-0" />
                       <div>
-                        <p className="text-xs uppercase tracking-wider text-[#727975]">Email</p>
+                        <p className="text-xs uppercase tracking-wider text-[#746C64]">Email</p>
                         <a
                           href="mailto:hello@imarasacco.co.ke"
-                          className="font-medium text-[#1A1E1D] hover:text-[#8F7442] transition-colors"
+                          className="font-medium text-[#292521] hover:text-[#79563F] transition-colors"
                         >
                           hello@imarasacco.co.ke
                         </a>
@@ -511,12 +511,12 @@ const LandingPage = () => {
                     </div>
 
                     <div className="flex items-start gap-3">
-                      <Phone size={17} className="text-[#8F7442] mt-0.5 shrink-0" />
+                      <Phone size={17} className="text-[#79563F] mt-0.5 shrink-0" />
                       <div>
-                        <p className="text-xs uppercase tracking-wider text-[#727975]">Phone</p>
+                        <p className="text-xs uppercase tracking-wider text-[#746C64]">Phone</p>
                         <a
                           href="tel:+254700412890"
-                          className="font-medium text-[#1A1E1D] hover:text-[#8F7442] transition-colors"
+                          className="font-medium text-[#292521] hover:text-[#79563F] transition-colors"
                         >
                           +254 700 412 890
                         </a>
@@ -524,39 +524,39 @@ const LandingPage = () => {
                     </div>
 
                     <div className="flex items-start gap-3">
-                      <MapPin size={17} className="text-[#8F7442] mt-0.5 shrink-0" />
+                      <MapPin size={17} className="text-[#79563F] mt-0.5 shrink-0" />
                       <div>
-                        <p className="text-xs uppercase tracking-wider text-[#727975]">Office</p>
-                        <p className="font-medium text-[#1A1E1D]">
+                        <p className="text-xs uppercase tracking-wider text-[#746C64]">Office</p>
+                        <p className="font-medium text-[#292521]">
                           Upper Hill Financial District, Nairobi, Kenya
                         </p>
                       </div>
                     </div>
 
                     <div className="flex items-start gap-3">
-                      <Clock size={17} className="text-[#8F7442] mt-0.5 shrink-0" />
+                      <Clock size={17} className="text-[#79563F] mt-0.5 shrink-0" />
                       <div>
-                        <p className="text-xs uppercase tracking-wider text-[#727975]">Hours</p>
-                        <p className="font-medium text-[#1A1E1D]">Mon – Fri, 8:00 AM – 5:30 PM EAT</p>
+                        <p className="text-xs uppercase tracking-wider text-[#746C64]">Hours</p>
+                        <p className="font-medium text-[#292521]">Mon – Fri, 8:00 AM – 5:30 PM EAT</p>
                       </div>
                     </div>
                   </div>
                 </div>
 
                 {/* Right Inquiry Form */}
-                <div className="lg:col-span-7 bg-white border border-[#E4DFD4] rounded-lg p-6 sm:p-9">
+                <div className="lg:col-span-7 bg-white border border-[#E8E1D8] rounded-lg p-6 sm:p-9">
                   {submitted ? (
                     <div className="py-8 text-center space-y-4">
-                      <div className="w-11 h-11 rounded-full bg-[#F4EFE3] border border-[#DECFA9] flex items-center justify-center mx-auto">
-                        <Check size={20} className="text-[#7A653A]" />
+                      <div className="w-11 h-11 rounded-full bg-[#FAF7F1] border border-[#D7BE9D] flex items-center justify-center mx-auto">
+                        <Check size={20} className="text-[#493326]" />
                       </div>
-                      <h3 className="font-display text-xl font-semibold text-[#1A1E1D]">
+                      <h3 className="font-display text-xl font-semibold text-[#292521]">
                         Inquiry received
                       </h3>
-                      <p className="text-sm text-[#4B5350] max-w-md mx-auto leading-relaxed">
-                        Thank you, <span className="font-medium text-[#1A1E1D]">{formData.name}</span>.
+                      <p className="text-sm text-[#746C64] max-w-md mx-auto leading-relaxed">
+                        Thank you, <span className="font-medium text-[#292521]">{formData.name}</span>.
                         Our SACCO onboarding team will respond to{' '}
-                        <span className="font-medium text-[#1A1E1D]">{formData.email}</span> within one
+                        <span className="font-medium text-[#292521]">{formData.email}</span> within one
                         business day.
                       </p>
                       <button
@@ -565,7 +565,7 @@ const LandingPage = () => {
                           setSubmitted(false);
                           setFormData({ name: '', email: '', organization: '', message: '' });
                         }}
-                        className="inline-flex items-center px-4 py-2 text-xs font-medium text-[#1A1E1D] bg-[#FAF8F4] border border-[#DCD6C8] hover:border-[#B5975B] rounded-md transition-colors"
+                        className="inline-flex items-center px-4 py-2 text-xs font-medium text-[#292521] bg-[#FAF7F1] border border-[#E8E1D8] hover:border-[#79563F] rounded-md transition-colors"
                       >
                         Send another inquiry
                       </button>
@@ -576,7 +576,7 @@ const LandingPage = () => {
                         <div>
                           <label
                             htmlFor="contact-name"
-                            className="block text-xs font-medium text-[#2A3130] mb-1.5"
+                            className="block text-xs font-medium text-[#292521] mb-1.5"
                           >
                             Full Name
                           </label>
@@ -587,7 +587,7 @@ const LandingPage = () => {
                             value={formData.name}
                             onChange={handleInputChange}
                             placeholder="Grace Wambui"
-                            className="w-full px-3.5 py-2.5 text-sm bg-[#FAF8F4] border border-[#DCD6C8] rounded-md text-[#1A1E1D] placeholder:text-[#8E9491] focus:outline-none focus:border-[#B5975B] focus:bg-white transition-colors"
+                            className="w-full px-3.5 py-2.5 text-sm bg-[#FAF7F1] border border-[#E8E1D8] rounded-md text-[#292521] placeholder:text-[#746C64] focus:outline-none focus:border-[#79563F] focus:bg-white transition-colors"
                           />
                           {formErrors.name && (
                             <p className="mt-1 text-xs text-danger">{formErrors.name}</p>
@@ -597,7 +597,7 @@ const LandingPage = () => {
                         <div>
                           <label
                             htmlFor="contact-email"
-                            className="block text-xs font-medium text-[#2A3130] mb-1.5"
+                            className="block text-xs font-medium text-[#292521] mb-1.5"
                           >
                             Work Email
                           </label>
@@ -608,7 +608,7 @@ const LandingPage = () => {
                             value={formData.email}
                             onChange={handleInputChange}
                             placeholder="grace@sacco.co.ke"
-                            className="w-full px-3.5 py-2.5 text-sm bg-[#FAF8F4] border border-[#DCD6C8] rounded-md text-[#1A1E1D] placeholder:text-[#8E9491] focus:outline-none focus:border-[#B5975B] focus:bg-white transition-colors"
+                            className="w-full px-3.5 py-2.5 text-sm bg-[#FAF7F1] border border-[#E8E1D8] rounded-md text-[#292521] placeholder:text-[#746C64] focus:outline-none focus:border-[#79563F] focus:bg-white transition-colors"
                           />
                           {formErrors.email && (
                             <p className="mt-1 text-xs text-danger">{formErrors.email}</p>
@@ -619,7 +619,7 @@ const LandingPage = () => {
                       <div>
                         <label
                           htmlFor="contact-org"
-                          className="block text-xs font-medium text-[#2A3130] mb-1.5"
+                          className="block text-xs font-medium text-[#292521] mb-1.5"
                         >
                           SACCO / Institution Name (Optional)
                         </label>
@@ -630,14 +630,14 @@ const LandingPage = () => {
                           value={formData.organization}
                           onChange={handleInputChange}
                           placeholder="e.g. Umoja Savings & Credit Cooperative"
-                          className="w-full px-3.5 py-2.5 text-sm bg-[#FAF8F4] border border-[#DCD6C8] rounded-md text-[#1A1E1D] placeholder:text-[#8E9491] focus:outline-none focus:border-[#B5975B] focus:bg-white transition-colors"
+                          className="w-full px-3.5 py-2.5 text-sm bg-[#FAF7F1] border border-[#E8E1D8] rounded-md text-[#292521] placeholder:text-[#746C64] focus:outline-none focus:border-[#79563F] focus:bg-white transition-colors"
                         />
                       </div>
 
                       <div>
                         <label
                           htmlFor="contact-message"
-                          className="block text-xs font-medium text-[#2A3130] mb-1.5"
+                          className="block text-xs font-medium text-[#292521] mb-1.5"
                         >
                           How can we help?
                         </label>
@@ -648,7 +648,7 @@ const LandingPage = () => {
                           value={formData.message}
                           onChange={handleInputChange}
                           placeholder="Tell us about your member size, branch structure, or operational goals..."
-                          className="w-full px-3.5 py-2.5 text-sm bg-[#FAF8F4] border border-[#DCD6C8] rounded-md text-[#1A1E1D] placeholder:text-[#8E9491] focus:outline-none focus:border-[#B5975B] focus:bg-white transition-colors resize-none"
+                          className="w-full px-3.5 py-2.5 text-sm bg-[#FAF7F1] border border-[#E8E1D8] rounded-md text-[#292521] placeholder:text-[#746C64] focus:outline-none focus:border-[#79563F] focus:bg-white transition-colors resize-none"
                         />
                         {formErrors.message && (
                           <p className="mt-1 text-xs text-danger">{formErrors.message}</p>
@@ -656,11 +656,11 @@ const LandingPage = () => {
                       </div>
 
                       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
-                        <p className="text-xs text-[#6C7470]">
+                        <p className="text-xs text-[#746C64]">
                           Or{' '}
                           <Link
                             to="/register"
-                            className="text-[#1A1E1D] underline underline-offset-4 decoration-[#C4AA74]"
+                            className="text-[#493326] underline underline-offset-4 decoration-[#D7BE9D]"
                           >
                             create your SACCO workspace directly
                           </Link>
@@ -668,7 +668,7 @@ const LandingPage = () => {
                         </p>
                         <button
                           type="submit"
-                          className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-medium text-white bg-[#1A1E1D] hover:bg-[#2C3331] rounded-md transition-colors shrink-0"
+                          className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-medium text-white bg-[#493326] hover:bg-[#5E4232] rounded-md transition-colors shrink-0"
                         >
                           Send Message
                           <ArrowRight size={15} />

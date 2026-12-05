@@ -82,23 +82,23 @@ const HeroDashboardPreview = ({ compact = false }) => {
   );
 
   return (
-    <div className="bg-white border border-[#E2DDD2] rounded-lg shadow-[0_14px_40px_-20px_rgba(26,30,29,0.12)] overflow-hidden">
+    <div className="bg-white border border-[#E8E1D8] rounded-lg shadow-card overflow-hidden">
       {/* Window Header */}
       <div
         className={`${
           compact ? 'px-4 py-2.5' : 'px-4 sm:px-5 py-3.5'
-        } border-b border-[#EAE6DC] bg-[#FCFBF8] flex flex-wrap items-center justify-between gap-2.5`}
+        } border-b border-[#E8E1D8] bg-[#FAF7F1] flex flex-wrap items-center justify-between gap-2.5`}
       >
         <div className="flex items-center gap-2.5 min-w-0">
-          <span className="w-2 h-2 rounded-full bg-[#B5975B] shrink-0" aria-hidden="true" />
-          <span className="font-mono text-[11px] uppercase tracking-[0.1em] text-[#5F6663] font-medium truncate">
+          <span className="w-2 h-2 rounded-full bg-[#79563F] shrink-0" aria-hidden="true" />
+          <span className="font-mono text-[11px] uppercase tracking-[0.1em] text-[#746C64] font-medium truncate">
             {organizationName || 'Imara SACCO'} · Live Metrics
           </span>
         </div>
 
         {/* Interactive View Tabs */}
         <div
-          className="flex items-center bg-[#F3EFE6] p-0.5 rounded border border-[#E5DFD2]"
+          className="flex items-center bg-[#F1ECE4] p-0.5 rounded border border-[#E8E1D8]"
           role="tablist"
           aria-label="Dashboard preview views"
         >
@@ -113,8 +113,8 @@ const HeroDashboardPreview = ({ compact = false }) => {
                 onClick={() => setActiveTab(tab.id)}
                 className={`px-2.5 py-1 text-[11px] font-medium rounded transition-colors ${
                   active
-                    ? 'bg-white text-[#1A1E1D] border border-[#E2DDD2]'
-                    : 'text-[#6C7470] hover:text-[#1A1E1D]'
+                    ? 'bg-white text-[#292521] border border-[#E8E1D8]'
+                    : 'text-[#746C64] hover:text-[#292521]'
                 }`}
               >
                 {tab.label}
@@ -131,53 +131,53 @@ const HeroDashboardPreview = ({ compact = false }) => {
             {/* Top KPI Strip */}
             <div
               className={`grid grid-cols-3 gap-3 sm:gap-4 ${
-                compact ? '' : 'border-b border-[#EFECE4] pb-5'
+                compact ? '' : 'border-b border-[#E8E1D8] pb-5'
               }`}
             >
               <div>
-                <p className="text-[11px] uppercase tracking-wider text-[#727975] font-medium">
+                <p className="text-[11px] uppercase tracking-wider text-[#746C64] font-medium">
                   Member Savings
                 </p>
                 <p
                   className={`mt-1 font-mono ${
                     compact ? 'text-base sm:text-lg' : 'text-lg sm:text-xl'
-                  } font-semibold text-[#1A1E1D] tabular-nums`}
+                  } font-semibold text-[#292521] tabular-nums`}
                 >
                   {loading ? '—' : formatCompactKES(stats.totalSavings)}
                 </p>
-                <p className="mt-0.5 text-[11px] text-[#8F7442] font-medium">
+                <p className="mt-0.5 text-[11px] text-[#79563F] font-medium">
                   {loading ? 'Loading...' : `${stats.totalMembers} member${stats.totalMembers === 1 ? '' : 's'}`}
                 </p>
               </div>
 
-              <div className="border-l border-[#EFECE4] pl-3 sm:pl-4">
-                <p className="text-[11px] uppercase tracking-wider text-[#727975] font-medium">
+              <div className="border-l border-[#E8E1D8] pl-3 sm:pl-4">
+                <p className="text-[11px] uppercase tracking-wider text-[#746C64] font-medium">
                   Loan Portfolio
                 </p>
                 <p
                   className={`mt-1 font-mono ${
                     compact ? 'text-base sm:text-lg' : 'text-lg sm:text-xl'
-                  } font-semibold text-[#1A1E1D] tabular-nums`}
+                  } font-semibold text-[#292521] tabular-nums`}
                 >
                   {loading ? '—' : formatCompactKES(stats.outstandingLoans)}
                 </p>
-                <p className="mt-0.5 text-[11px] text-[#5F6663] font-medium">
+                <p className="mt-0.5 text-[11px] text-[#746C64] font-medium">
                   {loading ? 'Loading...' : `${stats.activeLoans} active · ${stats.loanRecoveryRate}% recovery`}
                 </p>
               </div>
 
-              <div className="border-l border-[#EFECE4] pl-3 sm:pl-4">
-                <p className="text-[11px] uppercase tracking-wider text-[#727975] font-medium">
+              <div className="border-l border-[#E8E1D8] pl-3 sm:pl-4">
+                <p className="text-[11px] uppercase tracking-wider text-[#746C64] font-medium">
                   PAR &gt; 30 Days
                 </p>
                 <p
                   className={`mt-1 font-mono ${
                     compact ? 'text-base sm:text-lg' : 'text-lg sm:text-xl'
-                  } font-semibold text-[#1A1E1D] tabular-nums`}
+                  } font-semibold text-[#292521] tabular-nums`}
                 >
                   {loading ? '—' : `${Number(stats.par30Ratio || 0).toFixed(2)}%`}
                 </p>
-                <p className="mt-0.5 text-[11px] text-[#5F6663] font-medium">
+                <p className="mt-0.5 text-[11px] text-[#746C64] font-medium">
                   {loading ? 'Loading...' : `${stats.totalBranches} active branch${stats.totalBranches === 1 ? '' : 'es'}`}
                 </p>
               </div>
@@ -188,22 +188,22 @@ const HeroDashboardPreview = ({ compact = false }) => {
                 {/* Minimalist Trend Chart */}
                 <div>
                   <div className="flex items-center justify-between mb-3">
-                    <span className="text-xs font-medium text-[#1A1E1D]">
+                    <span className="text-xs font-medium text-[#292521]">
                       Savings vs. Loan Disbursement (KES Millions)
                     </span>
-                    <div className="flex items-center gap-3 text-[11px] text-[#6C7470]">
+                    <div className="flex items-center gap-3 text-[11px] text-[#746C64]">
                       <span className="inline-flex items-center gap-1.5">
-                        <span className="w-2 h-2 bg-[#1A1E1D] inline-block" /> Savings
+                        <span className="w-2 h-2 bg-[#493326] inline-block" /> Savings
                       </span>
                       <span className="inline-flex items-center gap-1.5">
-                        <span className="w-2 h-2 bg-[#C4AA74] inline-block" /> Loans
+                        <span className="w-2 h-2 bg-[#D7BE9D] inline-block" /> Loans
                       </span>
                     </div>
                   </div>
 
-                  <div className="bg-[#FAF8F4] border border-[#EAE6DC] rounded-md p-3.5">
+                  <div className="bg-[#FAF7F1] border border-[#E8E1D8] rounded-md p-3.5">
                     {monthlySeries.length === 0 ? (
-                      <p className="text-xs text-[#727975] py-8 text-center">
+                      <p className="text-xs text-[#746C64] py-8 text-center">
                         No monthly trend records posted yet.
                       </p>
                     ) : (
@@ -215,21 +215,21 @@ const HeroDashboardPreview = ({ compact = false }) => {
                           >
                             <div className="w-full flex items-end justify-center gap-1 h-20">
                               <div
-                                className="w-2.5 sm:w-3 bg-[#1A1E1D] rounded-t-[2px] transition-all duration-300"
+                                className="w-2.5 sm:w-3 bg-[#493326] rounded-t-[2px] transition-all duration-300"
                                 style={{
                                   height: `${Math.max(4, Math.round(((Number(item.savings) || 0) / maxSeriesVal) * 100))}%`,
                                 }}
                                 title={`${item.month} Savings: KES ${item.savings}M`}
                               />
                               <div
-                                className="w-2.5 sm:w-3 bg-[#C4AA74] rounded-t-[2px] transition-all duration-300"
+                                className="w-2.5 sm:w-3 bg-[#D7BE9D] rounded-t-[2px] transition-all duration-300"
                                 style={{
                                   height: `${Math.max(4, Math.round(((Number(item.loans) || 0) / maxSeriesVal) * 100))}%`,
                                 }}
                                 title={`${item.month} Loans: KES ${item.loans}M`}
                               />
                             </div>
-                            <span className="font-mono text-[10px] text-[#727975]">{item.month}</span>
+                            <span className="font-mono text-[10px] text-[#746C64]">{item.month}</span>
                           </div>
                         ))}
                       </div>
@@ -238,33 +238,33 @@ const HeroDashboardPreview = ({ compact = false }) => {
                 </div>
 
                 {/* Compact Ledger Activity */}
-                <div className="border-t border-[#EFECE4] pt-4">
+                <div className="border-t border-[#E8E1D8] pt-4">
                   <div className="flex items-center justify-between mb-2.5">
-                    <span className="text-xs font-medium text-[#1A1E1D]">Recent Posted Activity</span>
-                    <span className="font-mono text-[11px] text-[#727975]">System Synced</span>
+                    <span className="text-xs font-medium text-[#292521]">Recent Posted Activity</span>
+                    <span className="font-mono text-[11px] text-[#746C64]">System Synced</span>
                   </div>
                   {recentActivity.length === 0 ? (
-                    <p className="text-xs text-[#727975] py-3">
+                    <p className="text-xs text-[#746C64] py-3">
                       No financial transactions recorded yet.
                     </p>
                   ) : (
-                    <div className="divide-y divide-[#F1EEE7]">
+                    <div className="divide-y divide-[#E8E1D8]">
                       {recentActivity.map((entry) => (
                         <div
                           key={entry.ref}
                           className="py-2 flex items-center justify-between gap-2 text-xs"
                         >
                           <div className="min-w-0">
-                            <p className="font-medium text-[#1A1E1D] truncate capitalize">
+                            <p className="font-medium text-[#292521] truncate capitalize">
                               {entry.type}
                             </p>
-                            <p className="text-[11px] text-[#727975] font-mono">{entry.ref}</p>
+                            <p className="text-[11px] text-[#746C64] font-mono">{entry.ref}</p>
                           </div>
                           <div className="text-right shrink-0">
-                            <p className="font-mono font-medium text-[#1A1E1D] tabular-nums">
+                            <p className="font-mono font-medium text-[#292521] tabular-nums">
                               {formatCompactKES(entry.amount)}
                             </p>
-                            <span className="text-[10px] uppercase tracking-wider text-[#8F7442] font-medium">
+                            <span className="text-[10px] uppercase tracking-wider text-[#79563F] font-medium">
                               {entry.status}
                             </span>
                           </div>
@@ -280,46 +280,46 @@ const HeroDashboardPreview = ({ compact = false }) => {
 
         {activeTab === 'eligibility' && (
           <div className="space-y-4">
-            <div className="flex items-start justify-between gap-4 border-b border-[#EFECE4] pb-4">
+            <div className="flex items-start justify-between gap-4 border-b border-[#E8E1D8] pb-4">
               <div>
-                <span className="font-mono text-[11px] uppercase tracking-wider text-[#8F7442] font-medium">
+                <span className="font-mono text-[11px] uppercase tracking-wider text-[#79563F] font-medium">
                   Automated Decision Support
                 </span>
-                <h3 className="font-display text-base font-semibold text-[#1A1E1D] mt-0.5">
+                <h3 className="font-display text-base font-semibold text-[#292521] mt-0.5">
                   Loan Eligibility Engine Status
                 </h3>
-                <p className="text-xs text-[#6C7470] mt-0.5">
+                <p className="text-xs text-[#746C64] mt-0.5">
                   Active Products: {stats.activeLoanProducts} · Pending Applications: {stats.pendingLoans}
                 </p>
               </div>
-              <span className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium bg-[#F4EFE3] text-[#6E582B] border border-[#DECFA9] rounded">
+              <span className="inline-flex items-center gap-1 px-2.5 py-1 text-[11px] font-medium bg-[#FAF7F1] text-[#493326] border border-[#D7BE9D] rounded">
                 <Landmark size={13} /> Active Rules
               </span>
             </div>
 
-            <div className="divide-y divide-[#F0ECE3] border border-[#EAE6DC] rounded-md bg-[#FAF8F4]">
+            <div className="divide-y divide-[#E8E1D8] border border-[#E8E1D8] rounded-md bg-[#FAF7F1]">
               {POLICY_CHECKS.map((item) => (
                 <div
                   key={item.factor}
                   className="px-3.5 py-2.5 flex items-center justify-between gap-3 text-xs"
                 >
                   <div>
-                    <p className="font-medium text-[#1A1E1D]">{item.factor}</p>
-                    <p className="text-[11px] text-[#6C7470] font-mono">{item.rule}</p>
+                    <p className="font-medium text-[#292521]">{item.factor}</p>
+                    <p className="text-[11px] text-[#746C64] font-mono">{item.rule}</p>
                   </div>
-                  <span className="font-mono text-[11px] text-[#1A1E1D] bg-white px-2 py-0.5 border border-[#E2DDD2] rounded">
+                  <span className="font-mono text-[11px] text-[#292521] bg-white px-2 py-0.5 border border-[#E8E1D8] rounded">
                     Enforced
                   </span>
                 </div>
               ))}
             </div>
 
-            <div className="flex items-center justify-between pt-1 text-xs text-[#5F6663]">
+            <div className="flex items-center justify-between pt-1 text-xs text-[#746C64]">
               <span className="inline-flex items-center gap-1.5">
-                <ShieldCheck size={14} className="text-[#8F7442]" />
+                <ShieldCheck size={14} className="text-[#79563F]" />
                 Approval chain: Loan Officer → Credit Committee
               </span>
-              <span className="font-mono text-[#1A1E1D] font-medium">
+              <span className="font-mono text-[#292521] font-medium">
                 {stats.activeLoans} Active Loan{stats.activeLoans === 1 ? '' : 's'}
               </span>
             </div>
@@ -328,44 +328,44 @@ const HeroDashboardPreview = ({ compact = false }) => {
 
         {activeTab === 'branches' && (
           <div className="space-y-4">
-            <div className="flex items-center justify-between border-b border-[#EFECE4] pb-3.5">
+            <div className="flex items-center justify-between border-b border-[#E8E1D8] pb-3.5">
               <div>
-                <span className="font-mono text-[11px] uppercase tracking-wider text-[#8F7442] font-medium">
+                <span className="font-mono text-[11px] uppercase tracking-wider text-[#79563F] font-medium">
                   Multi-Branch Oversight
                 </span>
-                <h3 className="font-display text-base font-semibold text-[#1A1E1D] mt-0.5">
+                <h3 className="font-display text-base font-semibold text-[#292521] mt-0.5">
                   Branch Performance Summary
                 </h3>
               </div>
-              <Activity size={16} className="text-[#8F7442]" />
+              <Activity size={16} className="text-[#79563F]" />
             </div>
 
             <div className="overflow-x-auto">
               {branches.length === 0 ? (
-                <p className="text-xs text-[#727975] py-4 text-center">
+                <p className="text-xs text-[#746C64] py-4 text-center">
                   No active branches registered yet.
                 </p>
               ) : (
                 <table className="w-full text-left text-xs border-collapse">
                   <thead>
-                    <tr className="border-b border-[#E4DFD4] text-[11px] uppercase tracking-wider text-[#727975]">
+                    <tr className="border-b border-[#E8E1D8] text-[11px] uppercase tracking-wider text-[#746C64]">
                       <th className="py-2 pr-3 font-medium">Branch</th>
                       <th className="py-2 px-3 font-medium">Members</th>
                       <th className="py-2 px-3 font-medium">Savings</th>
                       <th className="py-2 pl-3 font-medium text-right">Recovery</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-[#F0ECE3]">
+                  <tbody className="divide-y divide-[#E8E1D8]">
                     {branches.map((row) => (
                       <tr key={row.name}>
-                        <td className="py-3 pr-3 font-medium text-[#1A1E1D]">{row.name}</td>
-                        <td className="py-3 px-3 font-mono text-[#434B48] tabular-nums">
+                        <td className="py-3 pr-3 font-medium text-[#292521]">{row.name}</td>
+                        <td className="py-3 px-3 font-mono text-[#746C64] tabular-nums">
                           {row.members}
                         </td>
-                        <td className="py-3 px-3 font-mono text-[#1A1E1D] tabular-nums">
+                        <td className="py-3 px-3 font-mono text-[#292521] tabular-nums">
                           {formatCompactKES(row.savings)}
                         </td>
-                        <td className="py-3 pl-3 font-mono text-[#8F7442] font-medium text-right tabular-nums">
+                        <td className="py-3 pl-3 font-mono text-[#287A52] font-medium text-right tabular-nums">
                           {Number(row.recoveryRate || 0).toFixed(1)}%
                         </td>
                       </tr>
@@ -375,9 +375,9 @@ const HeroDashboardPreview = ({ compact = false }) => {
               )}
             </div>
 
-            <div className="bg-[#FAF8F4] border border-[#EAE6DC] rounded-md px-3.5 py-2.5 flex items-center justify-between text-xs">
-              <span className="text-[#5F6663]">Consolidated Liquidity Ratio</span>
-              <span className="font-mono font-semibold text-[#1A1E1D] tabular-nums">
+            <div className="bg-[#FAF7F1] border border-[#E8E1D8] rounded-md px-3.5 py-2.5 flex items-center justify-between text-xs">
+              <span className="text-[#746C64]">Consolidated Liquidity Ratio</span>
+              <span className="font-mono font-semibold text-[#292521] tabular-nums">
                 {Number(stats.liquidityRatio || 0).toFixed(1)}% (Statutory ≥ 20%)
               </span>
             </div>

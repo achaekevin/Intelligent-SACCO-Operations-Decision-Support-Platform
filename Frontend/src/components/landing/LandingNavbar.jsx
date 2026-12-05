@@ -59,8 +59,8 @@ const LandingNavbar = () => {
     <header
       className={`sticky top-0 z-40 transition-colors duration-200 border-b ${
         scrolled
-          ? 'bg-[#FAF8F4]/95 backdrop-blur-md border-[#E2DDD2]'
-          : 'bg-[#F7F5F0]/95 backdrop-blur-sm border-[#EAE6DC]'
+          ? 'bg-[#FAF7F1] border-[#E8E1D8]'
+          : 'bg-[#F8F6F2] border-[#E8E1D8]'
       }`}
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
@@ -73,10 +73,10 @@ const LandingNavbar = () => {
           >
             <ImaraLogo size={34} variant="editorial" />
             <div className="leading-tight">
-              <span className="font-display font-semibold text-base tracking-tight text-[#1A1E1D] block">
+              <span className="font-display font-semibold text-base tracking-tight text-[#292521] block">
                 Imara SACCO
               </span>
-              <span className="text-[11px] uppercase tracking-[0.12em] text-[#7A7465] font-medium block">
+              <span className="text-[11px] uppercase tracking-[0.12em] text-[#746C64] font-medium block">
                 Operations Suite
               </span>
             </div>
@@ -89,7 +89,7 @@ const LandingNavbar = () => {
                 key={item.id}
                 href={`/#${item.id}`}
                 onClick={(e) => handleSectionClick(e, item.id)}
-                className="text-sm font-medium text-[#434B48] hover:text-[#1A1E1D] transition-colors relative py-1 after:absolute after:left-0 after:bottom-0 after:h-[1.5px] after:w-0 after:bg-[#B5975B] hover:after:w-full after:transition-all after:duration-200"
+                className="text-sm font-medium text-[#746C64] hover:text-[#292521] transition-colors relative py-1 after:absolute after:left-0 after:bottom-0 after:h-[1.5px] after:w-0 after:bg-[#79563F] hover:after:w-full after:transition-all after:duration-200"
               >
                 {item.label}
               </a>
@@ -101,7 +101,7 @@ const LandingNavbar = () => {
             {isAuthenticated && (
               <Link
                 to={dashboardPath}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-[#5C5340] bg-[#F4EFE3] border border-[#DECFA9] rounded-md hover:bg-[#ECE4D3] transition-colors"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-xs font-medium text-[#493326] bg-[#F1ECE4] border border-[#D7BE9D] rounded-md hover:bg-[#E8E1D8] transition-colors"
               >
                 Workspace
                 <ArrowUpRight size={14} />
@@ -109,13 +109,13 @@ const LandingNavbar = () => {
             )}
             <Link
               to="/login"
-              className="inline-flex items-center justify-center px-4 py-2 text-sm font-medium text-[#1A1E1D] bg-white border border-[#DCD6C8] rounded-md hover:border-[#B5975B] hover:bg-[#FAF8F4] transition-colors"
+              className="inline-flex items-center justify-center px-4 py-2 text-sm font-medium text-[#292521] bg-white border border-[#E8E1D8] rounded-md hover:border-[#79563F] hover:bg-[#FAF7F1] transition-colors"
             >
               Login
             </Link>
             <Link
               to="/register"
-              className="inline-flex items-center justify-center px-4 py-2 text-sm font-medium text-white bg-[#1A1E1D] hover:bg-[#2C3331] border border-[#1A1E1D] rounded-md transition-colors"
+              className="inline-flex items-center justify-center px-4 py-2 text-sm font-medium text-white bg-[#493326] hover:bg-[#5E4232] border border-[#493326] rounded-md transition-colors"
             >
               Get Started
             </Link>
@@ -127,7 +127,7 @@ const LandingNavbar = () => {
             onClick={() => setMobileOpen((prev) => !prev)}
             aria-label={mobileOpen ? 'Close navigation menu' : 'Open navigation menu'}
             aria-expanded={mobileOpen}
-            className="md:hidden p-2 rounded-md border border-[#DCD6C8] bg-white text-[#1A1E1D] hover:bg-[#F4EFE3] transition-colors"
+            className="md:hidden p-2 rounded-md border border-[#E8E1D8] bg-white text-[#292521] hover:bg-[#F1ECE4] transition-colors"
           >
             {mobileOpen ? <X size={20} /> : <Menu size={20} />}
           </button>
@@ -136,25 +136,25 @@ const LandingNavbar = () => {
 
       {/* Mobile Navigation Drawer */}
       {mobileOpen && (
-        <div className="md:hidden border-t border-[#E4DFD4] bg-white px-4 py-5 space-y-4">
+        <div className="md:hidden border-t border-[#E8E1D8] bg-white px-4 py-5 space-y-4">
           <nav aria-label="Mobile navigation" className="flex flex-col space-y-1">
             {NAV_LINKS.map((item) => (
               <a
                 key={item.id}
                 href={`/#${item.id}`}
                 onClick={(e) => handleSectionClick(e, item.id)}
-                className="px-3 py-2.5 text-sm font-medium text-[#2A3130] hover:bg-[#F7F5F0] rounded-md transition-colors"
+                className="px-3 py-2.5 text-sm font-medium text-[#292521] hover:bg-[#FAF7F1] rounded-md transition-colors"
               >
                 {item.label}
               </a>
             ))}
           </nav>
 
-          <div className="pt-3 border-t border-[#EAE6DC] flex flex-col gap-2.5">
+          <div className="pt-3 border-t border-[#E8E1D8] flex flex-col gap-2.5">
             {isAuthenticated && (
               <Link
                 to={dashboardPath}
-                className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-sm font-medium text-[#5C5340] bg-[#F4EFE3] border border-[#DECFA9] rounded-md"
+                className="w-full inline-flex items-center justify-center gap-1.5 px-4 py-2.5 text-sm font-medium text-[#493326] bg-[#F1ECE4] border border-[#D7BE9D] rounded-md"
               >
                 Go to Workspace
                 <ArrowUpRight size={15} />
@@ -162,13 +162,13 @@ const LandingNavbar = () => {
             )}
             <Link
               to="/login"
-              className="w-full inline-flex items-center justify-center px-4 py-2.5 text-sm font-medium text-[#1A1E1D] bg-white border border-[#DCD6C8] rounded-md hover:bg-[#FAF8F4]"
+              className="w-full inline-flex items-center justify-center px-4 py-2.5 text-sm font-medium text-[#292521] bg-white border border-[#E8E1D8] rounded-md hover:bg-[#FAF7F1]"
             >
               Login
             </Link>
             <Link
               to="/register"
-              className="w-full inline-flex items-center justify-center px-4 py-2.5 text-sm font-medium text-white bg-[#1A1E1D] hover:bg-[#2C3331] rounded-md"
+              className="w-full inline-flex items-center justify-center px-4 py-2.5 text-sm font-medium text-white bg-[#493326] hover:bg-[#5E4232] rounded-md"
             >
               Get Started
             </Link>
