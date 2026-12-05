@@ -24,13 +24,13 @@ export default function SmartAlertsCenter() {
   return (
     <div className="p-6 space-y-6 max-w-7xl mx-auto">
       {/* Header */}
-      <div className="bg-gradient-to-r from-amber-950 via-orange-900 to-slate-900 p-6 rounded-2xl text-white shadow-xl flex justify-between items-center">
+      <div className="bg-[#493326] p-6 rounded-2xl text-white shadow-card flex justify-between items-center">
         <div>
-          <div className="flex items-center gap-2 text-amber-400 font-semibold mb-1 text-sm uppercase">
+          <div className="flex items-center gap-2 text-[#D7BE9D] font-semibold mb-1 text-sm uppercase">
             <Bell className="w-4 h-4" /> Proactive Risk Warning Radar
           </div>
           <h1 className="text-3xl font-extrabold">Smart Alerts & Early Risk Warning Center</h1>
-          <p className="text-amber-100 text-sm mt-1">
+          <p className="text-[#FAF7F1]/85 text-sm mt-1">
             Automated scanning system to flag early default risks, savings declines, and policy breaches before escalation.
           </p>
         </div>
@@ -44,8 +44,8 @@ export default function SmartAlertsCenter() {
             onClick={() => setSeverityFilter(sev)}
             className={`px-4 py-2 rounded-xl text-xs font-extrabold transition ${
               severityFilter === sev
-                ? 'bg-amber-600 text-white shadow-sm'
-                : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50'
+                ? 'bg-[#493326] text-white shadow-sm'
+                : 'bg-white border border-[#E8E1D8] text-[#292521] hover:bg-[#FAF7F1]'
             }`}
           >
             {sev}
@@ -60,10 +60,10 @@ export default function SmartAlertsCenter() {
             key={alt.id}
             className={`p-5 rounded-2xl border bg-white shadow-sm flex flex-col md:flex-row justify-between items-start md:items-center gap-4 ${
               alt.severity === 'CRITICAL'
-                ? 'border-rose-300 border-l-8 border-l-rose-600'
+                ? 'border-[#B42318]/40 border-l-8 border-l-[#B42318]'
                 : alt.severity === 'WARNING'
-                ? 'border-amber-300 border-l-8 border-l-amber-500'
-                : 'border-blue-300 border-l-8 border-l-blue-500'
+                ? 'border-[#B7791F]/40 border-l-8 border-l-[#B7791F]'
+                : 'border-[#52677A]/40 border-l-8 border-l-[#52677A]'
             }`}
           >
             <div className="space-y-1">
@@ -71,32 +71,32 @@ export default function SmartAlertsCenter() {
                 <span
                   className={`px-2.5 py-0.5 rounded text-xs font-black uppercase ${
                     alt.severity === 'CRITICAL'
-                      ? 'bg-rose-100 text-rose-800'
+                      ? 'bg-danger-light text-danger'
                       : alt.severity === 'WARNING'
-                      ? 'bg-amber-100 text-amber-800'
-                      : 'bg-blue-100 text-blue-800'
+                      ? 'bg-warning-light text-warning'
+                      : 'bg-info-light text-info'
                   }`}
                 >
                   {alt.severity}
                 </span>
-                <span className="text-xs text-slate-400 font-medium">
+                <span className="text-xs text-[#746C64] font-medium">
                   {new Date(alt.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                 </span>
               </div>
-              <h3 className="text-lg font-bold text-slate-900">{alt.title}</h3>
-              <p className="text-xs text-slate-600 font-medium">{alt.details}</p>
-              <p className="text-xs text-slate-500 italic mt-1">Suggested Action: {alt.suggestedAction}</p>
+              <h3 className="text-lg font-bold text-[#292521]">{alt.title}</h3>
+              <p className="text-xs text-[#746C64] font-medium">{alt.details}</p>
+              <p className="text-xs text-[#746C64] italic mt-1">Suggested Action: {alt.suggestedAction}</p>
             </div>
 
             <div className="flex items-center gap-3">
               {alt.status === 'RESOLVED' ? (
-                <span className="px-3 py-1 bg-emerald-100 text-emerald-800 rounded-full text-xs font-bold flex items-center gap-1">
+                <span className="px-3 py-1 bg-success-light text-success rounded-full text-xs font-bold flex items-center gap-1">
                   <CheckCircle2 className="w-3.5 h-3.5" /> RESOLVED
                 </span>
               ) : (
                 <button
                   onClick={() => handleResolve(alt.id)}
-                  className="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white font-bold text-xs rounded-xl shadow transition"
+                  className="px-4 py-2 bg-[#493326] hover:bg-[#3A281E] text-white font-bold text-xs rounded-xl shadow transition"
                 >
                   Take Action / Resolve
                 </button>
