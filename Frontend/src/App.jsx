@@ -1,4 +1,4 @@
-import { Routes, Route, Navigate } from 'react-router-dom'
+import { Routes, Route } from 'react-router-dom'
 import ProtectedRoute from './routes/ProtectedRoute'
 import { ROUTE_ACCESS } from './constants/roles'
 
@@ -90,6 +90,10 @@ import MemberSavings from './pages/member-portal/MemberSavings'
 import MemberLoans from './pages/member-portal/MemberLoans'
 import MemberTransactions from './pages/member-portal/MemberTransactions'
 import MemberStatements from './pages/member-portal/MemberStatements'
+
+// Public pages
+import LandingPage from './pages/public/LandingPage'
+import LegalPage from './pages/public/LegalPage'
 
 // Misc
 import NotFound from './pages/NotFound'
@@ -217,8 +221,10 @@ function App() {
         <Route path="/portal/profile" element={<Profile />} />
       </Route>
 
+      <Route path="/" element={<LandingPage />} />
+      <Route path="/privacy" element={<LegalPage type="privacy" />} />
+      <Route path="/terms" element={<LegalPage type="terms" />} />
       <Route path="/unauthorized" element={<Unauthorized />} />
-      <Route path="/" element={<Navigate to="/login" replace />} />
       <Route path="*" element={<NotFound />} />
     </Routes>
   )

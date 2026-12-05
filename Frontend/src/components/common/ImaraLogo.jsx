@@ -1,4 +1,41 @@
-const ImaraLogo = ({ size = 40, className = '' }) => {
+const ImaraLogo = ({ size = 40, className = '', variant = 'default' }) => {
+  if (variant === 'editorial') {
+    return (
+      <svg
+        width={size}
+        height={size}
+        viewBox="0 0 120 120"
+        fill="none"
+        xmlns="http://www.w3.org/2000/svg"
+        className={className}
+        aria-hidden="true"
+      >
+        {/* Minimal Architectural Shield */}
+        <path
+          d="M60 16 L90 28 L90 58 Q90 82 60 100 Q30 82 30 58 L30 28 Z"
+          fill="#F4EFE4"
+          stroke="#C4AA74"
+          strokeWidth="2"
+        />
+        {/* Twin Pillars Forming Architectural 'A' */}
+        <path
+          d="M42 88 L42 48 L55 30 L59 38 L59 88 Z"
+          fill="#1A1E1D"
+        />
+        <path
+          d="M61 88 L61 38 L65 30 L78 48 L78 88 Z"
+          fill="#1A1E1D"
+        />
+        {/* Champagne Crossbar */}
+        <rect x="45" y="60" width="30" height="7" rx="1.5" fill="#B5975B" />
+        {/* Peak Keystone */}
+        <path d="M55 30 L60 19 L65 30 L60 34 Z" fill="#B5975B" />
+        {/* Foundation Line */}
+        <rect x="38" y="90" width="44" height="5" rx="2" fill="#1A1E1D" />
+      </svg>
+    );
+  }
+
   return (
     <svg
       width={size}
