@@ -4,6 +4,21 @@
 
 :root {
   color-scheme: light;
+  --color-deep-bronze: #493326;
+  --color-bronze: #79563F;
+  --color-warm-sand: #D7BE9D;
+  --color-ivory: #FAF7F1;
+  --color-bg-main: #F8F6F2;
+  --color-surface-white: #FFFFFF;
+  --color-text-primary: #292521;
+  --color-text-secondary: #746C64;
+  --color-border: #E8E1D8;
+  --color-bg-muted: #F1ECE4;
+  --color-success: #287A52;
+  --color-warning: #B7791F;
+  --color-error: #B42318;
+  --color-info: #52677A;
+  --brand-gradient: linear-gradient(135deg, #493326 0%, #79563F 55%, #D7BE9D 100%);
 }
 
 html.dark {
@@ -19,26 +34,33 @@ html, body, #root {
 }
 
 body {
-  @apply bg-cream text-ink-800 font-body antialiased;
+  background-color: var(--color-bg-main);
+  color: var(--color-text-primary);
+  @apply font-body antialiased;
 }
 
 html.dark body {
-  @apply bg-ink-900 text-ink-50;
+  @apply bg-ink-900 text-ivory;
 }
 
 h1, h2, h3, h4, h5, h6 {
   @apply font-display;
 }
 
+.bg-brand-gradient {
+  background-image: var(--brand-gradient);
+}
+
 /* Scrollbar */
 ::-webkit-scrollbar { width: 8px; height: 8px; }
 ::-webkit-scrollbar-track { background: transparent; }
-::-webkit-scrollbar-thumb { @apply bg-teal-200 rounded-full; }
+::-webkit-scrollbar-thumb { background-color: #D7BE9D; border-radius: 9999px; }
+::-webkit-scrollbar-thumb:hover { background-color: #79563F; }
 html.dark ::-webkit-scrollbar-thumb { @apply bg-ink-600; }
 
 /* Focus visibility for accessibility */
 :focus-visible {
-  outline: 2px solid #D9A441;
+  outline: 2px solid #79563F;
   outline-offset: 2px;
 }
 
@@ -48,12 +70,12 @@ html.dark ::-webkit-scrollbar-thumb { @apply bg-ink-600; }
   100% { background-position: 400px 0; }
 }
 .skeleton {
-  background: linear-gradient(90deg, rgba(10,79,74,0.06) 25%, rgba(10,79,74,0.12) 37%, rgba(10,79,74,0.06) 63%);
+  background: linear-gradient(90deg, rgba(121,86,63,0.07) 25%, rgba(215,190,157,0.22) 37%, rgba(121,86,63,0.07) 63%);
   background-size: 800px 100%;
   animation: shimmer 1.4s linear infinite;
 }
 html.dark .skeleton {
-  background: linear-gradient(90deg, rgba(247,245,240,0.05) 25%, rgba(247,245,240,0.10) 37%, rgba(247,245,240,0.05) 63%);
+  background: linear-gradient(90deg, rgba(250,247,241,0.05) 25%, rgba(215,190,157,0.12) 37%, rgba(250,247,241,0.05) 63%);
   background-size: 800px 100%;
 }
 
