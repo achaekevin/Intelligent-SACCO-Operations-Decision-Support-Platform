@@ -113,7 +113,7 @@ const BranchDetails = () => {
                 value={selectedManager}
                 onChange={(e) => setSelectedManager(e.target.value)}
                 required
-                className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-teal-500 dark:bg-gray-700 dark:text-white"
+                className="w-full px-4 py-2 border border-[#E8E1D8] dark:border-ink-600 rounded-lg focus:ring-2 focus:ring-[#79563F] dark:bg-ink-700 dark:text-white"
               >
                 <option value="">Select a user to assign as manager</option>
                 {users.map((user) => (
@@ -134,42 +134,42 @@ const BranchDetails = () => {
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6 mb-6">
         <Card>
           <h3 className="text-lg font-semibold mb-4 flex items-center gap-2">
-            <MapPin className="text-teal-600 dark:text-gold-400" size={20} />
+            <MapPin className="text-[#493326] dark:text-[#D7BE9D]" size={20} />
             Branch Information
           </h3>
           <div className="space-y-3">
             <div>
-              <span className="text-sm text-gray-500 dark:text-gray-400">Status:</span>
+              <span className="text-sm text-[#746C64] dark:text-ink-400">Status:</span>
               <span className={`ml-2 px-2 py-1 rounded text-xs font-semibold ${
                 currentBranch.status === 'active' 
-                  ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200'
-                  : 'bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-200'
+                  ? 'bg-success-light text-success dark:bg-green-900 dark:text-green-200'
+                  : 'bg-[#F1ECE4] text-[#746C64] dark:bg-ink-700 dark:text-ink-200'
               }`}>
                 {currentBranch.status}
               </span>
             </div>
             {currentBranch.isHeadquarters && (
               <div>
-                <span className="px-2 py-1 rounded text-xs font-semibold bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200">
+                <span className="px-2 py-1 rounded text-xs font-semibold bg-[#FAF7F1] text-[#493326] border border-[#D7BE9D] dark:bg-[#493326]/30 dark:text-[#D7BE9D]">
                   Headquarters
                 </span>
               </div>
             )}
             {currentBranch.town && (
               <div>
-                <span className="text-sm text-gray-500 dark:text-gray-400">Town:</span>
+                <span className="text-sm text-[#746C64] dark:text-ink-400">Town:</span>
                 <span className="ml-2 text-sm font-medium">{currentBranch.town}</span>
               </div>
             )}
             {currentBranch.county && (
               <div>
-                <span className="text-sm text-gray-500 dark:text-gray-400">County:</span>
+                <span className="text-sm text-[#746C64] dark:text-ink-400">County:</span>
                 <span className="ml-2 text-sm font-medium">{currentBranch.county}</span>
               </div>
             )}
             {currentBranch.address && (
               <div>
-                <span className="text-sm text-gray-500 dark:text-gray-400">Address:</span>
+                <span className="text-sm text-[#746C64] dark:text-ink-400">Address:</span>
                 <p className="text-sm font-medium mt-1">{currentBranch.address}</p>
               </div>
             )}
@@ -181,7 +181,7 @@ const BranchDetails = () => {
           <div className="space-y-3">
             {currentBranch.email && (
               <div className="flex items-center gap-2">
-                <Mail className="text-gray-400" size={16} />
+                <Mail className="text-[#746C64]" size={16} />
                 <a href={`mailto:${currentBranch.email}`} className="text-sm hover:underline">
                   {currentBranch.email}
                 </a>
@@ -189,14 +189,14 @@ const BranchDetails = () => {
             )}
             {currentBranch.phone && (
               <div className="flex items-center gap-2">
-                <Phone className="text-gray-400" size={16} />
+                <Phone className="text-[#746C64]" size={16} />
                 <a href={`tel:${currentBranch.phone}`} className="text-sm hover:underline">
                   {currentBranch.phone}
                 </a>
               </div>
             )}
             {!currentBranch.email && !currentBranch.phone && (
-              <p className="text-sm text-gray-500">No contact information available</p>
+              <p className="text-sm text-[#746C64]">No contact information available</p>
             )}
           </div>
         </Card>
@@ -211,29 +211,29 @@ const BranchDetails = () => {
               title="Total Members"
               value={formatNumber(currentStats.totalMembers || 0)}
               icon={Users}
-              iconBg="bg-blue-100 dark:bg-blue-900/30"
-              iconColor="text-blue-600 dark:text-blue-400"
+              iconBg="bg-[#FAF7F1] border border-[#E8E1D8] dark:bg-[#493326]/30"
+              iconColor="text-[#493326] dark:text-[#D7BE9D]"
             />
             <StatCard
               title="Active Members"
               value={formatNumber(currentStats.activeMembers || 0)}
               icon={Users}
-              iconBg="bg-green-100 dark:bg-green-900/30"
-              iconColor="text-green-600 dark:text-green-400"
+              iconBg="bg-success-light dark:bg-green-900/30"
+              iconColor="text-success dark:text-green-400"
             />
             <StatCard
               title="Total Savings"
               value={formatKES(currentStats.totalSavings || 0)}
               icon={Wallet}
-              iconBg="bg-purple-100 dark:bg-purple-900/30"
-              iconColor="text-purple-600 dark:text-purple-400"
+              iconBg="bg-[#F1ECE4] dark:bg-[#79563F]/30"
+              iconColor="text-[#79563F] dark:text-[#D7BE9D]"
             />
             <StatCard
               title="Active Loans"
               value={formatNumber(currentStats.activeLoans || 0)}
               icon={TrendingUp}
-              iconBg="bg-orange-100 dark:bg-orange-900/30"
-              iconColor="text-orange-600 dark:text-orange-400"
+              iconBg="bg-warning-light dark:bg-orange-900/30"
+              iconColor="text-warning dark:text-orange-400"
             />
           </div>
         </div>
@@ -243,12 +243,12 @@ const BranchDetails = () => {
       <Card className="mt-6">
         <h3 className="text-lg font-semibold mb-4">Branch Staff</h3>
         {loadingUsers ? (
-          <p className="text-sm text-gray-500">Loading staff...</p>
+          <p className="text-sm text-[#746C64]">Loading staff...</p>
         ) : users.length > 0 ? (
           <div className="overflow-x-auto">
             <table className="w-full">
               <thead>
-                <tr className="border-b dark:border-gray-700">
+                <tr className="border-b border-[#E8E1D8] dark:border-ink-700">
                   <th className="text-left py-2 px-4 text-sm font-medium">Name</th>
                   <th className="text-left py-2 px-4 text-sm font-medium">Email</th>
                   <th className="text-left py-2 px-4 text-sm font-medium">Role</th>
@@ -257,7 +257,7 @@ const BranchDetails = () => {
               </thead>
               <tbody>
                 {users.map((user) => (
-                  <tr key={user.id} className="border-b dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800">
+                  <tr key={user.id} className="border-b border-[#E8E1D8] dark:border-ink-700 hover:bg-[#FAF7F1] dark:hover:bg-ink-800">
                     <td className="py-2 px-4 text-sm">
                       {user.firstName} {user.lastName}
                     </td>
@@ -266,8 +266,8 @@ const BranchDetails = () => {
                     <td className="py-2 px-4 text-sm">
                       <span className={`px-2 py-1 rounded text-xs font-semibold ${
                         user.isActive 
-                          ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200'
-                          : 'bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-200'
+                          ? 'bg-success-light text-success dark:bg-green-900 dark:text-green-200'
+                          : 'bg-[#F1ECE4] text-[#746C64] dark:bg-ink-700 dark:text-ink-200'
                       }`}>
                         {user.isActive ? 'Active' : 'Inactive'}
                       </span>
@@ -278,7 +278,7 @@ const BranchDetails = () => {
             </table>
           </div>
         ) : (
-          <p className="text-sm text-gray-500">No staff assigned to this branch yet</p>
+          <p className="text-sm text-[#746C64]">No staff assigned to this branch yet</p>
         )}
       </Card>
     </div>

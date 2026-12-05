@@ -128,7 +128,7 @@ const Deposits = () => {
       key: 'amount',
       label: 'Amount',
       render: (r) => (
-        <span className="font-semibold text-green-600 dark:text-green-400">
+        <span className="font-semibold text-success dark:text-green-400">
           {formatKES(r.amount)}
         </span>
       )
@@ -161,14 +161,14 @@ const Deposits = () => {
         {/* Deposit Form */}
         <Card>
           <h3 className="text-lg font-semibold text-ink-800 dark:text-ink-50 mb-4 flex items-center gap-2">
-            <ArrowDownCircle className="text-green-600" size={20} />
+            <ArrowDownCircle className="text-success" size={20} />
             Process Deposit
           </h3>
 
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
             {/* Member/Account Search */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+              <label className="block text-sm font-medium text-[#292521] dark:text-ink-300 mb-2">
                 Search Member or Account
               </label>
               <input
@@ -176,7 +176,7 @@ const Deposits = () => {
                 value={searchMember}
                 onChange={(e) => setSearchMember(e.target.value)}
                 placeholder="Search by name or account number..."
-                className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-teal-500 dark:bg-gray-700 dark:text-white"
+                className="w-full px-4 py-2 border border-[#E8E1D8] dark:border-ink-600 rounded-lg focus:ring-2 focus:ring-[#79563F] dark:bg-ink-700 dark:text-white"
               />
             </div>
 
@@ -194,11 +194,11 @@ const Deposits = () => {
 
             {/* Current Balance Display */}
             {selectedAccount && (
-              <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg p-3">
-                <p className="text-sm text-blue-800 dark:text-blue-300">
+              <div className="bg-[#FAF7F1] dark:bg-[#493326]/20 border border-[#D7BE9D] dark:border-[#79563F]/40 rounded-lg p-3">
+                <p className="text-sm text-[#493326] dark:text-[#D7BE9D]">
                   <span className="font-medium">Current Balance:</span> {formatKES(selectedAccount.balance)}
                 </p>
-                <p className="text-xs text-blue-600 dark:text-blue-400 mt-1">
+                <p className="text-xs text-[#746C64] dark:text-[#D7BE9D] mt-1">
                   Account Type: <span className="capitalize">{selectedAccount.accountType?.replace('_', ' ')}</span>
                 </p>
               </div>
@@ -243,7 +243,7 @@ const Deposits = () => {
                 {...register('description')}
                 rows="2"
                 placeholder="Add any notes..."
-                className="w-full bg-white dark:bg-ink-900 border border-ink-200 dark:border-ink-600 rounded-lg px-3 py-2 text-sm text-ink-800 dark:text-ink-50 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                className="w-full bg-white dark:bg-ink-900 border border-ink-200 dark:border-ink-600 rounded-lg px-3 py-2 text-sm text-ink-800 dark:text-ink-50 focus:outline-none focus:ring-2 focus:ring-[#79563F]"
               />
             </FormField>
 
@@ -261,7 +261,7 @@ const Deposits = () => {
             <div className="space-y-2">
               <div className="flex justify-between items-center">
                 <span className="text-sm text-ink-400">Total Amount</span>
-                <span className="text-xl font-bold text-green-600 dark:text-green-400">
+                <span className="text-xl font-bold text-success dark:text-green-400">
                   {formatKES(
                     transactions
                       .filter(tx => {

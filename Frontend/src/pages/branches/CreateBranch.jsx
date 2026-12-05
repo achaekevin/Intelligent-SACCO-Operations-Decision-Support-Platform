@@ -65,7 +65,7 @@ const CreateBranch = () => {
           <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
             {/* Branch Name */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+              <label className="block text-sm font-medium text-[#292521] dark:text-ink-300 mb-2">
                 Branch Name <span className="text-red-500">*</span>
               </label>
               <input
@@ -74,14 +74,14 @@ const CreateBranch = () => {
                 value={formData.name}
                 onChange={handleChange}
                 required
-                className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-teal-500 dark:bg-gray-700 dark:text-white"
+                className="w-full px-4 py-2 border border-[#E8E1D8] dark:border-ink-600 rounded-lg focus:ring-2 focus:ring-[#79563F] dark:bg-ink-700 dark:text-white"
                 placeholder="e.g., Nairobi Branch"
               />
             </div>
 
             {/* Branch Code */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+              <label className="block text-sm font-medium text-[#292521] dark:text-ink-300 mb-2">
                 Branch Code <span className="text-red-500">*</span>
               </label>
               <input
@@ -91,15 +91,15 @@ const CreateBranch = () => {
                 onChange={handleChange}
                 required
                 maxLength={20}
-                className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-teal-500 dark:bg-gray-700 dark:text-white uppercase"
+                className="w-full px-4 py-2 border border-[#E8E1D8] dark:border-ink-600 rounded-lg focus:ring-2 focus:ring-[#79563F] dark:bg-ink-700 dark:text-white uppercase"
                 placeholder="e.g., NRB001"
               />
-              <p className="text-xs text-gray-500 mt-1">Alphanumeric only, will be converted to uppercase</p>
+              <p className="text-xs text-[#746C64] mt-1">Alphanumeric only, will be converted to uppercase</p>
             </div>
 
             {/* Email */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+              <label className="block text-sm font-medium text-[#292521] dark:text-ink-300 mb-2">
                 Email
               </label>
               <input
@@ -107,14 +107,14 @@ const CreateBranch = () => {
                 name="email"
                 value={formData.email}
                 onChange={handleChange}
-                className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-teal-500 dark:bg-gray-700 dark:text-white"
+                className="w-full px-4 py-2 border border-[#E8E1D8] dark:border-ink-600 rounded-lg focus:ring-2 focus:ring-[#79563F] dark:bg-ink-700 dark:text-white"
                 placeholder="branch@amana.com"
               />
             </div>
 
             {/* Phone */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+              <label className="block text-sm font-medium text-[#292521] dark:text-ink-300 mb-2">
                 Phone
               </label>
               <input
@@ -122,14 +122,14 @@ const CreateBranch = () => {
                 name="phone"
                 value={formData.phone}
                 onChange={handleChange}
-                className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-teal-500 dark:bg-gray-700 dark:text-white"
+                className="w-full px-4 py-2 border border-[#E8E1D8] dark:border-ink-600 rounded-lg focus:ring-2 focus:ring-[#79563F] dark:bg-ink-700 dark:text-white"
                 placeholder="+254 712 345 678"
               />
             </div>
 
             {/* Town */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+              <label className="block text-sm font-medium text-[#292521] dark:text-ink-300 mb-2">
                 Town
               </label>
               <input
@@ -137,14 +137,14 @@ const CreateBranch = () => {
                 name="town"
                 value={formData.town}
                 onChange={handleChange}
-                className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-teal-500 dark:bg-gray-700 dark:text-white"
+                className="w-full px-4 py-2 border border-[#E8E1D8] dark:border-ink-600 rounded-lg focus:ring-2 focus:ring-[#79563F] dark:bg-ink-700 dark:text-white"
                 placeholder="e.g., Nairobi"
               />
             </div>
 
             {/* County */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+              <label className="block text-sm font-medium text-[#292521] dark:text-ink-300 mb-2">
                 County
               </label>
               <input
@@ -152,7 +152,7 @@ const CreateBranch = () => {
                 name="county"
                 value={formData.county}
                 onChange={handleChange}
-                className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-teal-500 dark:bg-gray-700 dark:text-white"
+                className="w-full px-4 py-2 border border-[#E8E1D8] dark:border-ink-600 rounded-lg focus:ring-2 focus:ring-[#79563F] dark:bg-ink-700 dark:text-white"
                 placeholder="e.g., Nairobi County"
               />
             </div>
@@ -160,7 +160,7 @@ const CreateBranch = () => {
 
           {/* Address */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+            <label className="block text-sm font-medium text-[#292521] dark:text-ink-300 mb-2">
               Address
             </label>
             <textarea
@@ -168,7 +168,7 @@ const CreateBranch = () => {
               value={formData.address}
               onChange={handleChange}
               rows={3}
-              className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-teal-500 dark:bg-gray-700 dark:text-white"
+              className="w-full px-4 py-2 border border-[#E8E1D8] dark:border-ink-600 rounded-lg focus:ring-2 focus:ring-[#79563F] dark:bg-ink-700 dark:text-white"
               placeholder="Full address of the branch"
             />
           </div>
@@ -180,9 +180,9 @@ const CreateBranch = () => {
               name="isHeadquarters"
               checked={formData.isHeadquarters}
               onChange={handleChange}
-              className="w-4 h-4 text-teal-600 border-gray-300 rounded focus:ring-teal-500"
+              className="w-4 h-4 text-[#493326] border-[#E8E1D8] rounded focus:ring-[#79563F]"
             />
-            <label className="ml-2 text-sm font-medium text-gray-700 dark:text-gray-300">
+            <label className="ml-2 text-sm font-medium text-[#292521] dark:text-ink-300">
               This is the headquarters branch
             </label>
           </div>

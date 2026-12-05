@@ -116,11 +116,11 @@ const TransactionList = () => {
       label: 'Type',
       render: (r) => (
         <span className={`px-2 py-1 rounded text-xs font-semibold capitalize ${
-          r.type === 'deposit' ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200' :
+          r.type === 'deposit' ? 'bg-success-light text-success dark:bg-green-900 dark:text-green-200' :
           r.type === 'withdrawal' ? 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200' :
-          r.type === 'transfer' ? 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200' :
-          r.type === 'reversal' ? 'bg-orange-100 text-orange-800 dark:bg-orange-900 dark:text-orange-200' :
-          'bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-200'
+          r.type === 'transfer' ? 'bg-[#FAF7F1] text-[#493326] border border-[#D7BE9D] dark:bg-[#493326]/30 dark:text-[#D7BE9D]' :
+          r.type === 'reversal' ? 'bg-warning-light text-warning dark:bg-orange-900 dark:text-orange-200' :
+          'bg-[#F1ECE4] text-[#746C64] dark:bg-ink-700 dark:text-ink-200'
         }`}>
           {r.type}
         </span>
@@ -143,7 +143,7 @@ const TransactionList = () => {
       label: 'Amount',
       render: (r) => (
         <span className={`font-semibold ${
-          r.type === 'deposit' ? 'text-green-600 dark:text-green-400' :
+          r.type === 'deposit' ? 'text-success dark:text-green-400' :
           r.type === 'withdrawal' ? 'text-red-600 dark:text-red-400' :
           'text-ink-800 dark:text-ink-50'
         }`}>
@@ -177,7 +177,7 @@ const TransactionList = () => {
               setSelectedTransaction(r)
               setShowReceipt(true)
             }}
-            className="text-blue-600 hover:text-blue-700 dark:text-blue-400"
+            className="text-[#493326] hover:text-[#79563F] dark:text-[#D7BE9D]"
             title="View Receipt"
           >
             <Receipt size={16} />
@@ -188,7 +188,7 @@ const TransactionList = () => {
                 setSelectedTransaction(r)
                 setShowReverseModal(true)
               }}
-              className="text-orange-600 hover:text-orange-700 dark:text-orange-400"
+              className="text-warning hover:text-[#966117] dark:text-orange-400"
               title="Reverse Transaction"
             >
               <RotateCcw size={16} />
@@ -215,7 +215,7 @@ const TransactionList = () => {
       <div>
         <PageHeader title="Transactions" subtitle="Loading..." />
         <div className="flex items-center justify-center h-64">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-teal-600"></div>
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[#493326]"></div>
         </div>
       </div>
     )
@@ -232,7 +232,7 @@ const TransactionList = () => {
       <div className="grid grid-cols-1 md:grid-cols-4 gap-4 mb-6">
         <Card>
           <p className="text-xs text-ink-400 uppercase tracking-wide font-medium">Total Deposits</p>
-          <p className="text-2xl font-display font-bold text-green-600 dark:text-green-400 mt-2">
+          <p className="text-2xl font-display font-bold text-success dark:text-green-400 mt-2">
             {formatKES(totalDeposits)}
           </p>
           <p className="text-xs text-ink-400 mt-1">
@@ -254,7 +254,7 @@ const TransactionList = () => {
           <p className="text-xs text-ink-400 uppercase tracking-wide font-medium">Net Flow</p>
           <p className={`text-2xl font-display font-bold mt-2 ${
             totalDeposits - totalWithdrawals >= 0 
-              ? 'text-green-600 dark:text-green-400' 
+              ? 'text-success dark:text-green-400' 
               : 'text-red-600 dark:text-red-400'
           }`}>
             {formatKES(totalDeposits - totalWithdrawals)}
@@ -263,7 +263,7 @@ const TransactionList = () => {
 
         <Card>
           <p className="text-xs text-ink-400 uppercase tracking-wide font-medium">Reversals</p>
-          <p className="text-2xl font-display font-bold text-orange-600 dark:text-orange-400 mt-2">
+          <p className="text-2xl font-display font-bold text-warning dark:text-orange-400 mt-2">
             {totalReversals}
           </p>
           <p className="text-xs text-ink-400 mt-1">
@@ -276,13 +276,13 @@ const TransactionList = () => {
       <Card className="mb-4">
         <div className="flex flex-col sm:flex-row gap-3">
           <div className="flex-1 relative">
-            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" size={18} />
+            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-[#746C64]" size={18} />
             <input
               type="text"
               placeholder="Search by reference, member name, or account..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-10 pr-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-teal-500 dark:bg-gray-700 dark:text-white"
+              className="w-full pl-10 pr-4 py-2 border border-[#E8E1D8] dark:border-ink-600 rounded-lg focus:ring-2 focus:ring-[#79563F] dark:bg-ink-700 dark:text-white"
             />
           </div>
 
@@ -290,14 +290,14 @@ const TransactionList = () => {
             onClick={() => setShowFilters(!showFilters)}
             className={`flex items-center gap-2 px-4 py-2 border rounded-lg transition-colors ${
               showFilters 
-                ? 'bg-teal-50 border-teal-500 text-teal-700 dark:bg-teal-900 dark:border-teal-600 dark:text-teal-300' 
-                : 'border-gray-300 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-700'
+                ? 'bg-[#FAF7F1] border-[#493326] text-[#493326] dark:bg-[#493326]/30 dark:border-[#79563F] dark:text-[#D7BE9D]' 
+                : 'border-[#E8E1D8] dark:border-ink-600 hover:bg-[#FAF7F1] dark:hover:bg-ink-700'
             }`}
           >
             <Filter size={18} />
             <span className="font-medium">Filters</span>
             {(typeFilter || statusFilter || dateFrom || dateTo) && (
-              <span className="bg-teal-500 text-white text-xs px-2 py-0.5 rounded-full">
+              <span className="bg-[#493326] text-white text-xs px-2 py-0.5 rounded-full">
                 {[typeFilter, statusFilter, dateFrom, dateTo].filter(Boolean).length}
               </span>
             )}
@@ -305,10 +305,10 @@ const TransactionList = () => {
         </div>
 
         {showFilters && (
-          <div className="mt-4 pt-4 border-t border-gray-200 dark:border-gray-700">
+          <div className="mt-4 pt-4 border-t border-[#E8E1D8] dark:border-ink-700">
             <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
               <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                <label className="block text-sm font-medium text-[#292521] dark:text-ink-300 mb-2">
                   Transaction Type
                 </label>
                 <select
@@ -317,7 +317,7 @@ const TransactionList = () => {
                     setTypeFilter(e.target.value)
                     fetchTransactions()
                   }}
-                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-teal-500 dark:bg-gray-700 dark:text-white"
+                  className="w-full px-3 py-2 border border-[#E8E1D8] dark:border-ink-600 rounded-lg focus:ring-2 focus:ring-[#79563F] dark:bg-ink-700 dark:text-white"
                 >
                   <option value="">All Types</option>
                   <option value="deposit">Deposit</option>
@@ -330,13 +330,13 @@ const TransactionList = () => {
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                <label className="block text-sm font-medium text-[#292521] dark:text-ink-300 mb-2">
                   Status
                 </label>
                 <select
                   value={statusFilter}
                   onChange={(e) => setStatusFilter(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-teal-500 dark:bg-gray-700 dark:text-white"
+                  className="w-full px-3 py-2 border border-[#E8E1D8] dark:border-ink-600 rounded-lg focus:ring-2 focus:ring-[#79563F] dark:bg-ink-700 dark:text-white"
                 >
                   <option value="">All Statuses</option>
                   <option value="completed">Completed</option>
@@ -347,7 +347,7 @@ const TransactionList = () => {
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                <label className="block text-sm font-medium text-[#292521] dark:text-ink-300 mb-2">
                   Date From
                 </label>
                 <input
@@ -357,12 +357,12 @@ const TransactionList = () => {
                     setDateFrom(e.target.value)
                     fetchTransactions()
                   }}
-                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-teal-500 dark:bg-gray-700 dark:text-white"
+                  className="w-full px-3 py-2 border border-[#E8E1D8] dark:border-ink-600 rounded-lg focus:ring-2 focus:ring-[#79563F] dark:bg-ink-700 dark:text-white"
                 />
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                <label className="block text-sm font-medium text-[#292521] dark:text-ink-300 mb-2">
                   Date To
                 </label>
                 <input
@@ -372,7 +372,7 @@ const TransactionList = () => {
                     setDateTo(e.target.value)
                     fetchTransactions()
                   }}
-                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-teal-500 dark:bg-gray-700 dark:text-white"
+                  className="w-full px-3 py-2 border border-[#E8E1D8] dark:border-ink-600 rounded-lg focus:ring-2 focus:ring-[#79563F] dark:bg-ink-700 dark:text-white"
                 />
               </div>
             </div>
@@ -387,7 +387,7 @@ const TransactionList = () => {
                   setDateTo('')
                   fetchTransactions()
                 }}
-                className="text-sm text-teal-600 hover:text-teal-700 dark:text-teal-400 font-medium"
+                className="text-sm text-[#493326] hover:text-[#79563F] dark:text-[#D7BE9D] font-medium"
               >
                 Clear all filters
               </button>
@@ -399,7 +399,7 @@ const TransactionList = () => {
       {/* Transactions Table */}
       <Card>
         {filteredTransactions.length === 0 ? (
-          <div className="text-center py-12 text-gray-500">
+          <div className="text-center py-12 text-[#746C64]">
             {searchTerm || typeFilter || statusFilter ? 'No transactions match your filters' : 'No transactions yet'}
           </div>
         ) : (
@@ -426,7 +426,7 @@ const TransactionList = () => {
                 </div>
                 <button
                   onClick={() => setShowReceipt(false)}
-                  className="text-gray-500 hover:text-gray-700 print:hidden"
+                  className="text-[#746C64] hover:text-[#292521] print:hidden"
                 >
                   <X size={24} />
                 </button>
@@ -453,7 +453,7 @@ const TransactionList = () => {
                   </div>
                 </div>
 
-                <div className="border-t border-gray-200 dark:border-gray-700 pt-4">
+                <div className="border-t border-[#E8E1D8] dark:border-ink-700 pt-4">
                   <div className="grid grid-cols-2 gap-4 text-sm">
                     <div>
                       <p className="text-ink-400">Member</p>
@@ -469,7 +469,7 @@ const TransactionList = () => {
                     </div>
                     <div>
                       <p className="text-ink-400">Amount</p>
-                      <p className="text-2xl font-bold text-teal-600">{formatKES(selectedTransaction.amount)}</p>
+                      <p className="text-2xl font-bold text-[#493326]">{formatKES(selectedTransaction.amount)}</p>
                     </div>
                     <div>
                       <p className="text-ink-400">Balance After</p>
@@ -491,7 +491,7 @@ const TransactionList = () => {
                 </div>
 
                 {selectedTransaction.description && (
-                  <div className="border-t border-gray-200 dark:border-gray-700 pt-4">
+                  <div className="border-t border-[#E8E1D8] dark:border-ink-700 pt-4">
                     <p className="text-ink-400 text-sm">Description</p>
                     <p className="font-medium">{selectedTransaction.description}</p>
                   </div>
@@ -499,9 +499,8 @@ const TransactionList = () => {
               </div>
 
               {/* Receipt Footer */}
-              <div className="border-t border-gray-200 dark:border-gray-700 pt-4 text-center text-xs text-ink-400">
+              <div className="border-t border-[#E8E1D8] dark:border-ink-700 pt-4 text-center text-xs text-ink-400">
                 <p>This is a computer-generated receipt and does not require a signature</p>
-                <p className="mt-1">© 2026 Imara SACCO. All rights reserved.</p>
               </div>
 
               {/* Action Buttons */}
@@ -526,17 +525,17 @@ const TransactionList = () => {
               Reverse Transaction
             </h3>
 
-            <div className="mb-4 p-3 bg-orange-50 dark:bg-orange-900/20 border border-orange-200 dark:border-orange-800 rounded">
-              <p className="text-sm text-orange-800 dark:text-orange-300">
+            <div className="mb-4 p-3 bg-warning-light dark:bg-orange-900/20 border border-[#B7791F]/25 dark:border-orange-800 rounded">
+              <p className="text-sm text-warning dark:text-orange-300">
                 <strong>Transaction:</strong> {selectedTransaction.reference}
               </p>
-              <p className="text-sm text-orange-800 dark:text-orange-300">
+              <p className="text-sm text-warning dark:text-orange-300">
                 <strong>Amount:</strong> {formatKES(selectedTransaction.amount)}
               </p>
             </div>
 
             <div className="mb-4">
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+              <label className="block text-sm font-medium text-[#292521] dark:text-ink-300 mb-2">
                 Reason for Reversal <span className="text-red-500">*</span>
               </label>
               <textarea
@@ -544,7 +543,7 @@ const TransactionList = () => {
                 onChange={(e) => setReversalReason(e.target.value)}
                 rows="4"
                 placeholder="Explain why this transaction needs to be reversed..."
-                className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-teal-500 dark:bg-gray-700 dark:text-white"
+                className="w-full px-3 py-2 border border-[#E8E1D8] dark:border-ink-600 rounded-lg focus:ring-2 focus:ring-[#79563F] dark:bg-ink-700 dark:text-white"
               />
             </div>
 

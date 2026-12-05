@@ -176,7 +176,7 @@ const Withdrawals = () => {
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
             {/* Member/Account Search */}
             <div>
-              <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+              <label className="block text-sm font-medium text-[#292521] dark:text-ink-300 mb-2">
                 Search Member or Account
               </label>
               <input
@@ -184,7 +184,7 @@ const Withdrawals = () => {
                 value={searchMember}
                 onChange={(e) => setSearchMember(e.target.value)}
                 placeholder="Search by name or account number..."
-                className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-teal-500 dark:bg-gray-700 dark:text-white"
+                className="w-full px-4 py-2 border border-[#E8E1D8] dark:border-ink-600 rounded-lg focus:ring-2 focus:ring-[#79563F] dark:bg-ink-700 dark:text-white"
               />
             </div>
 
@@ -202,14 +202,14 @@ const Withdrawals = () => {
 
             {/* Current Balance Display */}
             {selectedAccount && (
-              <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg p-3">
-                <p className="text-sm text-blue-800 dark:text-blue-300">
+              <div className="bg-[#FAF7F1] dark:bg-[#493326]/20 border border-[#D7BE9D] dark:border-[#79563F]/40 rounded-lg p-3">
+                <p className="text-sm text-[#493326] dark:text-[#D7BE9D]">
                   <span className="font-medium">Current Balance:</span> {formatKES(selectedAccount.balance)}
                 </p>
-                <p className="text-xs text-blue-600 dark:text-blue-400 mt-1">
+                <p className="text-xs text-[#746C64] dark:text-[#D7BE9D] mt-1">
                   Minimum Balance: {formatKES(selectedAccount.minimumBalance || 0)}
                 </p>
-                <p className="text-xs text-blue-600 dark:text-blue-400">
+                <p className="text-xs text-[#746C64] dark:text-[#D7BE9D]">
                   Account Type: <span className="capitalize">{selectedAccount.accountType?.replace('_', ' ')}</span>
                 </p>
               </div>
@@ -267,7 +267,7 @@ const Withdrawals = () => {
                 {...register('description')}
                 rows="2"
                 placeholder="Add any notes..."
-                className="w-full bg-white dark:bg-ink-900 border border-ink-200 dark:border-ink-600 rounded-lg px-3 py-2 text-sm text-ink-800 dark:text-ink-50 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                className="w-full bg-white dark:bg-ink-900 border border-ink-200 dark:border-ink-600 rounded-lg px-3 py-2 text-sm text-ink-800 dark:text-ink-50 focus:outline-none focus:ring-2 focus:ring-[#79563F]"
               />
             </FormField>
 

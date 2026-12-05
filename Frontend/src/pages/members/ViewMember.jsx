@@ -60,7 +60,7 @@ const ViewMember = () => {
   if (loading) {
     return (
       <div className="flex items-center justify-center h-64">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-teal-600"></div>
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[#493326]"></div>
       </div>
     )
   }
@@ -89,7 +89,7 @@ const ViewMember = () => {
     <div>
       <button 
         onClick={() => navigate('/members')} 
-        className="flex items-center gap-1.5 text-sm text-ink-500 dark:text-ink-300 hover:text-teal-600 mb-4"
+        className="flex items-center gap-1.5 text-sm text-ink-500 dark:text-ink-300 hover:text-[#493326] mb-4"
       >
         <ArrowLeft size={15} /> Back to members
       </button>
@@ -111,7 +111,7 @@ const ViewMember = () => {
         {/* Member Profile Card */}
         <Card>
           <div className="flex flex-col items-center text-center">
-            <div className="w-20 h-20 rounded-full bg-teal-600 text-white flex items-center justify-center text-2xl font-semibold mb-3">
+            <div className="w-20 h-20 rounded-full bg-[#493326] text-white flex items-center justify-center text-2xl font-semibold mb-3">
               {initials(fullName)}
             </div>
             <h3 className="font-semibold text-ink-800 dark:text-ink-50">{fullName}</h3>

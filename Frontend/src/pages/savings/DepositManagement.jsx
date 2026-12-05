@@ -297,7 +297,7 @@ const DepositManagement = () => {
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Member number, name, or phone..."
-                    className="flex-1 px-4 py-2.5 border border-ink-300 dark:border-ink-600 rounded-lg bg-white dark:bg-ink-900 text-ink-900 dark:text-ink-100 focus:ring-2 focus:ring-teal-500"
+                    className="flex-1 px-4 py-2.5 border border-ink-300 dark:border-ink-600 rounded-lg bg-white dark:bg-ink-900 text-ink-900 dark:text-ink-100 focus:ring-2 focus:ring-[#79563F]"
                   />
                   <Button type="submit" loading={searching} icon={Search}>
                     Search
@@ -328,14 +328,14 @@ const DepositManagement = () => {
               )}
 
               {selectedMember && (
-                <div className="mt-4 p-4 bg-green-50 dark:bg-green-900/20 rounded-lg border border-green-200 dark:border-green-800">
+                <div className="mt-4 p-4 bg-success-light dark:bg-green-900/20 rounded-lg border border-[#287A52]/25 dark:border-green-800">
                   <div className="flex items-center gap-2 mb-2">
-                    <CheckCircle className="text-green-600" size={20} />
-                    <span className="font-semibold text-green-900 dark:text-green-100">
+                    <CheckCircle className="text-success" size={20} />
+                    <span className="font-semibold text-[#292521] dark:text-green-100">
                       Member Selected
                     </span>
                   </div>
-                  <div className="text-sm text-green-800 dark:text-green-200">
+                  <div className="text-sm text-[#292521] dark:text-green-200">
                     <div className="font-medium">{selectedMember.fullName}</div>
                     <div className="text-xs">{selectedMember.memberNumber}</div>
                   </div>
@@ -345,7 +345,7 @@ const DepositManagement = () => {
                       setSelectedAccount(null);
                       setAccounts([]);
                     }}
-                    className="mt-2 text-xs text-green-700 dark:text-green-300 hover:underline"
+                    className="mt-2 text-xs text-success dark:text-green-300 hover:underline"
                   >
                     Change member
                   </button>
@@ -366,8 +366,8 @@ const DepositManagement = () => {
                         onClick={() => setSelectedAccount(account)}
                         className={`w-full p-4 rounded-lg border-2 transition-all text-left ${
                           selectedAccount?.id === account.id
-                            ? 'border-teal-500 bg-teal-50 dark:bg-teal-900/20'
-                            : 'border-ink-200 dark:border-ink-700 hover:border-teal-300 dark:hover:border-teal-700'
+                            ? 'border-[#493326] bg-[#FAF7F1] dark:bg-[#493326]/20'
+                            : 'border-ink-200 dark:border-ink-700 hover:border-[#D7BE9D] dark:hover:border-[#79563F]'
                         }`}
                       >
                         <div className="flex items-start justify-between">
@@ -425,7 +425,7 @@ const DepositManagement = () => {
                       step="0.01"
                       min="0"
                       required
-                      className="w-full px-4 py-3 border border-ink-300 dark:border-ink-600 rounded-lg bg-white dark:bg-ink-900 text-ink-900 dark:text-ink-100 text-lg font-semibold focus:ring-2 focus:ring-teal-500"
+                      className="w-full px-4 py-3 border border-ink-300 dark:border-ink-600 rounded-lg bg-white dark:bg-ink-900 text-ink-900 dark:text-ink-100 text-lg font-semibold focus:ring-2 focus:ring-[#79563F]"
                     />
                   </div>
 
@@ -442,8 +442,8 @@ const DepositManagement = () => {
                           onClick={() => setDepositData({ ...depositData, paymentMethod: method.value })}
                           className={`p-3 rounded-lg border-2 transition-all flex items-center gap-2 ${
                             depositData.paymentMethod === method.value
-                              ? 'border-teal-500 bg-teal-50 dark:bg-teal-900/20 text-teal-700 dark:text-teal-300'
-                              : 'border-ink-200 dark:border-ink-700 hover:border-teal-300'
+                              ? 'border-[#493326] bg-[#FAF7F1] dark:bg-[#493326]/20 text-[#493326] dark:text-[#D7BE9D]'
+                              : 'border-ink-200 dark:border-ink-700 hover:border-[#D7BE9D]'
                           }`}
                         >
                           <method.icon size={18} />
@@ -472,7 +472,7 @@ const DepositManagement = () => {
                           'e.g., CHQ001234'
                         }
                         required={depositData.paymentMethod === 'mpesa'}
-                        className="w-full px-4 py-2.5 border border-ink-300 dark:border-ink-600 rounded-lg bg-white dark:bg-ink-900 text-ink-900 dark:text-ink-100 focus:ring-2 focus:ring-teal-500"
+                        className="w-full px-4 py-2.5 border border-ink-300 dark:border-ink-600 rounded-lg bg-white dark:bg-ink-900 text-ink-900 dark:text-ink-100 focus:ring-2 focus:ring-[#79563F]"
                       />
                     </div>
                   )}
@@ -487,13 +487,13 @@ const DepositManagement = () => {
                       onChange={(e) => setDepositData({ ...depositData, description: e.target.value })}
                       placeholder="Add notes about this deposit..."
                       rows={3}
-                      className="w-full px-4 py-2.5 border border-ink-300 dark:border-ink-600 rounded-lg bg-white dark:bg-ink-900 text-ink-900 dark:text-ink-100 focus:ring-2 focus:ring-teal-500 resize-none"
+                      className="w-full px-4 py-2.5 border border-ink-300 dark:border-ink-600 rounded-lg bg-white dark:bg-ink-900 text-ink-900 dark:text-ink-100 focus:ring-2 focus:ring-[#79563F] resize-none"
                     />
                   </div>
 
                   {/* Summary */}
                   {depositData.amount && parseFloat(depositData.amount) > 0 && (
-                    <div className="p-4 bg-gradient-to-r from-teal-50 to-green-50 dark:from-teal-900/20 dark:to-green-900/20 rounded-xl border border-teal-200 dark:border-teal-800">
+                    <div className="p-4 bg-[#FAF7F1] dark:bg-[#493326]/20 rounded-xl border border-[#D7BE9D] dark:border-[#79563F]/40">
                       <div className="space-y-2">
                         <div className="flex justify-between text-sm">
                           <span className="text-ink-600 dark:text-ink-400">Account:</span>
@@ -509,14 +509,14 @@ const DepositManagement = () => {
                         </div>
                         <div className="flex justify-between text-sm">
                           <span className="text-ink-600 dark:text-ink-400">Deposit Amount:</span>
-                          <span className="font-semibold text-green-600 dark:text-green-400">
+                          <span className="font-semibold text-success dark:text-green-400">
                             +{formatKES(parseFloat(depositData.amount))}
                           </span>
                         </div>
-                        <div className="pt-2 border-t border-teal-200 dark:border-teal-700">
+                        <div className="pt-2 border-t border-[#E8E1D8] dark:border-[#79563F]/40">
                           <div className="flex justify-between">
                             <span className="font-semibold text-ink-700 dark:text-ink-300">New Balance:</span>
-                            <span className="text-xl font-bold text-teal-600 dark:text-teal-400">
+                            <span className="text-xl font-bold text-[#493326] dark:text-[#D7BE9D]">
                               {formatKES(parseFloat(selectedAccount.balance) + parseFloat(depositData.amount))}
                             </span>
                           </div>
@@ -580,7 +580,7 @@ const DepositManagement = () => {
 
               {/* Receipt Type */}
               <div className="text-center mb-6">
-                <div className="inline-block px-4 py-2 bg-green-100 dark:bg-green-900/30 text-green-800 dark:text-green-300 rounded-lg font-semibold">
+                <div className="inline-block px-4 py-2 bg-success-light dark:bg-green-900/30 text-success dark:text-green-300 rounded-lg font-semibold">
                   {receipt?.receipt?.type.toUpperCase()} RECEIPT
                 </div>
               </div>
@@ -642,7 +642,7 @@ const DepositManagement = () => {
               {/* Amount */}
               <div className="text-center py-6 border-t-2 border-b-2 border-dashed border-ink-300 my-6">
                 <div className="text-sm text-ink-600 dark:text-ink-400 mb-1">AMOUNT</div>
-                <div className="text-4xl font-bold text-green-600 dark:text-green-400">
+                <div className="text-4xl font-bold text-success dark:text-green-400">
                   {formatKES(receipt?.receipt?.amount)}
                 </div>
               </div>
@@ -650,7 +650,7 @@ const DepositManagement = () => {
               {/* Balance */}
               <div className="flex justify-between py-2 mb-6">
                 <span className="font-semibold text-ink-700 dark:text-ink-300">New Balance:</span>
-                <span className="text-xl font-bold text-teal-600 dark:text-teal-400">
+                <span className="text-xl font-bold text-[#493326] dark:text-[#D7BE9D]">
                   {formatKES(receipt?.receipt?.balanceAfter)}
                 </span>
               </div>

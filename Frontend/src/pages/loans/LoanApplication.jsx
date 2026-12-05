@@ -109,7 +109,7 @@ const LoanApplication = () => {
           <div key={label} className="flex items-center flex-1">
             <div className={classNames(
               'w-8 h-8 rounded-full flex items-center justify-center text-xs font-semibold shrink-0',
-              i < step ? 'bg-success text-white' : i === step ? 'bg-teal-600 text-white' : 'bg-ink-100 dark:bg-ink-700 text-ink-400'
+              i < step ? 'bg-success text-white' : i === step ? 'bg-[#493326] text-white' : 'bg-ink-100 dark:bg-ink-700 text-ink-400'
             )}>
               {i < step ? <Check size={14} /> : i + 1}
             </div>
@@ -140,9 +140,9 @@ const LoanApplication = () => {
               <TextInput register={register} name="purpose" placeholder="e.g. School fees for Q3" error={errors.purpose} />
             </FormField>
             {watched.amount > 0 && (
-              <div className="bg-teal-50 dark:bg-ink-700/40 rounded-lg p-4 mt-2">
+              <div className="bg-[#FAF7F1] border border-[#E8E1D8] dark:bg-ink-700/40 rounded-lg p-4 mt-2">
                 <p className="text-xs text-ink-500 dark:text-ink-300">Estimated Monthly Installment (EMI)</p>
-                <p className="text-xl font-display font-bold text-teal-700 dark:text-gold-400">{formatKES(emi)}</p>
+                <p className="text-xl font-display font-bold text-[#493326] dark:text-[#D7BE9D]">{formatKES(emi)}</p>
               </div>
             )}
           </>

@@ -57,7 +57,7 @@ const LoanDetail = () => {
 
   return (
     <div>
-      <button onClick={() => navigate('/loans')} className="flex items-center gap-1.5 text-sm text-ink-500 dark:text-ink-300 hover:text-teal-600 mb-4">
+      <button onClick={() => navigate('/loans')} className="flex items-center gap-1.5 text-sm text-ink-500 dark:text-ink-300 hover:text-[#493326] mb-4">
         <ArrowLeft size={15} /> Back to loans
       </button>
       <PageHeader title={`Loan ${loan.id}`} subtitle={`${loan.member} · ${loan.type}`} />

@@ -91,7 +91,7 @@ const MemberList = () => {
         const fullName = `${r.firstName || ''} ${r.lastName || ''}`.trim() || r.name || 'N/A'
         return (
           <div className="flex items-center gap-2.5">
-            <div className="w-8 h-8 rounded-full bg-teal-600 text-white flex items-center justify-center text-xs font-semibold shrink-0">
+            <div className="w-8 h-8 rounded-full bg-[#493326] text-white flex items-center justify-center text-xs font-semibold shrink-0">
               {initials(fullName)}
             </div>
             <div>
@@ -130,7 +130,7 @@ const MemberList = () => {
         <div className="flex items-center gap-2">
           <button
             onClick={() => navigate(`/members/${r.id}`)}
-            className="text-teal-600 dark:text-gold-400 text-xs font-semibold hover:underline"
+            className="text-[#493326] dark:text-[#D7BE9D] text-xs font-semibold hover:underline"
           >
             View
           </button>
@@ -138,7 +138,7 @@ const MemberList = () => {
             <button
               onClick={() => handleActivate(r.id)}
               disabled={loading === r.id}
-              className="flex items-center gap-1 text-green-600 hover:text-green-700 text-xs font-semibold hover:underline disabled:opacity-50"
+              className="flex items-center gap-1 text-success hover:text-[#1F6141] text-xs font-semibold hover:underline disabled:opacity-50"
               title="Activate member"
             >
               <CheckCircle size={14} />
@@ -166,7 +166,7 @@ const MemberList = () => {
       <div>
         <PageHeader title="Members" subtitle="Loading members..." />
         <div className="flex items-center justify-center h-64">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-teal-600"></div>
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[#493326]"></div>
         </div>
       </div>
     )
@@ -185,13 +185,13 @@ const MemberList = () => {
         <div className="flex flex-col sm:flex-row gap-3">
           {/* Search Input */}
           <div className="flex-1 relative">
-            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" size={18} />
+            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-[#746C64]" size={18} />
             <input
               type="text"
               placeholder="Search by name, member number, email, or phone..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-10 pr-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-teal-500 dark:bg-gray-700 dark:text-white"
+              className="w-full pl-10 pr-4 py-2 border border-[#E8E1D8] dark:border-ink-600 rounded-lg focus:ring-2 focus:ring-[#79563F] dark:bg-ink-700 dark:text-white"
             />
           </div>
 
@@ -200,28 +200,28 @@ const MemberList = () => {
             onClick={() => setShowFilters(!showFilters)}
             className={`flex items-center gap-2 px-4 py-2 border rounded-lg transition-colors ${
               showFilters 
-                ? 'bg-teal-50 border-teal-500 text-teal-700 dark:bg-teal-900 dark:border-teal-600 dark:text-teal-300' 
-                : 'border-gray-300 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-700'
+                ? 'bg-[#FAF7F1] border-[#493326] text-[#493326] dark:bg-[#493326]/30 dark:border-[#79563F] dark:text-[#D7BE9D]' 
+                : 'border-[#E8E1D8] dark:border-ink-600 hover:bg-[#FAF7F1] dark:hover:bg-ink-700'
             }`}
           >
             <Filter size={18} />
             <span className="font-medium">Filters</span>
-            {statusFilter && <span className="bg-teal-500 text-white text-xs px-2 py-0.5 rounded-full">1</span>}
+            {statusFilter && <span className="bg-[#493326] text-white text-xs px-2 py-0.5 rounded-full">1</span>}
           </button>
         </div>
 
         {/* Filter Options */}
         {showFilters && (
-          <div className="mt-4 pt-4 border-t border-gray-200 dark:border-gray-700">
+          <div className="mt-4 pt-4 border-t border-[#E8E1D8] dark:border-ink-700">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                <label className="block text-sm font-medium text-[#292521] dark:text-ink-300 mb-2">
                   Status
                 </label>
                 <select
                   value={statusFilter}
                   onChange={(e) => setStatusFilter(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-teal-500 dark:bg-gray-700 dark:text-white"
+                  className="w-full px-3 py-2 border border-[#E8E1D8] dark:border-ink-600 rounded-lg focus:ring-2 focus:ring-[#79563F] dark:bg-ink-700 dark:text-white"
                 >
                   <option value="">All Statuses</option>
                   <option value="active">Active</option>
@@ -237,7 +237,7 @@ const MemberList = () => {
                     setSearchTerm('')
                     setStatusFilter('')
                   }}
-                  className="text-sm text-teal-600 hover:text-teal-700 dark:text-teal-400 font-medium"
+                  className="text-sm text-[#493326] hover:text-[#79563F] dark:text-[#D7BE9D] font-medium"
                 >
                   Clear all filters
                 </button>
@@ -250,7 +250,7 @@ const MemberList = () => {
       {/* Results */}
       {filteredMembers.length === 0 ? (
         <div className="text-center py-12 bg-white dark:bg-ink-800 rounded-lg">
-          <p className="text-gray-500 dark:text-gray-400">
+          <p className="text-[#746C64] dark:text-ink-400">
             {searchTerm || statusFilter ? 'No members match your filters' : 'No members registered yet'}
           </p>
         </div>

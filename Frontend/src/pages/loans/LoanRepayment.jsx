@@ -251,7 +251,7 @@ const LoanRepayment = () => {
                     value={searchQuery}
                     onChange={(e) => setSearchQuery(e.target.value)}
                     placeholder="Member number, name, or phone..."
-                    className="flex-1 px-4 py-2.5 border border-ink-300 dark:border-ink-600 rounded-lg bg-white dark:bg-ink-900 text-ink-900 dark:text-ink-100 focus:ring-2 focus:ring-teal-500"
+                    className="flex-1 px-4 py-2.5 border border-ink-300 dark:border-ink-600 rounded-lg bg-white dark:bg-ink-900 text-ink-900 dark:text-ink-100 focus:ring-2 focus:ring-[#79563F]"
                   />
                   <Button type="submit" loading={searching} icon={Search}>
                     Search
@@ -282,14 +282,14 @@ const LoanRepayment = () => {
               )}
 
               {selectedMember && (
-                <div className="mt-4 p-4 bg-green-50 dark:bg-green-900/20 rounded-lg border border-green-200 dark:border-green-800">
+                <div className="mt-4 p-4 bg-success-light dark:bg-green-900/20 rounded-lg border border-[#287A52]/25 dark:border-green-800">
                   <div className="flex items-center gap-2 mb-2">
-                    <CheckCircle className="text-green-600" size={20} />
-                    <span className="font-semibold text-green-900 dark:text-green-100">
+                    <CheckCircle className="text-success" size={20} />
+                    <span className="font-semibold text-[#292521] dark:text-green-100">
                       Member Selected
                     </span>
                   </div>
-                  <div className="text-sm text-green-800 dark:text-green-200">
+                  <div className="text-sm text-[#292521] dark:text-green-200">
                     <div className="font-medium">{selectedMember.fullName}</div>
                     <div className="text-xs">{selectedMember.memberNumber}</div>
                   </div>
@@ -300,7 +300,7 @@ const LoanRepayment = () => {
                       setLoans([]);
                       setLoanSummary(null);
                     }}
-                    className="mt-2 text-xs text-green-700 dark:text-green-300 hover:underline"
+                    className="mt-2 text-xs text-success dark:text-green-300 hover:underline"
                   >
                     Change member
                   </button>
@@ -321,8 +321,8 @@ const LoanRepayment = () => {
                         onClick={() => handleSelectLoan(loan)}
                         className={`w-full p-4 rounded-lg border-2 transition-all text-left ${
                           selectedLoan?.id === loan.id
-                            ? 'border-teal-500 bg-teal-50 dark:bg-teal-900/20'
-                            : 'border-ink-200 dark:border-ink-700 hover:border-teal-300 dark:hover:border-teal-700'
+                            ? 'border-[#493326] bg-[#FAF7F1] dark:bg-[#493326]/20'
+                            : 'border-ink-200 dark:border-ink-700 hover:border-[#D7BE9D] dark:hover:border-[#79563F]'
                         }`}
                       >
                         <div className="flex items-start justify-between">
@@ -335,7 +335,7 @@ const LoanRepayment = () => {
                             </div>
                           </div>
                           <div className="text-right">
-                            <div className="font-bold text-orange-600 dark:text-orange-400">
+                            <div className="font-bold text-[#79563F] dark:text-[#D7BE9D]">
                               {formatKES(loan.principalBalance)}
                             </div>
                             <div className="text-xs text-ink-500 dark:text-ink-400">
@@ -363,7 +363,7 @@ const LoanRepayment = () => {
                   <div className="grid grid-cols-2 gap-4">
                     <div>
                       <div className="text-xs text-ink-500 dark:text-ink-400">Outstanding Balance</div>
-                      <div className="text-xl font-bold text-orange-600 dark:text-orange-400">
+                      <div className="text-xl font-bold text-[#79563F] dark:text-[#D7BE9D]">
                         {formatKES(loanSummary.loan.totalOutstanding)}
                       </div>
                     </div>
@@ -379,7 +379,7 @@ const LoanRepayment = () => {
                     <div className={`p-4 rounded-lg ${
                       loanSummary.nextPayment.isOverdue
                         ? 'bg-red-50 dark:bg-red-900/20 border-2 border-red-200 dark:border-red-800'
-                        : 'bg-blue-50 dark:bg-blue-900/20 border-2 border-blue-200 dark:border-blue-800'
+                        : 'bg-[#FAF7F1] dark:bg-[#493326]/20 border-2 border-[#D7BE9D] dark:border-[#79563F]'
                     }`}>
                       <div className="flex items-center justify-between mb-2">
                         <span className="font-semibold text-ink-900 dark:text-ink-100">
@@ -458,8 +458,8 @@ const LoanRepayment = () => {
                             }}
                             className={`p-3 rounded-lg border-2 transition-all text-left ${
                               repaymentData.repaymentType === type.value
-                                ? 'border-teal-500 bg-teal-50 dark:bg-teal-900/20'
-                                : 'border-ink-200 dark:border-ink-700 hover:border-teal-300'
+                                ? 'border-[#493326] bg-[#FAF7F1] dark:bg-[#493326]/20'
+                                : 'border-ink-200 dark:border-ink-700 hover:border-[#D7BE9D]'
                             }`}
                           >
                             <div className="font-medium text-sm text-ink-900 dark:text-ink-100">
@@ -486,13 +486,13 @@ const LoanRepayment = () => {
                         step="0.01"
                         min="0"
                         required
-                        className="w-full px-4 py-3 border border-ink-300 dark:border-ink-600 rounded-lg bg-white dark:bg-ink-900 text-ink-900 dark:text-ink-100 text-lg font-semibold focus:ring-2 focus:ring-teal-500"
+                        className="w-full px-4 py-3 border border-ink-300 dark:border-ink-600 rounded-lg bg-white dark:bg-ink-900 text-ink-900 dark:text-ink-100 text-lg font-semibold focus:ring-2 focus:ring-[#79563F]"
                       />
                       {getRecommendedAmount() > 0 && (
                         <button
                           type="button"
                           onClick={() => setRepaymentData({ ...repaymentData, amount: getRecommendedAmount().toString() })}
-                          className="mt-2 text-xs text-teal-600 dark:text-teal-400 hover:underline"
+                          className="mt-2 text-xs text-[#493326] dark:text-[#D7BE9D] hover:underline"
                         >
                           Use recommended: {formatKES(getRecommendedAmount())}
                         </button>
@@ -512,8 +512,8 @@ const LoanRepayment = () => {
                             onClick={() => setRepaymentData({ ...repaymentData, paymentMethod: method.value })}
                             className={`p-3 rounded-lg border-2 transition-all ${
                               repaymentData.paymentMethod === method.value
-                                ? 'border-teal-500 bg-teal-50 dark:bg-teal-900/20'
-                                : 'border-ink-200 dark:border-ink-700 hover:border-teal-300'
+                                ? 'border-[#493326] bg-[#FAF7F1] dark:bg-[#493326]/20'
+                                : 'border-ink-200 dark:border-ink-700 hover:border-[#D7BE9D]'
                             }`}
                           >
                             <span className="text-sm font-medium">{method.label}</span>
@@ -537,7 +537,7 @@ const LoanRepayment = () => {
                           onChange={(e) => setRepaymentData({ ...repaymentData, externalReference: e.target.value })}
                           placeholder={repaymentData.paymentMethod === 'mpesa' ? 'SH12AB3C4D' : 'Enter reference'}
                           required={repaymentData.paymentMethod === 'mpesa'}
-                          className="w-full px-4 py-2.5 border border-ink-300 dark:border-ink-600 rounded-lg bg-white dark:bg-ink-900 text-ink-900 dark:text-ink-100 focus:ring-2 focus:ring-teal-500"
+                          className="w-full px-4 py-2.5 border border-ink-300 dark:border-ink-600 rounded-lg bg-white dark:bg-ink-900 text-ink-900 dark:text-ink-100 focus:ring-2 focus:ring-[#79563F]"
                         />
                       </div>
                     )}

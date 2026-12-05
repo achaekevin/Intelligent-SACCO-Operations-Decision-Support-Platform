@@ -61,7 +61,7 @@ const AccountDetails = () => {
   if (loading) {
     return (
       <div className="flex items-center justify-center h-64">
-        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-teal-600"></div>
+        <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[#493326]"></div>
       </div>
     )
   }
@@ -69,7 +69,7 @@ const AccountDetails = () => {
   if (!account) {
     return (
       <div className="text-center py-12">
-        <p className="text-gray-500">Account not found</p>
+        <p className="text-[#746C64]">Account not found</p>
       </div>
     )
   }
@@ -94,9 +94,9 @@ const AccountDetails = () => {
       label: 'Type',
       render: (r) => (
         <span className={`capitalize ${
-          r.type === 'deposit' ? 'text-green-600 dark:text-green-400' :
+          r.type === 'deposit' ? 'text-success dark:text-green-400' :
           r.type === 'withdrawal' ? 'text-red-600 dark:text-red-400' :
-          'text-blue-600 dark:text-blue-400'
+          'text-[#493326] dark:text-[#D7BE9D]'
         }`}>
           {r.type}
         </span>
@@ -107,7 +107,7 @@ const AccountDetails = () => {
       label: 'Amount',
       render: (r) => (
         <span className={`font-semibold ${
-          r.type === 'deposit' ? 'text-green-600 dark:text-green-400' :
+          r.type === 'deposit' ? 'text-success dark:text-green-400' :
           r.type === 'withdrawal' ? 'text-red-600 dark:text-red-400' :
           'text-ink-800 dark:text-ink-50'
         }`}>
@@ -154,7 +154,7 @@ const AccountDetails = () => {
     <div>
       <button 
         onClick={() => navigate('/savings/accounts')} 
-        className="flex items-center gap-1.5 text-sm text-ink-500 dark:text-ink-300 hover:text-teal-600 mb-4"
+        className="flex items-center gap-1.5 text-sm text-ink-500 dark:text-ink-300 hover:text-[#493326] mb-4"
       >
         <ArrowLeft size={15} /> Back to accounts
       </button>
@@ -179,15 +179,15 @@ const AccountDetails = () => {
                 {formatKES(account.balance)}
               </p>
             </div>
-            <div className="w-10 h-10 rounded-lg bg-teal-100 dark:bg-teal-900/30 flex items-center justify-center">
-              <TrendingUp className="text-teal-600 dark:text-teal-400" size={20} />
+            <div className="w-10 h-10 rounded-lg bg-[#FAF7F1] border border-[#E8E1D8] dark:bg-[#493326]/30 flex items-center justify-center">
+              <TrendingUp className="text-[#493326] dark:text-[#D7BE9D]" size={20} />
             </div>
           </div>
         </Card>
 
         <Card>
           <p className="text-xs text-ink-400 uppercase tracking-wide font-medium">Total Deposits</p>
-          <p className="text-2xl font-display font-bold text-green-600 dark:text-green-400 mt-2">
+          <p className="text-2xl font-display font-bold text-success dark:text-green-400 mt-2">
             {formatKES(totalDeposits)}
           </p>
           <p className="text-xs text-ink-400 mt-1">{transactions.filter(tx => tx.type === 'deposit').length} transactions</p>
@@ -295,7 +295,7 @@ const AccountDetails = () => {
         {loadingTransactions ? (
           <div className="text-center py-8">Loading transactions...</div>
         ) : transactions.length === 0 ? (
-          <div className="text-center py-12 text-gray-500">
+          <div className="text-center py-12 text-[#746C64]">
             No transactions yet
           </div>
         ) : (

@@ -56,7 +56,7 @@ const ShareCapital = () => {
       key: 'balance',
       label: 'Share Capital',
       render: (r) => (
-        <span className="font-semibold text-purple-600 dark:text-purple-400">
+        <span className="font-semibold text-[#79563F] dark:text-[#D7BE9D]">
           {formatKES(r.balance)}
         </span>
       )
@@ -90,7 +90,7 @@ const ShareCapital = () => {
       render: (r) => (
         <button
           onClick={() => navigate(`/savings/accounts/${r.id}`)}
-          className="flex items-center gap-1 text-teal-600 dark:text-gold-400 text-xs font-semibold hover:underline"
+          className="flex items-center gap-1 text-[#493326] dark:text-[#D7BE9D] text-xs font-semibold hover:underline"
         >
           <Eye size={14} />
           View
@@ -104,7 +104,7 @@ const ShareCapital = () => {
       <div>
         <PageHeader title="Share Capital" subtitle="Loading..." />
         <div className="flex items-center justify-center h-64">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-teal-600"></div>
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[#493326]"></div>
         </div>
       </div>
     )
@@ -132,8 +132,8 @@ const ShareCapital = () => {
                 {formatKES(totalShareCapital)}
               </p>
             </div>
-            <div className="w-10 h-10 rounded-lg bg-purple-100 dark:bg-purple-900/30 flex items-center justify-center">
-              <DollarSign className="text-purple-600 dark:text-purple-400" size={20} />
+            <div className="w-10 h-10 rounded-lg bg-[#F1ECE4] dark:bg-[#79563F]/30 flex items-center justify-center">
+              <DollarSign className="text-[#79563F] dark:text-[#D7BE9D]" size={20} />
             </div>
           </div>
         </Card>
@@ -146,8 +146,8 @@ const ShareCapital = () => {
                 {activeMembers}
               </p>
             </div>
-            <div className="w-10 h-10 rounded-lg bg-blue-100 dark:bg-blue-900/30 flex items-center justify-center">
-              <Users className="text-blue-600 dark:text-blue-400" size={20} />
+            <div className="w-10 h-10 rounded-lg bg-[#FAF7F1] border border-[#E8E1D8] dark:bg-[#493326]/30 flex items-center justify-center">
+              <Users className="text-[#493326] dark:text-[#D7BE9D]" size={20} />
             </div>
           </div>
         </Card>
@@ -160,8 +160,8 @@ const ShareCapital = () => {
                 {formatKES(averageContribution)}
               </p>
             </div>
-            <div className="w-10 h-10 rounded-lg bg-green-100 dark:bg-green-900/30 flex items-center justify-center">
-              <TrendingUp className="text-green-600 dark:text-green-400" size={20} />
+            <div className="w-10 h-10 rounded-lg bg-success-light dark:bg-green-900/30 flex items-center justify-center">
+              <TrendingUp className="text-success dark:text-green-400" size={20} />
             </div>
           </div>
         </Card>
@@ -169,7 +169,7 @@ const ShareCapital = () => {
         <Card>
           <div>
             <p className="text-xs text-ink-400 uppercase tracking-wide font-medium">Below Minimum</p>
-            <p className="text-2xl font-display font-bold text-orange-600 dark:text-orange-400 mt-2">
+            <p className="text-2xl font-display font-bold text-warning dark:text-orange-400 mt-2">
               {belowMinimum}
             </p>
             <p className="text-xs text-ink-400 mt-1">
@@ -182,22 +182,22 @@ const ShareCapital = () => {
       {/* Share Capital Requirements Info */}
       <Card className="mb-6">
         <h3 className="text-lg font-semibold text-ink-800 dark:text-ink-50 mb-3">Share Capital Requirements</h3>
-        <div className="bg-blue-50 dark:bg-blue-900/20 border border-blue-200 dark:border-blue-800 rounded-lg p-4">
+        <div className="bg-[#FAF7F1] dark:bg-[#493326]/20 border border-[#D7BE9D] dark:border-[#79563F]/40 rounded-lg p-4">
           <div className="grid grid-cols-1 md:grid-cols-3 gap-4 text-sm">
             <div>
-              <p className="text-blue-800 dark:text-blue-300 font-medium">Minimum Contribution</p>
-              <p className="text-2xl font-bold text-blue-600 dark:text-blue-400 mt-1">
+              <p className="text-[#292521] dark:text-[#FAF7F1] font-medium">Minimum Contribution</p>
+              <p className="text-2xl font-bold text-[#493326] dark:text-[#D7BE9D] mt-1">
                 {formatKES(accounts[0]?.minimumBalance || 500)}
               </p>
             </div>
             <div>
-              <p className="text-blue-800 dark:text-blue-300 font-medium">Purpose</p>
+              <p className="text-[#292521] dark:text-[#FAF7F1] font-medium">Purpose</p>
               <p className="text-ink-600 dark:text-ink-300 mt-1">
                 Ownership stake in SACCO and dividend eligibility
               </p>
             </div>
             <div>
-              <p className="text-blue-800 dark:text-blue-300 font-medium">Benefits</p>
+              <p className="text-[#292521] dark:text-[#FAF7F1] font-medium">Benefits</p>
               <p className="text-ink-600 dark:text-ink-300 mt-1">
                 Voting rights, dividends, and loan guarantees
               </p>
@@ -212,7 +212,7 @@ const ShareCapital = () => {
           Member Share Capital Accounts
         </h3>
         {accounts.length === 0 ? (
-          <div className="text-center py-12 text-gray-500">
+          <div className="text-center py-12 text-[#746C64]">
             No share capital accounts found
           </div>
         ) : (

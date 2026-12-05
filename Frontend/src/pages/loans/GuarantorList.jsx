@@ -193,10 +193,10 @@ const GuarantorList = () => {
       label: 'Guarantor',
       render: (r) => (
         <div>
-          <div className="font-medium text-gray-900">
+          <div className="font-medium text-[#292521]">
             {r.guarantor?.firstName} {r.guarantor?.lastName}
           </div>
-          <div className="text-sm text-gray-500">{r.guarantor?.memberNumber}</div>
+          <div className="text-sm text-[#746C64]">{r.guarantor?.memberNumber}</div>
         </div>
       )
     },
@@ -205,10 +205,10 @@ const GuarantorList = () => {
       label: 'Borrower',
       render: (r) => (
         <div>
-          <div className="font-medium text-gray-900">
+          <div className="font-medium text-[#292521]">
             {r.loan?.member?.firstName} {r.loan?.member?.lastName}
           </div>
-          <div className="text-sm text-gray-500">{r.loan?.member?.memberNumber}</div>
+          <div className="text-sm text-[#746C64]">{r.loan?.member?.memberNumber}</div>
         </div>
       )
     },
@@ -217,8 +217,8 @@ const GuarantorList = () => {
       label: 'Loan',
       render: (r) => (
         <div>
-          <div className="font-medium text-gray-900">{r.loan?.loanNumber}</div>
-          <div className="text-sm text-gray-500">{r.loan?.type}</div>
+          <div className="font-medium text-[#292521]">{r.loan?.loanNumber}</div>
+          <div className="text-sm text-[#746C64]">{r.loan?.type}</div>
         </div>
       )
     },
@@ -226,7 +226,7 @@ const GuarantorList = () => {
       key: 'amountGuaranteed', 
       label: 'Amount Guaranteed', 
       render: (r) => (
-        <span className="font-medium text-gray-900">
+        <span className="font-medium text-[#292521]">
           {formatKES(r.amountGuaranteed)}
         </span>
       )
@@ -235,7 +235,7 @@ const GuarantorList = () => {
       key: 'remainingLiability', 
       label: 'Remaining Liability', 
       render: (r) => (
-        <span className={`font-medium ${parseFloat(r.remainingLiability) > 0 ? 'text-orange-600' : 'text-green-600'}`}>
+        <span className={`font-medium ${parseFloat(r.remainingLiability) > 0 ? 'text-warning' : 'text-success'}`}>
           {formatKES(r.remainingLiability)}
         </span>
       )
@@ -269,7 +269,7 @@ const GuarantorList = () => {
             <>
               <button
                 onClick={() => handleAccept(r.id)}
-                className="text-green-600 hover:text-green-700 text-sm font-medium"
+                className="text-success hover:text-success text-sm font-medium"
               >
                 Accept
               </button>
@@ -284,14 +284,14 @@ const GuarantorList = () => {
           {['accepted'].includes(r.status) && ['SACCO Admin', 'Loan Officer'].includes(user?.role) && (
             <button
               onClick={() => handleRelease(r.id)}
-              className="text-blue-600 hover:text-blue-700 text-sm font-medium"
+              className="text-[#493326] hover:text-[#746C64] text-sm font-medium"
             >
               Release
             </button>
           )}
           <button
             onClick={() => viewLiability(r.guarantor?.id)}
-            className="text-purple-600 hover:text-purple-700 text-sm font-medium"
+            className="text-[#79563F] hover:text-[#79563F] text-sm font-medium"
           >
             View Liability
           </button>
@@ -320,23 +320,11 @@ const GuarantorList = () => {
         <Card>
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-sm text-gray-600">Total Guarantors</p>
-              <p className="text-2xl font-bold text-gray-900 mt-1">{stats.total}</p>
+              <p className="text-sm text-[#746C64]">Total Guarantors</p>
+              <p className="text-2xl font-bold text-[#292521] mt-1">{stats.total}</p>
             </div>
-            <div className="w-12 h-12 bg-blue-100 rounded-lg flex items-center justify-center">
-              <Users className="w-6 h-6 text-blue-600" />
-            </div>
-          </div>
-        </Card>
-
-        <Card>
-          <div className="flex items-center justify-between">
-            <div>
-              <p className="text-sm text-gray-600">Pending Requests</p>
-              <p className="text-2xl font-bold text-yellow-600 mt-1">{stats.pending}</p>
-            </div>
-            <div className="w-12 h-12 bg-yellow-100 rounded-lg flex items-center justify-center">
-              <AlertTriangle className="w-6 h-6 text-yellow-600" />
+            <div className="w-12 h-12 bg-[#FAF7F1] border border-[#E8E1D8] rounded-lg flex items-center justify-center">
+              <Users className="w-6 h-6 text-[#493326]" />
             </div>
           </div>
         </Card>
@@ -344,11 +332,11 @@ const GuarantorList = () => {
         <Card>
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-sm text-gray-600">Accepted</p>
-              <p className="text-2xl font-bold text-green-600 mt-1">{stats.accepted}</p>
+              <p className="text-sm text-[#746C64]">Pending Requests</p>
+              <p className="text-2xl font-bold text-warning mt-1">{stats.pending}</p>
             </div>
-            <div className="w-12 h-12 bg-green-100 rounded-lg flex items-center justify-center">
-              <UserCheck className="w-6 h-6 text-green-600" />
+            <div className="w-12 h-12 bg-warning-light rounded-lg flex items-center justify-center">
+              <AlertTriangle className="w-6 h-6 text-warning" />
             </div>
           </div>
         </Card>
@@ -356,11 +344,23 @@ const GuarantorList = () => {
         <Card>
           <div className="flex items-center justify-between">
             <div>
-              <p className="text-sm text-gray-600">Total Liability</p>
-              <p className="text-2xl font-bold text-purple-600 mt-1">{formatKES(stats.totalLiability)}</p>
+              <p className="text-sm text-[#746C64]">Accepted</p>
+              <p className="text-2xl font-bold text-success mt-1">{stats.accepted}</p>
             </div>
-            <div className="w-12 h-12 bg-purple-100 rounded-lg flex items-center justify-center">
-              <TrendingUp className="w-6 h-6 text-purple-600" />
+            <div className="w-12 h-12 bg-success-light rounded-lg flex items-center justify-center">
+              <UserCheck className="w-6 h-6 text-success" />
+            </div>
+          </div>
+        </Card>
+
+        <Card>
+          <div className="flex items-center justify-between">
+            <div>
+              <p className="text-sm text-[#746C64]">Total Liability</p>
+              <p className="text-2xl font-bold text-[#79563F] mt-1">{formatKES(stats.totalLiability)}</p>
+            </div>
+            <div className="w-12 h-12 bg-[#F1ECE4] rounded-lg flex items-center justify-center">
+              <TrendingUp className="w-6 h-6 text-[#79563F]" />
             </div>
           </div>
         </Card>
@@ -370,20 +370,20 @@ const GuarantorList = () => {
       <Card className="mb-6">
         <div className="flex flex-col md:flex-row gap-4">
           <div className="flex-1 relative">
-            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-gray-400" />
+            <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-[#746C64]" />
             <input
               type="text"
               placeholder="Search by guarantor, borrower, loan number..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-10 pr-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              className="w-full pl-10 pr-4 py-2 border border-[#E8E1D8] rounded-lg focus:ring-2 focus:ring-[#79563F] focus:border-transparent"
             />
           </div>
 
           <select
             value={statusFilter}
             onChange={(e) => setStatusFilter(e.target.value)}
-            className="px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+            className="px-4 py-2 border border-[#E8E1D8] rounded-lg focus:ring-2 focus:ring-[#79563F] focus:border-transparent"
           >
             <option value="all">All Status</option>
             <option value="pending">Pending</option>
@@ -414,7 +414,7 @@ const GuarantorList = () => {
         <div className="space-y-4">
           {/* Select Loan */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
+            <label className="block text-sm font-medium text-[#292521] mb-2">
               Loan Application <span className="text-red-500">*</span>
             </label>
             <select
@@ -424,7 +424,7 @@ const GuarantorList = () => {
                 setSelectedLoan(loan)
                 setGuaranteedAmount(loan ? String(parseFloat(loan.principalAmount)) : '')
               }}
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              className="w-full px-4 py-2 border border-[#E8E1D8] rounded-lg focus:ring-2 focus:ring-[#79563F] focus:border-transparent"
             >
               <option value="">Select a loan application</option>
               {loans.map((loan) => (
@@ -437,7 +437,7 @@ const GuarantorList = () => {
 
           {/* Search & Select Member */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
+            <label className="block text-sm font-medium text-[#292521] mb-2">
               Guarantor Member <span className="text-red-500">*</span>
             </label>
             <input
@@ -445,11 +445,11 @@ const GuarantorList = () => {
               placeholder="Search by name, member number, or email..."
               value={memberSearch}
               onChange={(e) => setMemberSearch(e.target.value)}
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent mb-2"
+              className="w-full px-4 py-2 border border-[#E8E1D8] rounded-lg focus:ring-2 focus:ring-[#79563F] focus:border-transparent mb-2"
             />
             
             {memberSearch && (
-              <div className="border border-gray-300 rounded-lg max-h-48 overflow-y-auto">
+              <div className="border border-[#E8E1D8] rounded-lg max-h-48 overflow-y-auto">
                 {filteredMembers.length > 0 ? (
                   filteredMembers.map((member) => (
                     <div
@@ -458,30 +458,30 @@ const GuarantorList = () => {
                         setSelectedMember(member)
                         setMemberSearch(`${member.firstName} ${member.lastName} (${member.memberNumber})`)
                       }}
-                      className={`p-3 cursor-pointer hover:bg-gray-50 border-b border-gray-200 last:border-b-0 ${
-                        selectedMember?.id === member.id ? 'bg-blue-50' : ''
+                      className={`p-3 cursor-pointer hover:bg-[#FAF7F1] border-b border-[#E8E1D8] last:border-b-0 ${
+                        selectedMember?.id === member.id ? 'bg-[#FAF7F1]' : ''
                       }`}
                     >
-                      <div className="font-medium text-gray-900">
+                      <div className="font-medium text-[#292521]">
                         {member.firstName} {member.lastName}
                       </div>
-                      <div className="text-sm text-gray-600">
+                      <div className="text-sm text-[#746C64]">
                         {member.memberNumber} • {member.email}
                       </div>
                     </div>
                   ))
                 ) : (
-                  <div className="p-4 text-center text-gray-500">No members found</div>
+                  <div className="p-4 text-center text-[#746C64]">No members found</div>
                 )}
               </div>
             )}
 
             {selectedMember && !memberSearch.includes(selectedMember.memberNumber) && (
-              <div className="mt-2 p-3 bg-green-50 border border-green-200 rounded-lg">
-                <div className="font-medium text-green-900">
+              <div className="mt-2 p-3 bg-success-light border border-[#287A52]/25 rounded-lg">
+                <div className="font-medium text-[#292521]">
                   Selected: {selectedMember.firstName} {selectedMember.lastName}
                 </div>
-                <div className="text-sm text-green-700">
+                <div className="text-sm text-success">
                   {selectedMember.memberNumber} • {selectedMember.email}
                 </div>
               </div>
@@ -490,7 +490,7 @@ const GuarantorList = () => {
 
           {/* Guaranteed Amount */}
           <div>
-            <label className="block text-sm font-medium text-gray-700 mb-2">
+            <label className="block text-sm font-medium text-[#292521] mb-2">
               Amount Guaranteed (KES) <span className="text-red-500">*</span>
             </label>
             <input
@@ -498,12 +498,12 @@ const GuarantorList = () => {
               placeholder="0.00"
               value={guaranteedAmount}
               onChange={(e) => setGuaranteedAmount(e.target.value)}
-              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent"
+              className="w-full px-4 py-2 border border-[#E8E1D8] rounded-lg focus:ring-2 focus:ring-[#79563F] focus:border-transparent"
               min="0"
               step="0.01"
             />
             {selectedLoan && (
-              <p className="text-sm text-gray-600 mt-1">
+              <p className="text-sm text-[#746C64] mt-1">
                 Loan amount: {formatKES(selectedLoan.principalAmount)}
               </p>
             )}
@@ -511,12 +511,12 @@ const GuarantorList = () => {
 
           {/* Validation Info */}
           {selectedMember && selectedLoan && (
-            <div className="p-4 bg-blue-50 border border-blue-200 rounded-lg">
-              <h4 className="font-medium text-blue-900 mb-2">Validation</h4>
-              <p className="text-sm text-blue-700">
+            <div className="p-4 bg-[#FAF7F1] border border-[#D7BE9D] rounded-lg">
+              <h4 className="font-medium text-[#493326] mb-2">Validation</h4>
+              <p className="text-sm text-[#746C64]">
                 ✓ Guarantor will be validated against their savings balance
               </p>
-              <p className="text-sm text-blue-700">
+              <p className="text-sm text-[#746C64]">
                 ✓ Guaranteed amount cannot exceed guarantor's available savings
               </p>
             </div>
@@ -556,28 +556,28 @@ const GuarantorList = () => {
       >
         {loadingLiability ? (
           <div className="text-center py-8">
-            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-blue-600 mx-auto"></div>
-            <p className="text-gray-600 mt-4">Loading liability details...</p>
+            <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[#493326] mx-auto"></div>
+            <p className="text-[#746C64] mt-4">Loading liability details...</p>
           </div>
         ) : selectedGuarantorLiability ? (
           <div className="space-y-4">
             {/* Summary */}
             <div className="grid grid-cols-3 gap-4">
-              <Card className="bg-blue-50">
-                <p className="text-sm text-blue-700">Total Loans</p>
-                <p className="text-xl font-bold text-blue-900 mt-1">
+              <Card className="bg-[#FAF7F1]">
+                <p className="text-sm text-[#746C64]">Total Loans</p>
+                <p className="text-xl font-bold text-[#493326] mt-1">
                   {selectedGuarantorLiability.summary.totalLoansGuaranteed}
                 </p>
               </Card>
-              <Card className="bg-purple-50">
-                <p className="text-sm text-purple-700">Total Guaranteed</p>
-                <p className="text-xl font-bold text-purple-900 mt-1">
+              <Card className="bg-[#F1ECE4]">
+                <p className="text-sm text-[#79563F]">Total Guaranteed</p>
+                <p className="text-xl font-bold text-[#493326] mt-1">
                   {formatKES(selectedGuarantorLiability.summary.totalAmountGuaranteed)}
                 </p>
               </Card>
-              <Card className="bg-orange-50">
-                <p className="text-sm text-orange-700">Remaining Liability</p>
-                <p className="text-xl font-bold text-orange-900 mt-1">
+              <Card className="bg-warning-light">
+                <p className="text-sm text-warning">Remaining Liability</p>
+                <p className="text-xl font-bold text-[#292521] mt-1">
                   {formatKES(selectedGuarantorLiability.summary.totalRemainingLiability)}
                 </p>
               </Card>
@@ -585,14 +585,14 @@ const GuarantorList = () => {
 
             {/* Detailed List */}
             <div>
-              <h4 className="font-medium text-gray-900 mb-3">Guaranteed Loans</h4>
+              <h4 className="font-medium text-[#292521] mb-3">Guaranteed Loans</h4>
               <div className="space-y-3">
                 {selectedGuarantorLiability.guarantors.map((g) => (
-                  <div key={g.id} className="p-4 border border-gray-200 rounded-lg hover:shadow-md transition-shadow">
+                  <div key={g.id} className="p-4 border border-[#E8E1D8] rounded-lg hover:shadow-md transition-shadow">
                     <div className="flex justify-between items-start mb-2">
                       <div>
-                        <div className="font-medium text-gray-900">{g.loan?.loanNumber}</div>
-                        <div className="text-sm text-gray-600">
+                        <div className="font-medium text-[#292521]">{g.loan?.loanNumber}</div>
+                        <div className="text-sm text-[#746C64]">
                           Borrower: {g.loan?.member?.firstName} {g.loan?.member?.lastName}
                         </div>
                       </div>
@@ -602,12 +602,12 @@ const GuarantorList = () => {
                     </div>
                     <div className="grid grid-cols-2 gap-4 mt-3">
                       <div>
-                        <p className="text-xs text-gray-500">Amount Guaranteed</p>
-                        <p className="font-medium text-gray-900">{formatKES(g.amountGuaranteed)}</p>
+                        <p className="text-xs text-[#746C64]">Amount Guaranteed</p>
+                        <p className="font-medium text-[#292521]">{formatKES(g.amountGuaranteed)}</p>
                       </div>
                       <div>
-                        <p className="text-xs text-gray-500">Remaining Liability</p>
-                        <p className="font-medium text-orange-600">{formatKES(g.remainingLiability)}</p>
+                        <p className="text-xs text-[#746C64]">Remaining Liability</p>
+                        <p className="font-medium text-warning">{formatKES(g.remainingLiability)}</p>
                       </div>
                     </div>
                   </div>

@@ -82,9 +82,9 @@ const SavingsAccounts = () => {
       label: 'Type',
       render: (r) => (
         <span className={`px-2 py-1 rounded text-xs font-semibold ${
-          r.accountType === 'ordinary' ? 'bg-blue-100 text-blue-800 dark:bg-blue-900 dark:text-blue-200' :
-          r.accountType === 'share_capital' ? 'bg-purple-100 text-purple-800 dark:bg-purple-900 dark:text-purple-200' :
-          'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200'
+          r.accountType === 'ordinary' ? 'bg-[#FAF7F1] text-[#493326] border border-[#D7BE9D] dark:bg-[#493326]/30 dark:text-[#D7BE9D]' :
+          r.accountType === 'share_capital' ? 'bg-[#F1ECE4] text-[#79563F] dark:bg-[#79563F]/30 dark:text-[#D7BE9D]' :
+          'bg-success-light text-success dark:bg-green-900 dark:text-green-200'
         }`}>
           {getAccountTypeLabel(r.accountType)}
         </span>
@@ -121,7 +121,7 @@ const SavingsAccounts = () => {
       render: (r) => (
         <button
           onClick={() => navigate(`/savings/accounts/${r.id}`)}
-          className="flex items-center gap-1 text-teal-600 dark:text-gold-400 text-xs font-semibold hover:underline"
+          className="flex items-center gap-1 text-[#493326] dark:text-[#D7BE9D] text-xs font-semibold hover:underline"
         >
           <Eye size={14} />
           View
@@ -135,7 +135,7 @@ const SavingsAccounts = () => {
       <div>
         <PageHeader title="Savings Accounts" subtitle="Loading accounts..." />
         <div className="flex items-center justify-center h-64">
-          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-teal-600"></div>
+          <div className="animate-spin rounded-full h-12 w-12 border-b-2 border-[#493326]"></div>
         </div>
       </div>
     )
@@ -159,13 +159,13 @@ const SavingsAccounts = () => {
       <div className="mb-4 bg-white dark:bg-ink-800 rounded-lg p-4 shadow-card border border-ink-50 dark:border-ink-700">
         <div className="flex flex-col sm:flex-row gap-3">
           <div className="flex-1 relative">
-            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-gray-400" size={18} />
+            <Search className="absolute left-3 top-1/2 transform -translate-y-1/2 text-[#746C64]" size={18} />
             <input
               type="text"
               placeholder="Search by account number or member name..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
-              className="w-full pl-10 pr-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-teal-500 dark:bg-gray-700 dark:text-white"
+              className="w-full pl-10 pr-4 py-2 border border-[#E8E1D8] dark:border-ink-600 rounded-lg focus:ring-2 focus:ring-[#79563F] dark:bg-ink-700 dark:text-white"
             />
           </div>
 
@@ -173,14 +173,14 @@ const SavingsAccounts = () => {
             onClick={() => setShowFilters(!showFilters)}
             className={`flex items-center gap-2 px-4 py-2 border rounded-lg transition-colors ${
               showFilters 
-                ? 'bg-teal-50 border-teal-500 text-teal-700 dark:bg-teal-900 dark:border-teal-600 dark:text-teal-300' 
-                : 'border-gray-300 dark:border-gray-600 hover:bg-gray-50 dark:hover:bg-gray-700'
+                ? 'bg-[#FAF7F1] border-[#493326] text-[#493326] dark:bg-[#493326]/30 dark:border-[#79563F] dark:text-[#D7BE9D]' 
+                : 'border-[#E8E1D8] dark:border-ink-600 hover:bg-[#FAF7F1] dark:hover:bg-ink-700'
             }`}
           >
             <Filter size={18} />
             <span className="font-medium">Filters</span>
             {(accountTypeFilter || statusFilter) && (
-              <span className="bg-teal-500 text-white text-xs px-2 py-0.5 rounded-full">
+              <span className="bg-[#493326] text-white text-xs px-2 py-0.5 rounded-full">
                 {[accountTypeFilter, statusFilter].filter(Boolean).length}
               </span>
             )}
@@ -188,16 +188,16 @@ const SavingsAccounts = () => {
         </div>
 
         {showFilters && (
-          <div className="mt-4 pt-4 border-t border-gray-200 dark:border-gray-700">
+          <div className="mt-4 pt-4 border-t border-[#E8E1D8] dark:border-ink-700">
             <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
               <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                <label className="block text-sm font-medium text-[#292521] dark:text-ink-300 mb-2">
                   Account Type
                 </label>
                 <select
                   value={accountTypeFilter}
                   onChange={(e) => setAccountTypeFilter(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-teal-500 dark:bg-gray-700 dark:text-white"
+                  className="w-full px-3 py-2 border border-[#E8E1D8] dark:border-ink-600 rounded-lg focus:ring-2 focus:ring-[#79563F] dark:bg-ink-700 dark:text-white"
                 >
                   <option value="">All Types</option>
                   <option value="ordinary">Ordinary Savings</option>
@@ -207,13 +207,13 @@ const SavingsAccounts = () => {
               </div>
 
               <div>
-                <label className="block text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">
+                <label className="block text-sm font-medium text-[#292521] dark:text-ink-300 mb-2">
                   Status
                 </label>
                 <select
                   value={statusFilter}
                   onChange={(e) => setStatusFilter(e.target.value)}
-                  className="w-full px-3 py-2 border border-gray-300 dark:border-gray-600 rounded-lg focus:ring-2 focus:ring-teal-500 dark:bg-gray-700 dark:text-white"
+                  className="w-full px-3 py-2 border border-[#E8E1D8] dark:border-ink-600 rounded-lg focus:ring-2 focus:ring-[#79563F] dark:bg-ink-700 dark:text-white"
                 >
                   <option value="">All Statuses</option>
                   <option value="active">Active</option>
@@ -230,7 +230,7 @@ const SavingsAccounts = () => {
                     setAccountTypeFilter('')
                     setStatusFilter('')
                   }}
-                  className="text-sm text-teal-600 hover:text-teal-700 dark:text-teal-400 font-medium"
+                  className="text-sm text-[#493326] hover:text-[#79563F] dark:text-[#D7BE9D] font-medium"
                 >
                   Clear all filters
                 </button>
@@ -243,7 +243,7 @@ const SavingsAccounts = () => {
       {/* Accounts Table */}
       {filteredAccounts.length === 0 ? (
         <div className="text-center py-12 bg-white dark:bg-ink-800 rounded-lg">
-          <p className="text-gray-500 dark:text-gray-400">
+          <p className="text-[#746C64] dark:text-ink-400">
             {searchTerm || accountTypeFilter || statusFilter ? 'No accounts match your filters' : 'No savings accounts yet'}
           </p>
         </div>

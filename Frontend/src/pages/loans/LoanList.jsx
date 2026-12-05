@@ -41,7 +41,7 @@ const LoanList = () => {
       sortable: false,
       render: (r) => (
         <div className="flex items-center gap-2">
-          <button onClick={() => navigate(`/loans/${r.id}`)} className="text-teal-600 dark:text-gold-400 text-xs font-semibold hover:underline">
+          <button onClick={() => navigate(`/loans/${r.id}`)} className="text-[#493326] dark:text-[#D7BE9D] text-xs font-semibold hover:underline">
             View
           </button>
           {r.status === 'Pending' && (

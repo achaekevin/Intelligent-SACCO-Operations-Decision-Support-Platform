@@ -82,10 +82,10 @@ const MemberSearch = () => {
 
   const getStatusBadge = (status) => {
     const styles = {
-      active: 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300',
-      inactive: 'bg-gray-100 text-gray-800 dark:bg-gray-900/30 dark:text-gray-300',
+      active: 'bg-success-light text-success dark:bg-green-900/30 dark:text-green-300',
+      inactive: 'bg-[#F1ECE4] text-[#746C64] dark:bg-ink-900/30 dark:text-ink-300',
       suspended: 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300',
-      pending: 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300',
+      pending: 'bg-warning-light text-warning dark:bg-yellow-900/30 dark:text-yellow-300',
     };
 
     return (
@@ -113,7 +113,7 @@ const MemberSearch = () => {
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Enter member number, ID, phone, name, or account number..."
-                className="w-full pl-10 pr-4 py-3 border border-ink-300 dark:border-ink-600 rounded-lg bg-white dark:bg-ink-900 text-ink-900 dark:text-ink-100 placeholder-ink-400 focus:ring-2 focus:ring-teal-500 focus:border-transparent"
+                className="w-full pl-10 pr-4 py-3 border border-ink-300 dark:border-ink-600 rounded-lg bg-white dark:bg-ink-900 text-ink-900 dark:text-ink-100 placeholder-ink-400 focus:ring-2 focus:ring-[#79563F] focus:border-transparent"
               />
             </div>
             <Button
@@ -127,10 +127,10 @@ const MemberSearch = () => {
           </div>
 
           {/* Search Tips */}
-          <div className="mt-4 p-3 bg-blue-50 dark:bg-blue-900/20 rounded-lg border border-blue-200 dark:border-blue-800">
+          <div className="mt-4 p-3 bg-[#FAF7F1] dark:bg-[#493326]/20 rounded-lg border border-[#D7BE9D] dark:border-[#79563F]/40">
             <div className="flex items-start gap-2">
-              <AlertCircle className="text-blue-600 flex-shrink-0 mt-0.5" size={16} />
-              <div className="text-xs text-blue-800 dark:text-blue-300">
+              <AlertCircle className="text-[#493326] flex-shrink-0 mt-0.5" size={16} />
+              <div className="text-xs text-[#493326] dark:text-[#D7BE9D]">
                 <strong>Search tips:</strong> You can search by member number (e.g., MEM-0001), 
                 national ID, phone number (e.g., 0712345678), full name, or savings account number (e.g., SAV-...)
               </div>
@@ -170,14 +170,14 @@ const MemberSearch = () => {
                       onClick={() => handleSelectMember(member)}
                       className={`w-full p-4 text-left hover:bg-ink-50 dark:hover:bg-ink-900/50 transition-colors ${
                         selectedMember?.id === member.id
-                          ? 'bg-teal-50 dark:bg-teal-900/20 border-l-4 border-teal-500'
+                          ? 'bg-[#FAF7F1] dark:bg-[#493326]/20 border-l-4 border-[#493326]'
                           : ''
                       }`}
                     >
                       <div className="flex items-start justify-between gap-2">
                         <div className="flex-1 min-w-0">
                           <div className="flex items-center gap-2 mb-1">
-                            <div className="w-10 h-10 rounded-full bg-gradient-to-br from-teal-400 to-teal-600 flex items-center justify-center text-white font-semibold text-sm">
+                            <div className="w-10 h-10 rounded-full bg-[#493326] flex items-center justify-center text-white font-semibold text-sm">
                               {member.firstName?.[0]}{member.lastName?.[0]}
                             </div>
                             <div className="flex-1 min-w-0">
@@ -195,7 +195,7 @@ const MemberSearch = () => {
                               {member.phone}
                             </div>
                             {member.matchedAccount && (
-                              <div className="flex items-center gap-1 text-teal-600 dark:text-teal-400">
+                              <div className="flex items-center gap-1 text-[#493326] dark:text-[#D7BE9D]">
                                 <CreditCard size={12} />
                                 Account: {member.matchedAccount}
                               </div>
@@ -230,7 +230,7 @@ const MemberSearch = () => {
           ) : loadingProfile ? (
             <Card>
               <div className="p-12 text-center">
-                <div className="w-16 h-16 border-4 border-teal-200 border-t-teal-600 rounded-full animate-spin mx-auto mb-4" />
+                <div className="w-16 h-16 border-4 border-[#E8E1D8] border-t-[#493326] rounded-full animate-spin mx-auto mb-4" />
                 <p className="text-ink-600 dark:text-ink-400">Loading profile...</p>
               </div>
             </Card>
@@ -241,7 +241,7 @@ const MemberSearch = () => {
                 <div className="p-6">
                   <div className="flex flex-col sm:flex-row items-start gap-4">
                     {/* Profile Picture */}
-                    <div className="w-24 h-24 rounded-full bg-gradient-to-br from-teal-400 to-teal-600 flex items-center justify-center text-white font-bold text-3xl flex-shrink-0">
+                    <div className="w-24 h-24 rounded-full bg-[#493326] flex items-center justify-center text-white font-bold text-3xl flex-shrink-0">
                       {memberProfile.member.firstName?.[0]}{memberProfile.member.lastName?.[0]}
                     </div>
 
@@ -308,8 +308,8 @@ const MemberSearch = () => {
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
                 <Card className="p-4">
                   <div className="flex items-center gap-3">
-                    <div className="p-3 bg-green-50 dark:bg-green-900/20 rounded-xl">
-                      <Wallet className="text-green-600" size={24} />
+                    <div className="p-3 bg-success-light dark:bg-green-900/20 rounded-xl">
+                      <Wallet className="text-success" size={24} />
                     </div>
                     <div>
                       <div className="text-xs text-ink-500 dark:text-ink-400">Savings Balance</div>
@@ -322,8 +322,8 @@ const MemberSearch = () => {
 
                 <Card className="p-4">
                   <div className="flex items-center gap-3">
-                    <div className="p-3 bg-blue-50 dark:bg-blue-900/20 rounded-xl">
-                      <TrendingUp className="text-blue-600" size={24} />
+                    <div className="p-3 bg-[#FAF7F1] border border-[#E8E1D8] dark:bg-[#493326]/20 rounded-xl">
+                      <TrendingUp className="text-[#493326]" size={24} />
                     </div>
                     <div>
                       <div className="text-xs text-ink-500 dark:text-ink-400">Share Capital</div>
@@ -336,8 +336,8 @@ const MemberSearch = () => {
 
                 <Card className="p-4">
                   <div className="flex items-center gap-3">
-                    <div className="p-3 bg-orange-50 dark:bg-orange-900/20 rounded-xl">
-                      <CreditCard className="text-orange-600" size={24} />
+                    <div className="p-3 bg-[#F1ECE4] border border-[#D7BE9D] dark:bg-[#79563F]/20 rounded-xl">
+                      <CreditCard className="text-[#79563F]" size={24} />
                     </div>
                     <div>
                       <div className="text-xs text-ink-500 dark:text-ink-400">Active Loans</div>
@@ -361,7 +361,7 @@ const MemberSearch = () => {
                       <div className={`text-lg font-bold ${
                         memberProfile.summary.loanArrears > 0
                           ? 'text-red-600 dark:text-red-400'
-                          : 'text-green-600 dark:text-green-400'
+                          : 'text-success dark:text-green-400'
                       }`}>
                         {formatKES(memberProfile.summary.loanArrears)}
                       </div>
@@ -457,10 +457,10 @@ const MemberSearch = () => {
                                 loan.status === 'disbursed'
                                   ? loan.isOverdue
                                     ? 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300'
-                                    : 'bg-blue-100 text-blue-800 dark:bg-blue-900/30 dark:text-blue-300'
+                                    : 'bg-[#FAF7F1] text-[#493326] border border-[#D7BE9D] dark:bg-[#493326]/30 dark:text-[#D7BE9D]'
                                   : loan.status === 'paid'
-                                  ? 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300'
-                                  : 'bg-gray-100 text-gray-800 dark:bg-gray-900/30 dark:text-gray-300'
+                                  ? 'bg-success-light text-success dark:bg-green-900/30 dark:text-green-300'
+                                  : 'bg-[#F1ECE4] text-[#746C64] dark:bg-ink-900/30 dark:text-ink-300'
                               }`}>
                                 {loan.isOverdue ? 'Overdue' : loan.status}
                               </span>
@@ -514,8 +514,8 @@ const MemberSearch = () => {
                             <td className="px-4 py-3 text-xs">
                               <span className={`px-2 py-1 rounded-full font-semibold ${
                                 tx.type === 'deposit'
-                                  ? 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300'
-                                  : 'bg-orange-100 text-orange-800 dark:bg-orange-900/30 dark:text-orange-300'
+                                  ? 'bg-success-light text-success dark:bg-green-900/30 dark:text-green-300'
+                                  : 'bg-warning-light text-warning dark:bg-orange-900/30 dark:text-orange-300'
                               }`}>
                                 {tx.type}
                               </span>
@@ -523,8 +523,8 @@ const MemberSearch = () => {
                             <td className="px-4 py-3 text-sm text-right font-semibold">
                               <span className={
                                 tx.type === 'deposit'
-                                  ? 'text-green-600 dark:text-green-400'
-                                  : 'text-orange-600 dark:text-orange-400'
+                                  ? 'text-success dark:text-green-400'
+                                  : 'text-warning dark:text-orange-400'
                               }>
                                 {tx.type === 'deposit' ? '+' : '-'}{formatKES(tx.amount)}
                               </span>
@@ -532,9 +532,9 @@ const MemberSearch = () => {
                             <td className="px-4 py-3 text-center">
                               <span className={`px-2 py-1 rounded-full text-xs font-semibold ${
                                 tx.status === 'completed'
-                                  ? 'bg-green-100 text-green-800 dark:bg-green-900/30 dark:text-green-300'
+                                  ? 'bg-success-light text-success dark:bg-green-900/30 dark:text-green-300'
                                   : tx.status === 'pending'
-                                  ? 'bg-yellow-100 text-yellow-800 dark:bg-yellow-900/30 dark:text-yellow-300'
+                                  ? 'bg-warning-light text-warning dark:bg-yellow-900/30 dark:text-yellow-300'
                                   : 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300'
                               }`}>
                                 {tx.status}

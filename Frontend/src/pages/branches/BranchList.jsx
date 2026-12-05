@@ -44,8 +44,8 @@ const BranchList = () => {
     { key: 'phone', label: 'Phone' },
     { key: 'status', label: 'Status', render: (r) => (
       <span className={`px-2 py-1 rounded text-xs font-semibold ${
-        r.status === 'active' ? 'bg-green-100 text-green-800 dark:bg-green-900 dark:text-green-200' : 
-        'bg-gray-100 text-gray-800 dark:bg-gray-700 dark:text-gray-200'
+        r.status === 'active' ? 'bg-success-light text-success dark:bg-green-900 dark:text-green-200' : 
+        'bg-[#F1ECE4] text-[#746C64] dark:bg-ink-700 dark:text-ink-200'
       }`}>
         {r.status}
       </span>
@@ -58,13 +58,13 @@ const BranchList = () => {
         <div className="flex gap-2">
           <button 
             onClick={() => navigate(`/branches/${r.id}`)} 
-            className="text-teal-600 dark:text-gold-400 text-xs font-semibold hover:underline"
+            className="text-[#493326] dark:text-[#D7BE9D] text-xs font-semibold hover:underline"
           >
             View
           </button>
           <button 
             onClick={() => navigate(`/branches/${r.id}/edit`)} 
-            className="text-blue-600 dark:text-blue-400 hover:underline"
+            className="text-[#79563F] dark:text-[#D7BE9D] hover:underline"
             title="Edit"
           >
             <Edit size={16} />

@@ -228,7 +228,7 @@ const RegisterMember = () => {
                     <img 
                       src={photoPreview} 
                       alt="Profile preview" 
-                      className="w-20 h-20 rounded-full object-cover border-2 border-gray-200 dark:border-gray-600"
+                      className="w-20 h-20 rounded-full object-cover border-2 border-[#E8E1D8] dark:border-ink-600"
                     />
                     <button
                       type="button"
@@ -325,7 +325,7 @@ const RegisterMember = () => {
                 {...register('address')}
                 rows="3"
                 placeholder="Enter physical address (e.g., P.O. Box 1234, Nairobi or House No. 123, Street Name, City)"
-                className="w-full bg-white dark:bg-ink-900 border border-ink-200 dark:border-ink-600 rounded-lg px-3 py-2 text-sm text-ink-800 dark:text-ink-50 focus:outline-none focus:ring-2 focus:ring-teal-500"
+                className="w-full bg-white dark:bg-ink-900 border border-ink-200 dark:border-ink-600 rounded-lg px-3 py-2 text-sm text-ink-800 dark:text-ink-50 focus:outline-none focus:ring-2 focus:ring-[#79563F]"
               />
               {errors.address && <p className="text-xs text-danger mt-1">{errors.address.message}</p>}
             </FormField>

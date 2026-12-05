@@ -314,7 +314,7 @@ const FundTransfer = () => {
                   onChange={(e) => setSenderSearch(e.target.value)}
                   onKeyPress={(e) => e.key === 'Enter' && handleSearchMember(senderSearch, 'sender')}
                   placeholder="Search sender..."
-                  className="flex-1 px-3 py-2 border border-ink-300 dark:border-ink-600 rounded-lg bg-white dark:bg-ink-900 text-ink-900 dark:text-ink-100 text-sm focus:ring-2 focus:ring-teal-500"
+                  className="flex-1 px-3 py-2 border border-ink-300 dark:border-ink-600 rounded-lg bg-white dark:bg-ink-900 text-ink-900 dark:text-ink-100 text-sm focus:ring-2 focus:ring-[#79563F]"
                 />
                 <Button
                   size="sm"
@@ -342,11 +342,11 @@ const FundTransfer = () => {
               )}
 
               {selectedSender && (
-                <div className="p-3 bg-green-50 dark:bg-green-900/20 rounded-lg border border-green-200 dark:border-green-800">
-                  <div className="text-sm font-medium text-green-900 dark:text-green-100">
+                <div className="p-3 bg-success-light dark:bg-green-900/20 rounded-lg border border-[#287A52]/25 dark:border-green-800">
+                  <div className="text-sm font-medium text-[#292521] dark:text-green-100">
                     {selectedSender.fullName}
                   </div>
-                  <div className="text-xs text-green-700 dark:text-green-300">
+                  <div className="text-xs text-success dark:text-green-300">
                     {selectedSender.memberNumber}
                   </div>
                   <button
@@ -355,7 +355,7 @@ const FundTransfer = () => {
                       setSenderAccounts([]);
                       setSelectedSenderAccount(null);
                     }}
-                    className="mt-2 text-xs text-green-700 dark:text-green-300 hover:underline"
+                    className="mt-2 text-xs text-success dark:text-green-300 hover:underline"
                   >
                     Change
                   </button>
@@ -373,8 +373,8 @@ const FundTransfer = () => {
                       onClick={() => setSelectedSenderAccount(account)}
                       className={`w-full p-3 rounded-lg border-2 text-left transition-all ${
                         selectedSenderAccount?.id === account.id
-                          ? 'border-teal-500 bg-teal-50 dark:bg-teal-900/20'
-                          : 'border-ink-200 dark:border-ink-700 hover:border-teal-300'
+                          ? 'border-[#493326] bg-[#FAF7F1] dark:bg-[#493326]/20'
+                          : 'border-ink-200 dark:border-ink-700 hover:border-[#D7BE9D]'
                       }`}
                     >
                       <div className="flex justify-between items-start">
@@ -427,12 +427,12 @@ const FundTransfer = () => {
                       step="0.01"
                       min="0"
                       required
-                      className="w-full px-4 py-3 border border-ink-300 dark:border-ink-600 rounded-lg bg-white dark:bg-ink-900 text-ink-900 dark:text-ink-100 text-lg font-semibold focus:ring-2 focus:ring-teal-500"
+                      className="w-full px-4 py-3 border border-ink-300 dark:border-ink-600 rounded-lg bg-white dark:bg-ink-900 text-ink-900 dark:text-ink-100 text-lg font-semibold focus:ring-2 focus:ring-[#79563F]"
                     />
                   </div>
 
                   {transferData.amount && parseFloat(transferData.amount) > 0 && (
-                    <div className="p-4 bg-blue-50 dark:bg-blue-900/20 rounded-lg border border-blue-200 dark:border-blue-800 space-y-2 text-sm">
+                    <div className="p-4 bg-[#FAF7F1] dark:bg-[#493326]/20 rounded-lg border border-[#D7BE9D] dark:border-[#79563F]/40 space-y-2 text-sm">
                       <div className="flex justify-between">
                         <span className="text-ink-600 dark:text-ink-400">Transfer Amount:</span>
                         <span className="font-semibold text-ink-900 dark:text-ink-100">
@@ -445,7 +445,7 @@ const FundTransfer = () => {
                           {formatKES(transferData.transferFee)}
                         </span>
                       </div>
-                      <div className="pt-2 border-t border-blue-200 dark:border-blue-700">
+                      <div className="pt-2 border-t border-[#E8E1D8] dark:border-[#79563F]/40">
                         <div className="flex justify-between">
                           <span className="font-semibold text-ink-700 dark:text-ink-300">
                             Total Deduction:
@@ -455,12 +455,12 @@ const FundTransfer = () => {
                           </span>
                         </div>
                       </div>
-                      <div className="pt-2 border-t border-blue-200 dark:border-blue-700">
+                      <div className="pt-2 border-t border-[#E8E1D8] dark:border-[#79563F]/40">
                         <div className="flex justify-between">
                           <span className="font-semibold text-ink-700 dark:text-ink-300">
                             Receiver Gets:
                           </span>
-                          <span className="text-lg font-bold text-green-600 dark:text-green-400">
+                          <span className="text-lg font-bold text-success dark:text-green-400">
                             {formatKES(parseFloat(transferData.amount))}
                           </span>
                         </div>
@@ -477,7 +477,7 @@ const FundTransfer = () => {
                       onChange={(e) => setTransferData({ ...transferData, description: e.target.value })}
                       placeholder="Transfer purpose or notes..."
                       rows={3}
-                      className="w-full px-4 py-2.5 border border-ink-300 dark:border-ink-600 rounded-lg bg-white dark:bg-ink-900 text-ink-900 dark:text-ink-100 focus:ring-2 focus:ring-teal-500 resize-none text-sm"
+                      className="w-full px-4 py-2.5 border border-ink-300 dark:border-ink-600 rounded-lg bg-white dark:bg-ink-900 text-ink-900 dark:text-ink-100 focus:ring-2 focus:ring-[#79563F] resize-none text-sm"
                     />
                   </div>
 
@@ -511,7 +511,7 @@ const FundTransfer = () => {
                   onChange={(e) => setReceiverSearch(e.target.value)}
                   onKeyPress={(e) => e.key === 'Enter' && handleSearchMember(receiverSearch, 'receiver')}
                   placeholder="Search receiver..."
-                  className="flex-1 px-3 py-2 border border-ink-300 dark:border-ink-600 rounded-lg bg-white dark:bg-ink-900 text-ink-900 dark:text-ink-100 text-sm focus:ring-2 focus:ring-teal-500"
+                  className="flex-1 px-3 py-2 border border-ink-300 dark:border-ink-600 rounded-lg bg-white dark:bg-ink-900 text-ink-900 dark:text-ink-100 text-sm focus:ring-2 focus:ring-[#79563F]"
                 />
                 <Button
                   size="sm"
@@ -539,11 +539,11 @@ const FundTransfer = () => {
               )}
 
               {selectedReceiver && (
-                <div className="p-3 bg-green-50 dark:bg-green-900/20 rounded-lg border border-green-200 dark:border-green-800">
-                  <div className="text-sm font-medium text-green-900 dark:text-green-100">
+                <div className="p-3 bg-success-light dark:bg-green-900/20 rounded-lg border border-[#287A52]/25 dark:border-green-800">
+                  <div className="text-sm font-medium text-[#292521] dark:text-green-100">
                     {selectedReceiver.fullName}
                   </div>
-                  <div className="text-xs text-green-700 dark:text-green-300">
+                  <div className="text-xs text-success dark:text-green-300">
                     {selectedReceiver.memberNumber}
                   </div>
                   <button
@@ -552,7 +552,7 @@ const FundTransfer = () => {
                       setReceiverAccounts([]);
                       setSelectedReceiverAccount(null);
                     }}
-                    className="mt-2 text-xs text-green-700 dark:text-green-300 hover:underline"
+                    className="mt-2 text-xs text-success dark:text-green-300 hover:underline"
                   >
                     Change
                   </button>
@@ -570,8 +570,8 @@ const FundTransfer = () => {
                       onClick={() => setSelectedReceiverAccount(account)}
                       className={`w-full p-3 rounded-lg border-2 text-left transition-all ${
                         selectedReceiverAccount?.id === account.id
-                          ? 'border-teal-500 bg-teal-50 dark:bg-teal-900/20'
-                          : 'border-ink-200 dark:border-ink-700 hover:border-teal-300'
+                          ? 'border-[#493326] bg-[#FAF7F1] dark:bg-[#493326]/20'
+                          : 'border-ink-200 dark:border-ink-700 hover:border-[#D7BE9D]'
                       }`}
                     >
                       <div className="flex justify-between items-start">
@@ -626,8 +626,8 @@ const FundTransfer = () => {
 
               {/* Transfer Icon */}
               <div className="text-center mb-6">
-                <div className="inline-block p-4 bg-teal-100 dark:bg-teal-900/30 rounded-full">
-                  <ArrowRightLeft className="text-teal-600 dark:text-teal-400" size={32} />
+                <div className="inline-block p-4 bg-[#FAF7F1] border border-[#E8E1D8] dark:bg-[#493326]/30 rounded-full">
+                  <ArrowRightLeft className="text-[#493326] dark:text-[#D7BE9D]" size={32} />
                 </div>
               </div>
 
@@ -687,8 +687,8 @@ const FundTransfer = () => {
               </div>
 
               {/* Receiver Details */}
-              <div className="mb-6 p-4 bg-green-50 dark:bg-green-900/20 rounded-lg">
-                <div className="text-xs font-semibold text-green-800 dark:text-green-300 uppercase mb-2">
+              <div className="mb-6 p-4 bg-success-light dark:bg-green-900/20 rounded-lg">
+                <div className="text-xs font-semibold text-[#493326] dark:text-[#D7BE9D] uppercase mb-2">
                   To (Receiver)
                 </div>
                 <div className="space-y-2 text-sm">
@@ -712,7 +712,7 @@ const FundTransfer = () => {
                   </div>
                   <div className="flex justify-between font-semibold">
                     <span className="text-ink-700 dark:text-ink-300">New Balance:</span>
-                    <span className="text-green-600 dark:text-green-400">
+                    <span className="text-success dark:text-green-400">
                       {formatKES(transferResult?.receiver?.newBalance)}
                     </span>
                   </div>
@@ -720,7 +720,7 @@ const FundTransfer = () => {
               </div>
 
               {/* Amount Summary */}
-              <div className="p-4 bg-blue-50 dark:bg-blue-900/20 rounded-lg border-2 border-blue-200 dark:border-blue-800 mb-6">
+              <div className="p-4 bg-[#FAF7F1] dark:bg-[#493326]/20 rounded-lg border-2 border-[#D7BE9D] dark:border-[#79563F]/40 mb-6">
                 <div className="space-y-2 text-sm">
                   <div className="flex justify-between">
                     <span className="text-ink-600 dark:text-ink-400">Transfer Amount:</span>
@@ -734,7 +734,7 @@ const FundTransfer = () => {
                       {formatKES(transferResult?.fee)}
                     </span>
                   </div>
-                  <div className="pt-2 border-t border-blue-300 dark:border-blue-700">
+                  <div className="pt-2 border-t border-[#D7BE9D] dark:border-[#79563F]/40">
                     <div className="flex justify-between">
                       <span className="font-semibold text-ink-700 dark:text-ink-300">
                         Total Deducted:
