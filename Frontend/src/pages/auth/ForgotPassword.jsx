@@ -37,18 +37,18 @@ const ForgotPassword = () => {
 
   return (
     <div>
-      <h1 className="font-display text-2xl font-bold text-ink-800 dark:text-ink-50">Forgot password?</h1>
-      <p className="text-sm text-ink-400 mt-1.5 mb-6">Enter your email and we'll send you a reset link.</p>
+      <h1 className="font-display text-2xl font-bold text-[#292521] dark:text-ivory">Forgot password?</h1>
+      <p className="text-sm text-[#746C64] mt-1.5 mb-6">Enter your email and we'll send you a reset link.</p>
       <form onSubmit={handleSubmit(onSubmit)} noValidate>
         <FormField label="Email address" error={errors.email} required>
           <div className="relative">
-            <Mail size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-400" />
+            <Mail size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#746C64]" />
             <TextInput register={register} name="email" type="email" placeholder="you@sacco.co.ke" error={errors.email} style={{ paddingLeft: '2.5rem' }} />
           </div>
         </FormField>
         <Button type="submit" loading={isSubmitting} className="w-full">Send reset link</Button>
       </form>
-      <Link to="/login" className="flex items-center justify-center gap-1.5 text-sm text-ink-500 dark:text-ink-300 hover:text-teal-600 mt-5">
+      <Link to="/login" className="flex items-center justify-center gap-1.5 text-sm text-[#746C64] dark:text-ink-300 hover:text-[#493326] mt-5">
         <ArrowLeft size={14} /> Back to login
       </Link>
     </div>

@@ -24,18 +24,18 @@ const ResetPassword = () => {
 
   return (
     <div>
-      <h1 className="font-display text-2xl font-bold text-ink-800 dark:text-ink-50">Set a new password</h1>
-      <p className="text-sm text-ink-400 mt-1.5 mb-6">Choose a strong password you haven't used before.</p>
+      <h1 className="font-display text-2xl font-bold text-[#292521] dark:text-ivory">Set a new password</h1>
+      <p className="text-sm text-[#746C64] mt-1.5 mb-6">Choose a strong password you haven't used before.</p>
       <form onSubmit={handleSubmit(onSubmit)} noValidate>
         <FormField label="New password" error={errors.password} required>
           <div className="relative">
-            <Lock size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-400" />
+            <Lock size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#746C64]" />
             <TextInput register={register} name="password" type="password" placeholder="••••••••" error={errors.password} style={{ paddingLeft: '2.5rem' }} />
           </div>
         </FormField>
         <FormField label="Confirm new password" error={errors.confirmPassword} required>
           <div className="relative">
-            <Lock size={16} className="absolute left-3.5 top-1/2 -translate-y-1/2 text-ink-400" />
+            <Lock size={16} className="pointer-events-none absolute left-3.5 top-1/2 -translate-y-1/2 text-[#746C64]" />
             <TextInput register={register} name="confirmPassword" type="password" placeholder="••••••••" error={errors.confirmPassword} style={{ paddingLeft: '2.5rem' }} />
           </div>
         </FormField>

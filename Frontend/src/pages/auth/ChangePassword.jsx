@@ -72,10 +72,10 @@ const ChangePassword = () => {
         }
       />
 
-      <div className="bg-white dark:bg-ink-800 rounded-2xl p-6 shadow-card border border-ink-50 dark:border-ink-700 max-w-md mx-auto sm:mx-0">
-        <div className="flex items-center gap-3 mb-6 p-3 bg-teal-50 dark:bg-teal-950/40 rounded-xl border border-teal-200 dark:border-teal-900/50">
-          <KeyRound className="w-6 h-6 text-teal-600 dark:text-teal-400 shrink-0" />
-          <p className="text-xs text-teal-900 dark:text-teal-200">
+      <div className="bg-white dark:bg-ink-800 rounded-2xl p-6 shadow-card border border-[#E8E1D8] dark:border-ink-700 max-w-md mx-auto sm:mx-0">
+        <div className="flex items-center gap-3 mb-6 p-3 bg-[#FAF7F1] dark:bg-bronze-950/40 rounded-xl border border-[#D7BE9D] dark:border-bronze-900/50">
+          <KeyRound className="w-6 h-6 text-[#79563F] dark:text-[#D7BE9D] shrink-0" />
+          <p className="text-xs text-[#493326] dark:text-sand-200">
             Make sure your new password is at least 8 characters long and contains a mix of letters and numbers.
           </p>
         </div>

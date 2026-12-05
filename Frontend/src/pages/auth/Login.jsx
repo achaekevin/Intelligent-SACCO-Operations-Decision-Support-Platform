@@ -59,22 +59,22 @@ const features = [
     icon: Users, 
     title: 'Member Management', 
     description: 'Secure member data, savings records, and dividend history',
-    color: 'from-blue-500 to-blue-600',
-    bgColor: 'bg-blue-500'
+    color: 'from-[#493326] to-[#79563F]',
+    bgColor: 'bg-[#493326]'
   },
   { 
     icon: Handshake, 
     title: 'Loan & Credit Services', 
     description: 'Streamline applications, approvals, and repayment tracking',
-    color: 'from-pink-500 to-pink-600',
-    bgColor: 'bg-pink-500'
+    color: 'from-[#79563F] to-[#D7BE9D]',
+    bgColor: 'bg-[#79563F]'
   },
   { 
     icon: BarChart3, 
     title: 'Financial Reporting', 
     description: 'Analyze performance, manage risks, and ensure compliance',
-    color: 'from-green-500 to-green-600',
-    bgColor: 'bg-green-500'
+    color: 'from-[#287A52] to-[#287A52]',
+    bgColor: 'bg-[#287A52]'
   },
 ]
 
@@ -119,7 +119,8 @@ const Login = () => {
           backgroundImage: `url('https://images.unsplash.com/photo-1560179707-f14e90ef3623?w=1920&q=80')`,
         }}
       >
-        <div className="absolute inset-0 bg-gradient-to-r from-slate-900/95 via-slate-900/80 to-slate-900/60"></div>
+        <div className="absolute inset-0 bg-brand-gradient opacity-90"></div>
+        <div className="absolute inset-0 bg-[#292521]/45"></div>
       </div>
 
       <div className="relative z-10 h-full flex flex-col lg:flex-row">
@@ -129,12 +130,12 @@ const Login = () => {
           <div className="space-y-3">
             {/* Logo */}
             <div className="flex items-center gap-2">
-              <div className="w-9 h-9 md:w-10 md:h-10 bg-gradient-to-br from-teal-500 to-teal-600 rounded-lg flex items-center justify-center">
-                <ImaraLogo size={20} />
+              <div className="w-9 h-9 md:w-10 md:h-10 bg-[#FAF7F1] border border-[#D7BE9D] rounded-lg flex items-center justify-center">
+                <ImaraLogo size={20} variant="editorial" />
               </div>
               <div>
                 <h2 className="text-white font-bold text-sm md:text-base">Imara SACCO</h2>
-                <p className="text-slate-400 text-[10px]">Empowering Community Finance</p>
+                <p className="text-[#FAF7F1]/80 text-[10px]">Empowering Community Finance</p>
               </div>
             </div>
 
@@ -143,7 +144,7 @@ const Login = () => {
               <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold text-white leading-tight">
                 Elevate Your<br />SACCO Operations
               </h1>
-              <p className="text-sm text-slate-300 mt-2 max-w-lg">
+              <p className="text-sm text-[#FAF7F1]/90 mt-2 max-w-lg">
                 Join Kenya's leading co-operatives in streamlining membership, managing loans, and accelerating economic growth.
               </p>
             </div>
@@ -154,14 +155,14 @@ const Login = () => {
             {features.map((feature, idx) => (
               <div
                 key={idx}
-                className="flex items-center gap-3 bg-white/5 backdrop-blur-sm border border-white/10 rounded-lg p-3 hover:bg-white/10 transition-all group"
+                className="flex items-center gap-3 bg-[#493326]/75 border border-[#D7BE9D]/30 rounded-lg p-3 hover:bg-[#493326]/90 transition-all group"
               >
-                <div className={`w-10 h-10 ${feature.bgColor} rounded-lg flex items-center justify-center flex-shrink-0 group-hover:scale-110 transition-transform`}>
-                  <feature.icon className="w-5 h-5 text-white" />
+                <div className="w-10 h-10 bg-[#79563F] rounded-lg flex items-center justify-center flex-shrink-0">
+                  <feature.icon className="w-5 h-5 text-[#FAF7F1]" />
                 </div>
                 <div className="flex-1 min-w-0">
                   <h3 className="text-white font-semibold text-xs md:text-sm">{feature.title}</h3>
-                  <p className="text-slate-400 text-[10px] md:text-xs truncate">{feature.description}</p>
+                  <p className="text-[#FAF7F1]/80 text-[10px] md:text-xs truncate">{feature.description}</p>
                 </div>
               </div>
             ))}
@@ -172,20 +173,15 @@ const Login = () => {
             {partners.map((partner, idx) => (
               <div
                 key={idx}
-                className="bg-white/10 backdrop-blur-sm rounded-lg p-2 border border-white/20 hover:bg-white/15 transition-all cursor-pointer group"
+                className="bg-[#493326]/75 rounded-lg p-2 border border-[#D7BE9D]/30 hover:bg-[#493326]/90 transition-all cursor-pointer group"
               >
                 <div className="flex items-center gap-2 mb-1">
-                  <div className={`w-7 h-7 rounded-lg flex items-center justify-center ${
-                    idx === 0 ? 'bg-blue-500' : 
-                    idx === 1 ? 'bg-green-500' : 
-                    idx === 2 ? 'bg-pink-500' : 
-                    'bg-purple-500'
-                  }`}>
-                    <partner.icon className="w-4 h-4 text-white" />
+                  <div className="w-7 h-7 rounded-lg bg-[#79563F] flex items-center justify-center">
+                    <partner.icon className="w-4 h-4 text-[#FAF7F1]" />
                   </div>
                   <h3 className="text-white font-semibold text-[10px] flex-1 truncate">{partner.name}</h3>
                 </div>
-                <p className="text-slate-500 text-[9px] truncate">
+                <p className="text-[#D7BE9D] text-[9px] truncate">
                   {kenyanCounties[countyIndices[idx]]}, {(partner.baseMembers + Math.floor(Math.random() * 1000)).toLocaleString()}+
                 </p>
               </div>
@@ -195,67 +191,67 @@ const Login = () => {
 
         {/* Right Side - Login Panel */}
         <div className="w-full lg:w-[420px] flex items-center justify-center p-4 md:p-6">
-          <div className="w-full max-w-md bg-white/95 backdrop-blur-xl rounded-2xl p-5 md:p-6 shadow-2xl">
+          <div className="w-full max-w-md bg-white border border-[#E8E1D8] rounded-2xl p-5 md:p-6 shadow-card">
             {/* Logo */}
             <div className="flex items-center justify-center mb-4">
-              <div className="w-14 h-14 bg-gradient-to-br from-orange-400 to-orange-500 rounded-2xl flex items-center justify-center">
-                <ImaraLogo size={32} />
+              <div className="w-14 h-14 bg-[#493326] rounded-2xl flex items-center justify-center">
+                <ImaraLogo size={32} variant="editorial" />
               </div>
             </div>
 
             {/* Header */}
             <div className="text-center mb-5">
-              <h2 className="text-xl md:text-2xl font-bold text-slate-900 mb-1">Welcome back to Imara</h2>
-              <p className="text-slate-600 text-xs">Sign in to access your SACCO dashboard</p>
+              <h2 className="text-xl md:text-2xl font-bold text-[#292521] mb-1">Welcome back to Imara</h2>
+              <p className="text-[#746C64] text-xs">Sign in to access your SACCO dashboard</p>
             </div>
 
             {/* Form */}
             <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-3">
               {/* Email Field */}
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">Email address</label>
+                <label className="block text-xs font-medium text-[#292521] mb-1">Email address</label>
                 <div className="relative">
-                  <Mail className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                  <Mail className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#746C64]" />
                   <input
                     {...register('email')}
                     type="email"
                     placeholder=""
-                    className="w-full bg-slate-50 border border-slate-300 rounded-lg pl-10 pr-3 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent transition"
+                    className="w-full bg-[#FAF7F1] border border-[#E8E1D8] rounded-lg pl-10 pr-3 py-2.5 text-sm text-[#292521] focus:outline-none focus:ring-2 focus:ring-[#79563F] focus:border-[#79563F] focus:bg-white transition"
                   />
                 </div>
-                {errors.email && <p className="mt-1 text-xs text-red-500">{errors.email.message}</p>}
+                {errors.email && <p className="mt-1 text-xs text-[#B42318]">{errors.email.message}</p>}
               </div>
 
               {/* Password Field */}
               <div>
-                <label className="block text-xs font-medium text-slate-700 mb-1">Password <span className="text-red-500">*</span></label>
+                <label className="block text-xs font-medium text-[#292521] mb-1">Password <span className="text-[#B42318]">*</span></label>
                 <div className="relative">
-                  <Lock className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-400" />
+                  <Lock className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#746C64]" />
                   <input
                     {...register('password')}
                     type={showPassword ? 'text' : 'password'}
                     placeholder=""
-                    className="w-full bg-slate-50 border border-slate-300 rounded-lg pl-10 pr-10 py-2.5 text-sm text-slate-900 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-orange-500 focus:border-transparent transition"
+                    className="w-full bg-[#FAF7F1] border border-[#E8E1D8] rounded-lg pl-10 pr-10 py-2.5 text-sm text-[#292521] focus:outline-none focus:ring-2 focus:ring-[#79563F] focus:border-[#79563F] focus:bg-white transition"
                   />
                   <button
                     type="button"
                     onClick={() => setShowPassword(!showPassword)}
-                    className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-400 hover:text-slate-600 transition"
+                    className="absolute right-3 top-1/2 -translate-y-1/2 text-[#746C64] hover:text-[#292521] transition"
                   >
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>
-                {errors.password && <p className="mt-1 text-xs text-red-500">{errors.password.message}</p>}
+                {errors.password && <p className="mt-1 text-xs text-[#B42318]">{errors.password.message}</p>}
               </div>
 
               {/* Show Password Checkbox */}
               <div className="flex items-center justify-end">
-                <label className="flex items-center gap-2 cursor-pointer text-xs text-slate-600">
+                <label className="flex items-center gap-2 cursor-pointer text-xs text-[#746C64]">
                   <input
                     type="checkbox"
                     checked={showPassword}
                     onChange={(e) => setShowPassword(e.target.checked)}
-                    className="w-3.5 h-3.5 rounded border-slate-300 text-orange-500 focus:ring-orange-500"
+                    className="w-3.5 h-3.5 rounded border-[#E8E1D8] text-[#493326] focus:ring-[#79563F]"
                   />
                   Show password
                 </label>
@@ -265,7 +261,7 @@ const Login = () => {
               <Button
                 type="submit"
                 loading={isSubmitting}
-                className="w-full bg-gradient-to-r from-orange-500 to-orange-600 hover:from-orange-600 hover:to-orange-700 text-white font-semibold py-2.5 text-sm rounded-lg transition-all transform hover:scale-[1.02] shadow-lg"
+                className="w-full bg-[#493326] hover:bg-[#5E4232] text-white font-semibold py-2.5 text-sm rounded-lg transition-all"
               >
                 Sign in
               </Button>
@@ -273,7 +269,7 @@ const Login = () => {
 
             {/* Forgot Password */}
             <div className="text-center mt-3">
-              <Link to="/forgot-password" className="text-xs text-orange-600 hover:text-orange-700 font-medium transition">
+              <Link to="/forgot-password" className="text-xs text-[#79563F] hover:text-[#493326] font-medium transition">
                 Forgot your password?
               </Link>
             </div>
@@ -281,10 +277,10 @@ const Login = () => {
             {/* Divider */}
             <div className="relative my-4">
               <div className="absolute inset-0 flex items-center">
-                <div className="w-full border-t border-slate-300"></div>
+                <div className="w-full border-t border-[#E8E1D8]"></div>
               </div>
               <div className="relative flex justify-center text-xs">
-                <span className="px-3 bg-white text-slate-500">New to Amana?</span>
+                <span className="px-3 bg-white text-[#746C64]">New to Imara?</span>
               </div>
             </div>
 
@@ -292,13 +288,13 @@ const Login = () => {
             <div className="space-y-2">
               <Link 
                 to="/register" 
-                className="block w-full text-center bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium py-2 text-xs rounded-lg transition"
+                className="block w-full text-center bg-[#F1ECE4] hover:bg-[#E8E1D8] text-[#292521] font-medium py-2 text-xs rounded-lg transition"
               >
                 Register your SACCO
               </Link>
               <Link 
                 to="/join-member" 
-                className="block w-full text-center text-slate-600 hover:text-slate-900 text-xs font-medium transition"
+                className="block w-full text-center text-[#746C64] hover:text-[#493326] text-xs font-medium transition"
               >
                 Apply for Membership
               </Link>
