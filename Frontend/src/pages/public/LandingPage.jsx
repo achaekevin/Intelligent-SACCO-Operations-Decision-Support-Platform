@@ -14,7 +14,6 @@ import {
   Clock,
 } from 'lucide-react';
 import LandingNavbar from '../../components/landing/LandingNavbar';
-import HeroDashboardPreview from '../../components/landing/HeroDashboardPreview';
 import LandingFooter from '../../components/landing/LandingFooter';
 import {
   EMPTY_PUBLIC_DATA,
@@ -329,16 +328,14 @@ const LandingPage = () => {
               aria-hidden="true"
             />
 
-            {/* Foreground Text & Live Metrics Overlaid Above Animations */}
+            {/* Foreground Hero Copy Overlaid Above Animations */}
             <div className="relative z-20 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 w-full">
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-10 items-center">
-                {/* Left Copy */}
-                <motion.div
-                  initial={{ opacity: 0, y: 16 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-                  className="lg:col-span-6 space-y-6"
-                >
+              <motion.div
+                initial={{ opacity: 0, y: 16 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
+                className="max-w-2xl space-y-6"
+              >
                   <div className="inline-flex items-center gap-2.5">
                     <span className="w-6 h-[1.5px] bg-[#D7BE9D] shrink-0" aria-hidden="true" />
                     <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#FAF7F1] font-medium">
@@ -412,21 +409,7 @@ const LandingPage = () => {
                       ))}
                     </div>
                   </div>
-                </motion.div>
-
-                {/* Right Compact Console Above Animated Backdrop */}
-                <motion.div
-                  initial={{ opacity: 0, y: 18 }}
-                  animate={{ opacity: 1, y: 0 }}
-                  transition={{ duration: 0.55, delay: 0.1, ease: [0.22, 1, 0.36, 1] }}
-                  className="lg:col-span-6"
-                >
-                  <HeroDashboardPreview
-                    compact
-                    externalData={{ data: publicStats, loading: statsLoading }}
-                  />
-                </motion.div>
-              </div>
+              </motion.div>
             </div>
           </section>
 
