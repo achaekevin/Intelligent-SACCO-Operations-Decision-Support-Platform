@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
-import { MotionConfig, motion } from 'framer-motion';
+import { MotionConfig, AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowRight,
   Users,
@@ -16,10 +16,16 @@ import {
 import LandingNavbar from '../../components/landing/LandingNavbar';
 import HeroDashboardPreview from '../../components/landing/HeroDashboardPreview';
 import LandingFooter from '../../components/landing/LandingFooter';
+import {
+  EMPTY_PUBLIC_DATA,
+  formatCompactKES,
+  fetchPublicLandingStats,
+} from '../../components/landing/publicStats';
 
 const FEATURES = [
   {
     index: '01',
+    highlight: 'Digital Onboarding',
     title: 'Member Management',
     icon: Users,
     image: '/assets/feature-member-management.webp',
@@ -31,6 +37,7 @@ const FEATURES = [
   },
   {
     index: '02',
+    highlight: 'Ledger Precision',
     title: 'Savings Management',
     icon: Wallet,
     image: '/assets/feature-savings-kes.webp',
@@ -42,6 +49,7 @@ const FEATURES = [
   },
   {
     index: '03',
+    highlight: '9-Factor Eligibility',
     title: 'Intelligent Loan Management',
     icon: FileCheck2,
     image: '/assets/feature-loan-management.webp',
@@ -53,6 +61,7 @@ const FEATURES = [
   },
   {
     index: '04',
+    highlight: 'Real-Time Oversight',
     title: 'Financial Analytics',
     icon: BarChart3,
     image: '/assets/feature-financial-analytics.webp',
@@ -115,8 +124,71 @@ const REVEAL_PROPS = {
   transition: { duration: 0.45, ease: [0.22, 1, 0.36, 1] },
 };
 
+const HERO_SLIDES = [
+  {
+    src: '/assets/hero-african-finance-team.webp',
+    alt: 'African business professionals reviewing financial reports and portfolio analytics on a laptop',
+    position: 'object-top',
+    label: 'Cooperative financial operations · East Africa',
+  },
+  {
+    src: '/assets/feature-member-management.webp',
+    alt: 'East African SACCO staff assisting a member with account onboarding at the service desk',
+    position: 'object-center',
+    label: 'Member onboarding & digital KYC',
+  },
+  {
+    src: '/assets/feature-savings-kes.webp',
+    alt: 'Counting Kenyan Shillings 1000 banknotes for cooperative member savings deposits',
+    position: 'object-center',
+    label: 'Savings ledgers & real-time KES deposits',
+  },
+  {
+    src: '/assets/feature-loan-management.webp',
+    alt: 'African business owner and credit officers reviewing loan application documentation',
+    position: 'object-top',
+    label: 'Automated credit scoring & loan approvals',
+  },
+  {
+    src: '/assets/feature-financial-analytics.webp',
+    alt: 'African finance team reviewing portfolio charts and financial metrics on a laptop',
+    position: 'object-top',
+    label: 'Executive portfolio & branch analytics',
+  },
+  {
+    src: '/assets/about-cooperative-meeting.webp',
+    alt: 'East African cooperative members reviewing financial ledger books during a SACCO group meeting',
+    position: 'object-center',
+    label: 'Cooperative governance & assembly records',
+  },
+];
+
+// Alternating directional Ken Burns transitions (scale >= 1.05 guarantees edge bleed during panning)
+const ALTERNATING_HERO_MOTIONS = [
+  {
+    initial: { opacity: 0, scale: 1.05, x: '1.8%', y: '0%' },
+    animate: { opacity: 1, scale: 1.15, x: '-1.8%', y: '0%' },
+  },
+  {
+    initial: { opacity: 0, scale: 1.15, x: '-1.8%', y: '0%' },
+    animate: { opacity: 1, scale: 1.05, x: '1.8%', y: '0%' },
+  },
+  {
+    initial: { opacity: 0, scale: 1.05, x: '0%', y: '1.8%' },
+    animate: { opacity: 1, scale: 1.15, x: '0%', y: '-1.8%' },
+  },
+  {
+    initial: { opacity: 0, scale: 1.15, x: '0%', y: '-1.8%' },
+    animate: { opacity: 1, scale: 1.05, x: '0%', y: '1.8%' },
+  },
+];
+
 const LandingPage = () => {
   const location = useLocation();
+  const [heroSlideIdx, setHeroSlideIdx] = useState(0);
+  const [isHeroPaused, setIsHeroPaused] = useState(false);
+  const [publicStats, setPublicStats] = useState(EMPTY_PUBLIC_DATA);
+  const [statsLoading, setStatsLoading] = useState(true);
   const [formData, setFormData] = useState({
     name: '',
     email: '',
@@ -125,6 +197,39 @@ const LandingPage = () => {
   });
   const [formErrors, setFormErrors] = useState({});
   const [submitted, setSubmitted] = useState(false);
+
+  // Fetch real platform statistics once for Hero Preview and Statistics Section
+  useEffect(() => {
+    let mounted = true;
+    const loadStats = async () => {
+      try {
+        const data = await fetchPublicLandingStats();
+        if (mounted && data) setPublicStats(data);
+      } catch {
+        // Retain safe zero defaults when backend telemetry is unavailable
+      } finally {
+        if (mounted) setStatsLoading(false);
+      }
+    };
+    loadStats();
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const liveStats = publicStats.stats || EMPTY_PUBLIC_DATA.stats;
+
+  // Alternate through the provided landing photographs cleanly unless paused by hover
+  useEffect(() => {
+    if (isHeroPaused) return undefined;
+    const timerId = window.setTimeout(() => {
+      setHeroSlideIdx((prev) => (prev + 1) % HERO_SLIDES.length);
+    }, 5000);
+    return () => window.clearTimeout(timerId);
+  }, [isHeroPaused, heroSlideIdx]);
+
+  const activeHeroSlide = HERO_SLIDES[heroSlideIdx];
+  const activeHeroMotion = ALTERNATING_HERO_MOTIONS[heroSlideIdx % ALTERNATING_HERO_MOTIONS.length];
 
   // Scroll smoothly when arriving with a hash (e.g., from /privacy or /terms)
   useEffect(() => {
@@ -188,10 +293,45 @@ const LandingPage = () => {
           {/* 1. HERO SECTION */}
           <section
             id="home"
-            className="scroll-mt-20 border-b border-[#E8E1D8] bg-brand-gradient py-12 sm:py-16 lg:py-20"
+            onMouseEnter={() => setIsHeroPaused(true)}
+            onMouseLeave={() => setIsHeroPaused(false)}
+            className="relative overflow-hidden scroll-mt-20 border-b border-[#E8E1D8] bg-[#493326] min-h-[560px] lg:min-h-[630px] flex items-center py-14 sm:py-20 lg:py-24"
           >
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-              <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 lg:gap-10 items-center">
+            {/* Alternating Animated Hero Photography Layer */}
+            <div className="absolute inset-0 z-0 overflow-hidden pointer-events-none" aria-hidden="true">
+              <AnimatePresence mode="sync" initial={false}>
+                <motion.img
+                  key={activeHeroSlide.src}
+                  src={activeHeroSlide.src}
+                  alt={activeHeroSlide.alt}
+                  initial={activeHeroMotion.initial}
+                  animate={activeHeroMotion.animate}
+                  exit={{ opacity: 0, transition: { duration: 1.0, ease: 'easeInOut' } }}
+                  transition={{
+                    opacity: { duration: 1.05, ease: 'easeInOut' },
+                    scale: { duration: 5.5, ease: 'linear' },
+                    x: { duration: 5.5, ease: 'linear' },
+                    y: { duration: 5.5, ease: 'linear' },
+                  }}
+                  className={`absolute inset-0 w-full h-full object-cover contrast-[1.16] brightness-[1.06] saturate-[1.12] ${activeHeroSlide.position}`}
+                  decoding="async"
+                />
+              </AnimatePresence>
+            </div>
+
+            {/* Selective Directional Deep Bronze Readability Scrim (keeps animated photos crisp and vivid) */}
+            <div
+              className="absolute inset-0 z-10 pointer-events-none"
+              style={{
+                background:
+                  'linear-gradient(100deg, rgba(41, 37, 33, 0.78) 0%, rgba(73, 51, 38, 0.56) 44%, rgba(73, 51, 38, 0.22) 72%, rgba(121, 86, 63, 0.10) 100%)',
+              }}
+              aria-hidden="true"
+            />
+
+            {/* Foreground Text & Live Metrics Overlaid Above Animations */}
+            <div className="relative z-20 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 w-full">
+              <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-10 items-center">
                 {/* Left Copy */}
                 <motion.div
                   initial={{ opacity: 0, y: 16 }}
@@ -206,11 +346,11 @@ const LandingPage = () => {
                     </span>
                   </div>
 
-                  <h1 className="font-display text-3xl sm:text-4xl lg:text-[2.85rem] font-semibold tracking-tight text-white leading-[1.13]">
+                  <h1 className="font-display text-3xl sm:text-4xl lg:text-[2.85rem] font-semibold tracking-tight text-white leading-[1.13] [text-shadow:0_2px_12px_rgba(25,18,14,0.65)]">
                     Cooperative banking clarity, engineered for modern SACCOs.
                   </h1>
 
-                  <p className="text-base sm:text-lg text-[#FAF7F1]/90 leading-relaxed max-w-xl">
+                  <p className="text-base sm:text-lg text-[#FAF7F1] leading-relaxed max-w-xl [text-shadow:0_1px_8px_rgba(25,18,14,0.6)]">
                     Unify member records, savings ledgers, automated loan eligibility, and
                     executive portfolio analytics in one disciplined financial operating system.
                   </p>
@@ -249,30 +389,42 @@ const LandingPage = () => {
                       Member application →
                     </Link>
                   </div>
+
+                  {/* Subtle Slide Caption & Manual Indicator */}
+                  <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
+                    <span className="font-mono text-[11px] text-[#D7BE9D]">
+                      0{heroSlideIdx + 1} / 0{HERO_SLIDES.length} · {activeHeroSlide.label}
+                    </span>
+                    <div className="flex items-center gap-1.5" role="group" aria-label="Hero showcase slides">
+                      {HERO_SLIDES.map((slide, idx) => (
+                        <button
+                          key={slide.src}
+                          type="button"
+                          onClick={() => setHeroSlideIdx(idx)}
+                          aria-label={`Show slide ${idx + 1}: ${slide.label}`}
+                          aria-pressed={idx === heroSlideIdx}
+                          className={`h-1.5 rounded-full transition-all ${
+                            idx === heroSlideIdx
+                              ? 'w-6 bg-[#D7BE9D]'
+                              : 'w-2 bg-[#FAF7F1]/40 hover:bg-[#FAF7F1]/75'
+                          }`}
+                        />
+                      ))}
+                    </div>
+                  </div>
                 </motion.div>
 
-                {/* Right Photography & Compact Console */}
+                {/* Right Compact Console Above Animated Backdrop */}
                 <motion.div
                   initial={{ opacity: 0, y: 18 }}
                   animate={{ opacity: 1, y: 0 }}
                   transition={{ duration: 0.55, delay: 0.1, ease: [0.22, 1, 0.36, 1] }}
-                  className="lg:col-span-6 space-y-3.5"
+                  className="lg:col-span-6"
                 >
-                  <figure className="bg-white border border-[#E8E1D8] rounded-lg overflow-hidden shadow-card">
-                    <img
-                      src="/assets/hero-african-finance-team.webp"
-                      alt="African business professionals reviewing financial reports and portfolio analytics on a laptop"
-                      className="w-full aspect-[16/10] object-cover object-top"
-                      decoding="async"
-                    />
-                    <figcaption className="px-4 py-2.5 border-t border-[#E8E1D8] bg-[#FAF7F1] flex items-center justify-between gap-2 text-xs text-[#746C64]">
-                      <span>Cooperative financial operations · East Africa</span>
-                      <span className="font-mono text-[11px] text-[#79563F] font-medium">
-                        Real-time KES Ledgers
-                      </span>
-                    </figcaption>
-                  </figure>
-                  <HeroDashboardPreview compact />
+                  <HeroDashboardPreview
+                    compact
+                    externalData={{ data: publicStats, loading: statsLoading }}
+                  />
                 </motion.div>
               </div>
             </div>
@@ -297,17 +449,22 @@ const LandingPage = () => {
                 </p>
               </motion.div>
 
-              {/* Hairline-divided 2x2 Architectural Grid */}
+              {/* Hairline-divided 2x2 Architectural Grid with Selective Glass Surfaces */}
               <motion.div
                 {...REVEAL_PROPS}
                 className="grid grid-cols-1 md:grid-cols-2 gap-px bg-[#E8E1D8] border border-[#E8E1D8] rounded-lg overflow-hidden"
               >
-                {FEATURES.map((feature) => {
+                {FEATURES.map((feature, idx) => {
                   const Icon = feature.icon;
+                  const usePhotoGlassPill = idx % 2 === 0;
                   return (
                     <div
                       key={feature.title}
-                      className="bg-white p-7 sm:p-9 flex flex-col justify-between gap-6 hover:bg-[#FAF7F1] transition-colors"
+                      className={`p-7 sm:p-9 flex flex-col justify-between gap-6 transition-colors ${
+                        usePhotoGlassPill
+                          ? 'bg-white hover:bg-[#FAF7F1]'
+                          : 'bg-[#FAF7F1]/75 hover:bg-white'
+                      }`}
                     >
                       <div className="space-y-4">
                         <div className="flex items-center justify-between">
@@ -316,7 +473,7 @@ const LandingPage = () => {
                           </span>
                           <Icon size={19} strokeWidth={1.75} className="text-[#493326]" />
                         </div>
-                        <div className="rounded-md overflow-hidden border border-[#E8E1D8] bg-[#F8F6F2]">
+                        <div className="relative rounded-md overflow-hidden border border-[#E8E1D8] bg-[#F8F6F2]">
                           <img
                             src={feature.image}
                             alt={feature.imageAlt}
@@ -324,6 +481,11 @@ const LandingPage = () => {
                             loading="lazy"
                             decoding="async"
                           />
+                          {usePhotoGlassPill && (
+                            <span className="landing-glass-pill absolute bottom-2.5 left-2.5 px-2.5 py-1 rounded text-[11px] font-mono font-medium text-[#292521]">
+                              {feature.highlight}
+                            </span>
+                          )}
                         </div>
                         <div>
                           <h3 className="font-display text-lg font-semibold text-[#292521]">
@@ -335,7 +497,13 @@ const LandingPage = () => {
                         </div>
                       </div>
 
-                      <div className="pt-4 border-t border-[#E8E1D8] font-mono text-[11px] text-[#746C64]">
+                      <div
+                        className={`pt-4 border-t font-mono text-[11px] text-[#746C64] ${
+                          usePhotoGlassPill
+                            ? 'border-[#E8E1D8]'
+                            : 'border-[#D7BE9D]/60 px-3 py-2 -mx-3 -mb-2 rounded bg-[#FAF7F1]/80'
+                        }`}
+                      >
                         {feature.meta}
                       </div>
                     </div>
@@ -389,6 +557,80 @@ const LandingPage = () => {
             </div>
           </section>
 
+          {/* 3B. LIVE PLATFORM STATISTICS */}
+          <section
+            id="statistics"
+            className="scroll-mt-20 py-16 sm:py-20 bg-[#F1ECE4] border-b border-[#E8E1D8]"
+          >
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+              <motion.div
+                {...REVEAL_PROPS}
+                className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10"
+              >
+                <div>
+                  <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#79563F] font-medium">
+                    Platform Telemetry
+                  </span>
+                  <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-[#292521] mt-2">
+                    Live institutional figures, updated from core ledgers
+                  </h2>
+                </div>
+                <p className="font-mono text-xs text-[#746C64]">
+                  {publicStats.organizationName || 'Imara SACCO'} · Real-time ledger feed
+                </p>
+              </motion.div>
+
+              <motion.div
+                {...REVEAL_PROPS}
+                className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5"
+              >
+                {[
+                  {
+                    label: 'Member Savings Base',
+                    value: statsLoading ? '—' : formatCompactKES(liveStats.totalSavings),
+                    detail: statsLoading
+                      ? 'Syncing ledgers...'
+                      : `${liveStats.totalMembers} registered member${liveStats.totalMembers === 1 ? '' : 's'}`,
+                  },
+                  {
+                    label: 'Active Loan Portfolio',
+                    value: statsLoading ? '—' : formatCompactKES(liveStats.outstandingLoans),
+                    detail: statsLoading
+                      ? 'Syncing credit book...'
+                      : `${liveStats.activeLoans} active · ${liveStats.loanRecoveryRate}% recovery`,
+                  },
+                  {
+                    label: 'Portfolio At Risk (PAR > 30)',
+                    value: statsLoading ? '—' : `${Number(liveStats.par30Ratio || 0).toFixed(2)}%`,
+                    detail: statsLoading
+                      ? 'Evaluating risk...'
+                      : `${liveStats.activeLoanProducts} configured product${liveStats.activeLoanProducts === 1 ? '' : 's'}`,
+                  },
+                  {
+                    label: 'Consolidated Liquidity',
+                    value: statsLoading ? '—' : `${Number(liveStats.liquidityRatio || 0).toFixed(1)}%`,
+                    detail: statsLoading
+                      ? 'Checking reserve ratios...'
+                      : `${liveStats.totalBranches} active branch${liveStats.totalBranches === 1 ? '' : 'es'}`,
+                  },
+                ].map((stat) => (
+                  <div
+                    key={stat.label}
+                    className="landing-glass-stat rounded-lg p-5 sm:p-6 shadow-[0_6px_18px_rgba(73,51,38,0.05)]"
+                  >
+                    <p className="font-mono text-[11px] uppercase tracking-[0.1em] text-[#746C64]">
+                      {stat.label}
+                    </p>
+                    <p className="mt-2 font-display text-2xl sm:text-[1.75rem] font-semibold text-[#292521] tabular-nums">
+                      {stat.value}
+                    </p>
+                    <p className="mt-2 text-xs text-[#79563F] font-medium">{stat.detail}</p>
+                  </div>
+                ))}
+              </motion.div>
+            </div>
+          </section>
+
           {/* 4. ABOUT & PLATFORM BENEFITS */}
           <section
             id="about"
@@ -420,7 +662,7 @@ const LandingPage = () => {
                       loading="lazy"
                       decoding="async"
                     />
-                    <figcaption className="px-4 py-3 border-t border-[#E8E1D8] flex items-center justify-between text-xs text-[#746C64]">
+                    <figcaption className="landing-glass-pill px-4 py-3 border-t border-[#E8E1D8] flex items-center justify-between text-xs text-[#746C64]">
                       <span>Cooperative member assembly</span>
                       <span className="font-mono text-[#79563F]">SASRA-aligned governance</span>
                     </figcaption>
@@ -471,6 +713,51 @@ const LandingPage = () => {
                   </div>
                 </motion.div>
               </div>
+            </div>
+          </section>
+
+          {/* 4B. INSTITUTIONAL CALL-TO-ACTION */}
+          <section
+            id="cta"
+            className="py-16 sm:py-20 bg-[#493326] border-b border-[#3A271C]"
+            style={{
+              backgroundImage: 'linear-gradient(135deg, #493326 0%, #79563F 58%, #493326 100%)',
+            }}
+          >
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+              <motion.div
+                {...REVEAL_PROPS}
+                className="landing-glass-champagne rounded-xl p-7 sm:p-10 lg:p-12 flex flex-col lg:flex-row lg:items-center justify-between gap-8"
+              >
+                <div className="max-w-2xl space-y-3">
+                  <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#D7BE9D] font-medium block">
+                    Ready for Cooperative Deployment
+                  </span>
+                  <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-white">
+                    Bring institutional precision to your SACCO ledger and credit operations.
+                  </h2>
+                  <p className="text-sm sm:text-base text-[#FAF7F1]/85 leading-relaxed">
+                    Onboard branches, digitize member savings, and enforce consistent credit rules
+                    in one unified cooperative workspace.
+                  </p>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-3.5 shrink-0">
+                  <Link
+                    to="/register"
+                    className="inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold text-[#292521] bg-[#FAF7F1] hover:bg-white rounded-md transition-colors"
+                  >
+                    Register Your SACCO
+                    <ArrowRight size={16} />
+                  </Link>
+                  <Link
+                    to="/join-member"
+                    className="inline-flex items-center justify-center px-5 py-3 text-sm font-medium text-[#FAF7F1] border border-[#D7BE9D]/55 hover:bg-[#493326]/50 rounded-md transition-colors"
+                  >
+                    Apply for Membership
+                  </Link>
+                </div>
+              </motion.div>
             </div>
           </section>
 

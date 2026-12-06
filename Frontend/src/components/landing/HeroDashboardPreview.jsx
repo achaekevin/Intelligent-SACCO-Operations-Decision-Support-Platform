@@ -1,8 +1,10 @@
 import { useState, useEffect } from 'react';
-import axios from 'axios';
 import { ShieldCheck, Activity, Landmark } from 'lucide-react';
-
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1';
+import {
+  EMPTY_PUBLIC_DATA,
+  formatCompactKES,
+  fetchPublicLandingStats,
+} from './publicStats';
 
 const TABS = [
   { id: 'overview', label: 'Operations' },
@@ -17,51 +19,23 @@ const POLICY_CHECKS = [
   { factor: 'Credit & Arrears Check', rule: 'Active repayment history check' },
 ];
 
-const formatCompactKES = (value) => {
-  const num = Number(value) || 0;
-  if (num >= 1_000_000) {
-    return `KES ${(num / 1_000_000).toFixed(2)}M`;
-  }
-  return new Intl.NumberFormat('en-KE', {
-    style: 'currency',
-    currency: 'KES',
-    maximumFractionDigits: 0,
-  }).format(num);
-};
-
-const EMPTY_PUBLIC_DATA = {
-  organizationName: 'Imara SACCO',
-  stats: {
-    totalMembers: 0,
-    activeMembers: 0,
-    totalBranches: 0,
-    totalSavings: 0,
-    totalShareCapital: 0,
-    activeLoans: 0,
-    pendingLoans: 0,
-    outstandingLoans: 0,
-    loanRecoveryRate: 0,
-    par30Ratio: 0,
-    liquidityRatio: 0,
-    activeLoanProducts: 0,
-  },
-  monthlySeries: [],
-  branches: [],
-  recentActivity: [],
-};
-
-const HeroDashboardPreview = ({ compact = false }) => {
+const HeroDashboardPreview = ({ compact = false, externalData = null }) => {
   const [activeTab, setActiveTab] = useState('overview');
-  const [loading, setLoading] = useState(true);
-  const [liveData, setLiveData] = useState(EMPTY_PUBLIC_DATA);
+  const [loading, setLoading] = useState(!externalData);
+  const [liveData, setLiveData] = useState(externalData?.data || EMPTY_PUBLIC_DATA);
 
   useEffect(() => {
+    if (externalData) {
+      setLiveData(externalData.data || EMPTY_PUBLIC_DATA);
+      setLoading(Boolean(externalData.loading));
+      return undefined;
+    }
     let mounted = true;
-    const fetchPublicStats = async () => {
+    const loadStats = async () => {
       try {
-        const res = await axios.get(`${API_URL}/public/stats`, { timeout: 5000 });
-        if (mounted && res.data?.data) {
-          setLiveData(res.data.data);
+        const data = await fetchPublicLandingStats();
+        if (mounted && data) {
+          setLiveData(data);
         }
       } catch {
         // Keep zeroed defaults if API is unavailable
@@ -69,11 +43,11 @@ const HeroDashboardPreview = ({ compact = false }) => {
         if (mounted) setLoading(false);
       }
     };
-    fetchPublicStats();
+    loadStats();
     return () => {
       mounted = false;
     };
-  }, []);
+  }, [externalData]);
 
   const { organizationName, stats, monthlySeries, branches, recentActivity } = liveData;
   const maxSeriesVal = Math.max(
@@ -82,12 +56,12 @@ const HeroDashboardPreview = ({ compact = false }) => {
   );
 
   return (
-    <div className="bg-white border border-[#E8E1D8] rounded-lg shadow-card overflow-hidden">
+    <div className="landing-glass-ivory rounded-lg shadow-[0_12px_32px_rgba(41,37,33,0.12)] overflow-hidden">
       {/* Window Header */}
       <div
         className={`${
           compact ? 'px-4 py-2.5' : 'px-4 sm:px-5 py-3.5'
-        } border-b border-[#E8E1D8] bg-[#FAF7F1] flex flex-wrap items-center justify-between gap-2.5`}
+        } border-b border-[#E8E1D8]/80 bg-[#FAF7F1]/75 flex flex-wrap items-center justify-between gap-2.5`}
       >
         <div className="flex items-center gap-2.5 min-w-0">
           <span className="w-2 h-2 rounded-full bg-[#79563F] shrink-0" aria-hidden="true" />
@@ -98,7 +72,7 @@ const HeroDashboardPreview = ({ compact = false }) => {
 
         {/* Interactive View Tabs */}
         <div
-          className="flex items-center bg-[#F1ECE4] p-0.5 rounded border border-[#E8E1D8]"
+          className="flex items-center bg-[#F1ECE4]/80 p-0.5 rounded border border-[#E8E1D8]/80"
           role="tablist"
           aria-label="Dashboard preview views"
         >
