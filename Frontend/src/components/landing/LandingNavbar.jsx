@@ -9,7 +9,6 @@ const NAV_LINKS = [
   { label: 'Home', id: 'home' },
   { label: 'Features', id: 'features' },
   { label: 'About', id: 'about' },
-  { label: 'Contact', id: 'contact' },
 ];
 
 const LandingNavbar = () => {

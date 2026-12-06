@@ -8,10 +8,6 @@ import {
   FileCheck2,
   BarChart3,
   Check,
-  Mail,
-  Phone,
-  MapPin,
-  Clock,
 } from 'lucide-react';
 import LandingNavbar from '../../components/landing/LandingNavbar';
 import LandingFooter from '../../components/landing/LandingFooter';
@@ -188,14 +184,6 @@ const LandingPage = () => {
   const [isHeroPaused, setIsHeroPaused] = useState(false);
   const [publicStats, setPublicStats] = useState(EMPTY_PUBLIC_DATA);
   const [statsLoading, setStatsLoading] = useState(true);
-  const [formData, setFormData] = useState({
-    name: '',
-    email: '',
-    organization: '',
-    message: '',
-  });
-  const [formErrors, setFormErrors] = useState({});
-  const [submitted, setSubmitted] = useState(false);
 
   // Fetch real platform statistics once for Hero Preview and Statistics Section
   useEffect(() => {
@@ -253,34 +241,6 @@ const LandingPage = () => {
       target.scrollIntoView({ behavior: 'smooth', block: 'start' });
       window.history.replaceState(null, '', '/#features');
     }
-  };
-
-  const handleInputChange = (e) => {
-    const { name, value } = e.target;
-    setFormData((prev) => ({ ...prev, [name]: value }));
-    if (formErrors[name]) {
-      setFormErrors((prev) => ({ ...prev, [name]: '' }));
-    }
-  };
-
-  const handleContactSubmit = (e) => {
-    e.preventDefault();
-    const errors = {};
-    if (!formData.name.trim()) errors.name = 'Full name is required.';
-    if (!formData.email.trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(formData.email)) {
-      errors.email = 'Enter a valid email address.';
-    }
-    if (!formData.message.trim() || formData.message.trim().length < 10) {
-      errors.message = 'Please enter a brief message (at least 10 characters).';
-    }
-
-    if (Object.keys(errors).length > 0) {
-      setFormErrors(errors);
-      return;
-    }
-
-    setFormErrors({});
-    setSubmitted(true);
   };
 
   return (
@@ -739,213 +699,6 @@ const LandingPage = () => {
                   >
                     Apply for Membership
                   </Link>
-                </div>
-              </motion.div>
-            </div>
-          </section>
-
-          {/* 5. CONTACT SECTION */}
-          <section id="contact" className="scroll-mt-20 py-20 sm:py-24 bg-[#F8F6F2]">
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-              <motion.div
-                {...REVEAL_PROPS}
-                className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-start"
-              >
-                {/* Left Contact Info */}
-                <div className="lg:col-span-5 space-y-6">
-                  <div>
-                    <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#79563F] font-medium">
-                      Contact &amp; Onboarding
-                    </span>
-                    <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-[#292521] mt-2">
-                      Speak with our implementation team
-                    </h2>
-                    <p className="text-sm sm:text-base text-[#746C64] leading-relaxed mt-3">
-                      Ready to migrate member ledgers, configure automated credit scoring, or
-                      schedule an institutional walkthrough? Reach out directly.
-                    </p>
-                  </div>
-
-                  <div className="border-t border-[#E8E1D8] pt-6 space-y-4 text-sm text-[#292521]">
-                    <div className="flex items-start gap-3">
-                      <Mail size={17} className="text-[#79563F] mt-0.5 shrink-0" />
-                      <div>
-                        <p className="text-xs uppercase tracking-wider text-[#746C64]">Email</p>
-                        <a
-                          href="mailto:hello@imarasacco.co.ke"
-                          className="font-medium text-[#292521] hover:text-[#79563F] transition-colors"
-                        >
-                          hello@imarasacco.co.ke
-                        </a>
-                      </div>
-                    </div>
-
-                    <div className="flex items-start gap-3">
-                      <Phone size={17} className="text-[#79563F] mt-0.5 shrink-0" />
-                      <div>
-                        <p className="text-xs uppercase tracking-wider text-[#746C64]">Phone</p>
-                        <a
-                          href="tel:+254700412890"
-                          className="font-medium text-[#292521] hover:text-[#79563F] transition-colors"
-                        >
-                          +254 700 412 890
-                        </a>
-                      </div>
-                    </div>
-
-                    <div className="flex items-start gap-3">
-                      <MapPin size={17} className="text-[#79563F] mt-0.5 shrink-0" />
-                      <div>
-                        <p className="text-xs uppercase tracking-wider text-[#746C64]">Office</p>
-                        <p className="font-medium text-[#292521]">
-                          Upper Hill Financial District, Nairobi, Kenya
-                        </p>
-                      </div>
-                    </div>
-
-                    <div className="flex items-start gap-3">
-                      <Clock size={17} className="text-[#79563F] mt-0.5 shrink-0" />
-                      <div>
-                        <p className="text-xs uppercase tracking-wider text-[#746C64]">Hours</p>
-                        <p className="font-medium text-[#292521]">Mon – Fri, 8:00 AM – 5:30 PM EAT</p>
-                      </div>
-                    </div>
-                  </div>
-                </div>
-
-                {/* Right Inquiry Form */}
-                <div className="lg:col-span-7 bg-white border border-[#E8E1D8] rounded-lg p-6 sm:p-9">
-                  {submitted ? (
-                    <div className="py-8 text-center space-y-4">
-                      <div className="w-11 h-11 rounded-full bg-[#FAF7F1] border border-[#D7BE9D] flex items-center justify-center mx-auto">
-                        <Check size={20} className="text-[#493326]" />
-                      </div>
-                      <h3 className="font-display text-xl font-semibold text-[#292521]">
-                        Inquiry received
-                      </h3>
-                      <p className="text-sm text-[#746C64] max-w-md mx-auto leading-relaxed">
-                        Thank you, <span className="font-medium text-[#292521]">{formData.name}</span>.
-                        Our SACCO onboarding team will respond to{' '}
-                        <span className="font-medium text-[#292521]">{formData.email}</span> within one
-                        business day.
-                      </p>
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setSubmitted(false);
-                          setFormData({ name: '', email: '', organization: '', message: '' });
-                        }}
-                        className="inline-flex items-center px-4 py-2 text-xs font-medium text-[#292521] bg-[#FAF7F1] border border-[#E8E1D8] hover:border-[#79563F] rounded-md transition-colors"
-                      >
-                        Send another inquiry
-                      </button>
-                    </div>
-                  ) : (
-                    <form onSubmit={handleContactSubmit} noValidate className="space-y-5">
-                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
-                        <div>
-                          <label
-                            htmlFor="contact-name"
-                            className="block text-xs font-medium text-[#292521] mb-1.5"
-                          >
-                            Full Name
-                          </label>
-                          <input
-                            id="contact-name"
-                            name="name"
-                            type="text"
-                            value={formData.name}
-                            onChange={handleInputChange}
-                            placeholder="Grace Wambui"
-                            className="w-full px-3.5 py-2.5 text-sm bg-[#FAF7F1] border border-[#E8E1D8] rounded-md text-[#292521] placeholder:text-[#746C64] focus:outline-none focus:border-[#79563F] focus:bg-white transition-colors"
-                          />
-                          {formErrors.name && (
-                            <p className="mt-1 text-xs text-danger">{formErrors.name}</p>
-                          )}
-                        </div>
-
-                        <div>
-                          <label
-                            htmlFor="contact-email"
-                            className="block text-xs font-medium text-[#292521] mb-1.5"
-                          >
-                            Work Email
-                          </label>
-                          <input
-                            id="contact-email"
-                            name="email"
-                            type="email"
-                            value={formData.email}
-                            onChange={handleInputChange}
-                            placeholder="grace@sacco.co.ke"
-                            className="w-full px-3.5 py-2.5 text-sm bg-[#FAF7F1] border border-[#E8E1D8] rounded-md text-[#292521] placeholder:text-[#746C64] focus:outline-none focus:border-[#79563F] focus:bg-white transition-colors"
-                          />
-                          {formErrors.email && (
-                            <p className="mt-1 text-xs text-danger">{formErrors.email}</p>
-                          )}
-                        </div>
-                      </div>
-
-                      <div>
-                        <label
-                          htmlFor="contact-org"
-                          className="block text-xs font-medium text-[#292521] mb-1.5"
-                        >
-                          SACCO / Institution Name (Optional)
-                        </label>
-                        <input
-                          id="contact-org"
-                          name="organization"
-                          type="text"
-                          value={formData.organization}
-                          onChange={handleInputChange}
-                          placeholder="e.g. Umoja Savings & Credit Cooperative"
-                          className="w-full px-3.5 py-2.5 text-sm bg-[#FAF7F1] border border-[#E8E1D8] rounded-md text-[#292521] placeholder:text-[#746C64] focus:outline-none focus:border-[#79563F] focus:bg-white transition-colors"
-                        />
-                      </div>
-
-                      <div>
-                        <label
-                          htmlFor="contact-message"
-                          className="block text-xs font-medium text-[#292521] mb-1.5"
-                        >
-                          How can we help?
-                        </label>
-                        <textarea
-                          id="contact-message"
-                          name="message"
-                          rows={4}
-                          value={formData.message}
-                          onChange={handleInputChange}
-                          placeholder="Tell us about your member size, branch structure, or operational goals..."
-                          className="w-full px-3.5 py-2.5 text-sm bg-[#FAF7F1] border border-[#E8E1D8] rounded-md text-[#292521] placeholder:text-[#746C64] focus:outline-none focus:border-[#79563F] focus:bg-white transition-colors resize-none"
-                        />
-                        {formErrors.message && (
-                          <p className="mt-1 text-xs text-danger">{formErrors.message}</p>
-                        )}
-                      </div>
-
-                      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pt-1">
-                        <p className="text-xs text-[#746C64]">
-                          Or{' '}
-                          <Link
-                            to="/register"
-                            className="text-[#493326] underline underline-offset-4 decoration-[#D7BE9D]"
-                          >
-                            create your SACCO workspace directly
-                          </Link>
-                          .
-                        </p>
-                        <button
-                          type="submit"
-                          className="inline-flex items-center justify-center gap-2 px-5 py-2.5 text-sm font-medium text-white bg-[#493326] hover:bg-[#5E4232] rounded-md transition-colors shrink-0"
-                        >
-                          Send Message
-                          <ArrowRight size={15} />
-                        </button>
-                      </div>
-                    </form>
-                  )}
                 </div>
               </motion.div>
             </div>

@@ -81,15 +81,6 @@ const LandingFooter = () => {
                 </a>
               </li>
               <li>
-                <a
-                  href="/#contact"
-                  onClick={(e) => handleAnchor(e, 'contact')}
-                  className="text-[#FAF7F1]/85 hover:text-white transition-colors"
-                >
-                  Contact
-                </a>
-              </li>
-              <li>
                 <Link to="/login" className="text-[#FAF7F1]/85 hover:text-white transition-colors">
                   Workspace Login
                 </Link>
