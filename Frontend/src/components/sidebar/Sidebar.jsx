@@ -1,6 +1,6 @@
 import { NavLink, useNavigate } from 'react-router-dom'
 import { useSelector, useDispatch } from 'react-redux'
-import { ChevronsLeft, ChevronsRight, X, Landmark, LogOut } from 'lucide-react'
+import { ChevronsLeft, ChevronsRight, X, LogOut } from 'lucide-react'
 import { NAV_ITEMS } from '../../constants/nav'
 import { ROUTE_ACCESS } from '../../constants/roles'
 import { toggleSidebar, closeMobileSidebar } from '../../redux/slices/uiSlice'
@@ -14,9 +14,10 @@ const Sidebar = () => {
   const { sidebarCollapsed, mobileSidebarOpen } = useSelector((s) => s.ui)
   const { user, logout } = useAuth()
 
+  const normalizedRole = (user?.role || '').toLowerCase()
   const visibleItems = NAV_ITEMS.filter((item) => {
     const allowed = ROUTE_ACCESS[item.key]
-    return !allowed || allowed.includes(user?.role)
+    return !allowed || allowed.includes(user?.role) || allowed.includes(normalizedRole)
   })
 
   const handleLogout = () => {

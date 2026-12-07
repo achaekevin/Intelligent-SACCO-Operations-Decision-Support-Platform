@@ -1,36 +1,53 @@
 export const ROLES = {
   SACCO_ADMIN: 'sacco_admin',
+  MANAGER: 'manager',
   LOAN_OFFICER: 'loan_officer',
-  TELLER: 'teller',
-  AUDITOR: 'auditor',
+  ACCOUNTANT: 'accountant',
   MEMBER: 'member',
 }
 
 export const ADMIN_ROLE_VARIANTS = ['sacco_admin', 'admin', 'system_admin', 'super_admin', 'SYSTEM_ADMIN', 'ADMIN']
+export const MANAGER_ROLE_VARIANTS = [ROLES.MANAGER, 'branch_manager']
+export const ACCOUNTANT_ROLE_VARIANTS = [ROLES.ACCOUNTANT, 'finance_manager']
+export const LOAN_OFFICER_ROLE_VARIANTS = [ROLES.LOAN_OFFICER, 'credit_officer']
 
 export const ROLE_LABELS = {
   [ROLES.SACCO_ADMIN]: 'SACCO Administrator',
+  [ROLES.MANAGER]: 'Manager',
+  branch_manager: 'Manager',
   [ROLES.LOAN_OFFICER]: 'Loan Officer',
-  [ROLES.TELLER]: 'Teller / Cashier',
-  [ROLES.AUDITOR]: 'Auditor',
+  [ROLES.ACCOUNTANT]: 'Accountant',
+  finance_manager: 'Accountant',
   [ROLES.MEMBER]: 'Member',
 }
 
 // Roles allowed to use the staff dashboard
-export const STAFF_ROLES = [...ADMIN_ROLE_VARIANTS, ROLES.LOAN_OFFICER, ROLES.TELLER, ROLES.AUDITOR, 'cashier', 'credit_officer', 'accountant', 'branch_manager']
+export const STAFF_ROLES = [
+  ...ADMIN_ROLE_VARIANTS,
+  ...MANAGER_ROLE_VARIANTS,
+  ...LOAN_OFFICER_ROLE_VARIANTS,
+  ...ACCOUNTANT_ROLE_VARIANTS,
+]
 
-// Per-route role gating
+// Per-route role gating (Manager and Accountant differ cleanly from Admin)
 export const ROUTE_ACCESS = {
   dashboard: STAFF_ROLES,
-  members: [...ADMIN_ROLE_VARIANTS, ROLES.LOAN_OFFICER, ROLES.TELLER, 'cashier'],
+  members: [...ADMIN_ROLE_VARIANTS, ...MANAGER_ROLE_VARIANTS, ...LOAN_OFFICER_ROLE_VARIANTS],
   branches: ADMIN_ROLE_VARIANTS,
-  loans: [...ADMIN_ROLE_VARIANTS, ROLES.LOAN_OFFICER, 'credit_officer'],
-  savings: [...ADMIN_ROLE_VARIANTS, ROLES.TELLER, 'cashier'],
-  transactions: [...ADMIN_ROLE_VARIANTS, ROLES.TELLER, 'cashier'],
-  accounting: [...ADMIN_ROLE_VARIANTS, ROLES.AUDITOR, 'accountant', 'finance_manager'],
+  loans: [...ADMIN_ROLE_VARIANTS, ...MANAGER_ROLE_VARIANTS, ...LOAN_OFFICER_ROLE_VARIANTS],
+  loanFinancials: [...ADMIN_ROLE_VARIANTS, ...ACCOUNTANT_ROLE_VARIANTS],
+  savings: [...ADMIN_ROLE_VARIANTS, ...ACCOUNTANT_ROLE_VARIANTS],
+  transactions: [...ADMIN_ROLE_VARIANTS, ...MANAGER_ROLE_VARIANTS, ...ACCOUNTANT_ROLE_VARIANTS],
+  accounting: [...ADMIN_ROLE_VARIANTS, ...ACCOUNTANT_ROLE_VARIANTS],
   reports: STAFF_ROLES,
   notifications: STAFF_ROLES,
-  audit: [...ADMIN_ROLE_VARIANTS, ROLES.AUDITOR],
+  audit: ADMIN_ROLE_VARIANTS,
   settings: ADMIN_ROLE_VARIANTS,
+  enterpriseAdmin: ADMIN_ROLE_VARIANTS,
+  enterpriseApprovals: [...ADMIN_ROLE_VARIANTS, ...MANAGER_ROLE_VARIANTS],
+  enterpriseFinance: [...ADMIN_ROLE_VARIANTS, ...MANAGER_ROLE_VARIANTS, ...ACCOUNTANT_ROLE_VARIANTS],
+  enterpriseLoan: [...ADMIN_ROLE_VARIANTS, ...MANAGER_ROLE_VARIANTS, ...LOAN_OFFICER_ROLE_VARIANTS],
+  enterpriseDocs: STAFF_ROLES,
+  enterpriseMessages: STAFF_ROLES,
   profile: STAFF_ROLES,
 }

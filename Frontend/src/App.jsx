@@ -81,9 +81,6 @@ import NotificationSettings from './pages/settings/NotificationSettings'
 // Profile
 import Profile from './pages/profile/Profile'
 
-// Teller
-import TellerPerformance from './pages/teller/Performance'
-
 // Member portal
 import MemberOverview from './pages/member-portal/MemberOverview'
 import MemberSavings from './pages/member-portal/MemberSavings'
@@ -136,18 +133,18 @@ function App() {
         <Route path="/dashboard" element={<Dashboard />} />
 
         {/* Enterprise Suite Features */}
-        <Route path="/enterprise/eligibility" element={<LoanEligibilityEvaluator />} />
-        <Route path="/enterprise/workflows" element={<WorkflowManager />} />
-        <Route path="/enterprise/rules" element={<RuleEngineManager />} />
-        <Route path="/enterprise/documents" element={<DigitalDocumentCenter />} />
-        <Route path="/enterprise/financial-health" element={<FinancialHealthPage />} />
-        <Route path="/enterprise/smart-alerts" element={<SmartAlertsCenter />} />
-        <Route path="/enterprise/fraud-monitoring" element={<FraudMonitoringPage />} />
-        <Route path="/enterprise/approvals" element={<CentralApprovalPage />} />
-        <Route path="/enterprise/product-builder" element={<DynamicProductBuilderPage />} />
-        <Route path="/enterprise/automation" element={<ProcessAutomationPage />} />
-        <Route path="/enterprise/messaging" element={<InternalMessagingPage />} />
-        <Route path="/enterprise/analytics" element={<AnalyticsCenterPage />} />
+        <Route path="/enterprise/eligibility" element={<ProtectedRoute allowedRoles={ROUTE_ACCESS.enterpriseLoan}><LoanEligibilityEvaluator /></ProtectedRoute>} />
+        <Route path="/enterprise/workflows" element={<ProtectedRoute allowedRoles={ROUTE_ACCESS.enterpriseApprovals}><WorkflowManager /></ProtectedRoute>} />
+        <Route path="/enterprise/rules" element={<ProtectedRoute allowedRoles={ROUTE_ACCESS.enterpriseAdmin}><RuleEngineManager /></ProtectedRoute>} />
+        <Route path="/enterprise/documents" element={<ProtectedRoute allowedRoles={ROUTE_ACCESS.enterpriseDocs}><DigitalDocumentCenter /></ProtectedRoute>} />
+        <Route path="/enterprise/financial-health" element={<ProtectedRoute allowedRoles={ROUTE_ACCESS.enterpriseFinance}><FinancialHealthPage /></ProtectedRoute>} />
+        <Route path="/enterprise/smart-alerts" element={<ProtectedRoute allowedRoles={ROUTE_ACCESS.enterpriseApprovals}><SmartAlertsCenter /></ProtectedRoute>} />
+        <Route path="/enterprise/fraud-monitoring" element={<ProtectedRoute allowedRoles={ROUTE_ACCESS.enterpriseApprovals}><FraudMonitoringPage /></ProtectedRoute>} />
+        <Route path="/enterprise/approvals" element={<ProtectedRoute allowedRoles={ROUTE_ACCESS.enterpriseApprovals}><CentralApprovalPage /></ProtectedRoute>} />
+        <Route path="/enterprise/product-builder" element={<ProtectedRoute allowedRoles={ROUTE_ACCESS.enterpriseAdmin}><DynamicProductBuilderPage /></ProtectedRoute>} />
+        <Route path="/enterprise/automation" element={<ProtectedRoute allowedRoles={ROUTE_ACCESS.enterpriseAdmin}><ProcessAutomationPage /></ProtectedRoute>} />
+        <Route path="/enterprise/messaging" element={<ProtectedRoute allowedRoles={ROUTE_ACCESS.enterpriseMessages}><InternalMessagingPage /></ProtectedRoute>} />
+        <Route path="/enterprise/analytics" element={<ProtectedRoute allowedRoles={ROUTE_ACCESS.enterpriseFinance}><AnalyticsCenterPage /></ProtectedRoute>} />
 
         <Route path="/members" element={<ProtectedRoute allowedRoles={ROUTE_ACCESS.members}><MemberList /></ProtectedRoute>} />
         <Route path="/members/search" element={<ProtectedRoute allowedRoles={ROUTE_ACCESS.members}><MemberSearch /></ProtectedRoute>} />
@@ -171,7 +168,7 @@ function App() {
 
         <Route path="/loans" element={<ProtectedRoute allowedRoles={ROUTE_ACCESS.loans}><LoanList /></ProtectedRoute>} />
         <Route path="/loans/apply" element={<ProtectedRoute allowedRoles={ROUTE_ACCESS.loans}><LoanApplication /></ProtectedRoute>} />
-        <Route path="/loans/repayment" element={<ProtectedRoute allowedRoles={ROUTE_ACCESS.loans}><LoanRepayment /></ProtectedRoute>} />
+        <Route path="/loans/repayment" element={<ProtectedRoute allowedRoles={ROUTE_ACCESS.loanFinancials}><LoanRepayment /></ProtectedRoute>} />
         <Route path="/loans/guarantors" element={<ProtectedRoute allowedRoles={ROUTE_ACCESS.loans}><GuarantorList /></ProtectedRoute>} />
         <Route path="/loans/:id" element={<ProtectedRoute allowedRoles={ROUTE_ACCESS.loans}><LoanDetail /></ProtectedRoute>} />
 
@@ -197,8 +194,6 @@ function App() {
         <Route path="/settings/interest-rates" element={<ProtectedRoute allowedRoles={ROUTE_ACCESS.settings}><InterestRates /></ProtectedRoute>} />
         <Route path="/settings/branches" element={<ProtectedRoute allowedRoles={ROUTE_ACCESS.settings}><BranchSettings /></ProtectedRoute>} />
         <Route path="/settings/notifications" element={<ProtectedRoute allowedRoles={ROUTE_ACCESS.settings}><NotificationSettings /></ProtectedRoute>} />
-
-        <Route path="/teller/performance" element={<ProtectedRoute allowedRoles={['cashier', 'sacco_admin']}><TellerPerformance /></ProtectedRoute>} />
 
         <Route path="/profile" element={<Profile />} />
         <Route path="/profile/change-password" element={<ChangePassword />} />

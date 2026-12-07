@@ -7,6 +7,14 @@ const api = axios.create({
   withCredentials: true,
 });
 
+api.interceptors.request.use((config) => {
+  const token = localStorage.getItem('accessToken');
+  if (token) {
+    config.headers.Authorization = `Bearer ${token}`;
+  }
+  return config;
+});
+
 export const evaluateLoanEligibility = async (payload) => {
   const res = await api.post('/loans/evaluate-eligibility', payload);
   return res.data.data;

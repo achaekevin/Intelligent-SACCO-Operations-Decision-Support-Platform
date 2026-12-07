@@ -632,7 +632,7 @@ const DepositManagement = () => {
                   </div>
                 )}
                 <div className="flex justify-between py-2 border-b border-ink-200 dark:border-ink-700">
-                  <span className="text-ink-600 dark:text-ink-400">Teller:</span>
+                  <span className="text-ink-600 dark:text-ink-400">Processed By:</span>
                   <span className="font-medium text-ink-900 dark:text-ink-100">
                     {receipt?.teller?.name}
                   </span>

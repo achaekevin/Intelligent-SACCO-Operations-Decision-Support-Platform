@@ -3,6 +3,7 @@ import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { Users, DollarSign, Award, UserCheck, HandCoins } from 'lucide-react';
 import { formatKES } from '../../utils/format';
+import { ROLE_LABELS } from '../../constants/roles';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1';
 
@@ -45,21 +46,27 @@ export default function BranchManagerDashboard() {
       <div className="bg-[#493326] p-6 rounded-2xl text-white shadow-card flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border border-[#3A271C]">
         <div>
           <span className="px-3 py-1 bg-[#79563F] text-[#FAF7F1] border border-[#D7BE9D]/40 text-xs font-bold uppercase rounded-full">
-            Branch Operations Control
+            Manager Operations Control
           </span>
           <h1 className="text-2xl sm:text-3xl font-extrabold mt-2 text-white">{branchKPIs.branchName}</h1>
           <p className="text-[#FAF7F1]/85 text-sm mt-1">
             {branchKPIs.branchLocation
-              ? `${branchKPIs.branchLocation} · Live branch metrics and staff directory.`
-              : 'Live branch operational metrics and staff directory.'}
+              ? `${branchKPIs.branchLocation} · Live operational metrics, loan approvals, and staff directory.`
+              : 'Live operational metrics, loan approvals, and staff directory.'}
           </p>
         </div>
         <div className="flex gap-2 shrink-0">
           <button
+            onClick={() => navigate('/loans')}
+            className="px-4 py-2 bg-[#79563F] hover:bg-[#614432] border border-[#D7BE9D]/40 text-[#FAF7F1] font-bold text-xs rounded-xl transition"
+          >
+            Loan Approvals
+          </button>
+          <button
             onClick={() => navigate('/enterprise/approvals')}
             className="px-4 py-2 bg-[#FAF7F1] hover:bg-white text-[#493326] font-bold text-xs rounded-xl transition"
           >
-            Branch Approvals Desk
+            Central Approvals Desk
           </button>
         </div>
       </div>
@@ -137,7 +144,7 @@ export default function BranchManagerDashboard() {
                   <tr key={idx} className="hover:bg-[#FAF7F1]">
                     <td className="p-3 font-bold text-[#292521]">{s.name}</td>
                     <td className="p-3 text-xs text-[#746C64]">{s.email}</td>
-                    <td className="p-3 text-xs text-[#746C64] uppercase">{s.role}</td>
+                    <td className="p-3 text-xs text-[#746C64]">{ROLE_LABELS[s.role] || s.role}</td>
                     <td className="p-3">
                       <span className="px-2.5 py-1 rounded text-xs font-extrabold bg-[#EAF5EF] text-[#287A52]">
                         {s.status}

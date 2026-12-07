@@ -1,8 +1,6 @@
 import { useState, useEffect } from 'react'
 import { useNavigate, Navigate } from 'react-router-dom'
-import TellerDashboard from './TellerDashboard'
 import LoanOfficerDashboard from './LoanOfficerDashboard'
-import AuditorDashboard from './AuditorDashboard'
 import AccountantDashboard from './AccountantDashboard'
 import BranchManagerDashboard from './BranchManagerDashboard'
 import ConfigurableDashboardGrid from '../../components/dashboard/ConfigurableDashboardGrid'
@@ -34,11 +32,9 @@ const Dashboard = () => {
 
   const normalizedRole = user?.role?.toLowerCase() || ''
   const isSpecializedRole = [
-    'teller', 'cashier',
+    'manager', 'branch_manager',
     'loan_officer', 'credit_officer',
-    'auditor',
     'accountant', 'finance_manager',
-    'branch_manager',
     'member',
   ].includes(normalizedRole)
 
@@ -49,19 +45,13 @@ const Dashboard = () => {
   }, [isSpecializedRole])
 
   // Route to specialized Role Dashboards
-  if (normalizedRole === 'teller' || normalizedRole === 'cashier') {
-    return <TellerDashboard />
-  }
   if (normalizedRole === 'loan_officer' || normalizedRole === 'credit_officer') {
     return <LoanOfficerDashboard />
-  }
-  if (normalizedRole === 'auditor') {
-    return <AuditorDashboard />
   }
   if (normalizedRole === 'accountant' || normalizedRole === 'finance_manager') {
     return <AccountantDashboard />
   }
-  if (normalizedRole === 'branch_manager') {
+  if (normalizedRole === 'manager' || normalizedRole === 'branch_manager') {
     return <BranchManagerDashboard />
   }
   if (normalizedRole === 'member') {
