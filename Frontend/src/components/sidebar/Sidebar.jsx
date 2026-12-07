@@ -75,7 +75,7 @@ const Sidebar = () => {
                       'flex items-center gap-3 px-3 py-2.5 rounded-lg text-sm font-medium transition-colors group relative',
                       isActive
                         ? 'bg-[#D7BE9D] text-[#292521] font-semibold'
-                        : 'text-[#FAF7F1]/85 hover:bg-[#79563F]/60 hover:text-white'
+                        : 'text-[#FAF7F1] hover:bg-[#79563F]/60 hover:text-white'
                     )
                   }
                   title={sidebarCollapsed ? item.label : undefined}

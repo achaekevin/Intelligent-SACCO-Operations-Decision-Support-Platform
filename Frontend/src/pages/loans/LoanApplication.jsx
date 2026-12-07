@@ -175,7 +175,7 @@ const LoanApplication = () => {
             <p className="text-xs text-[#746C64]">Optionally nominate an internal SACCO guarantor (excluding borrower). You may also add collateral &amp; guarantors after registration.</p>
             <FormField label="Primary Guarantor" error={errors.guarantor1?.message}>
               <SelectInput {...register('guarantor1')}>
-                <option value="">Optional — assign guarantor later</option>
+                <option value="">Optional: assign guarantor later</option>
                 {members.filter((m) => m.id !== watched.memberId).map((m) => (
                   <option key={m.id} value={m.id}>{m.firstName} {m.lastName} ({m.memberNumber})</option>
                 ))}

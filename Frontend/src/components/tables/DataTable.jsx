@@ -94,7 +94,7 @@ const DataTable = ({ columns, data, loading, title = 'records', pageSize = 8, ex
       ) : (
         <>
           <div className="overflow-x-auto">
-            <table className="w-full text-sm">
+            <table className="w-full text-sm tabular-nums">
               <thead>
                 <tr className="bg-[#FAF7F1] dark:bg-ink-700/30 text-left">
                   {columns.map((col) => (
@@ -125,22 +125,22 @@ const DataTable = ({ columns, data, loading, title = 'records', pageSize = 8, ex
           </div>
 
           <div className="flex items-center justify-between px-4 py-3 border-t border-[#E8E1D8] dark:border-ink-700">
-            <p className="text-xs text-[#746C64]">
+            <p className="text-xs text-[#746C64] dark:text-ink-300">
               Showing {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, sorted.length)} of {sorted.length}
             </p>
             <div className="flex items-center gap-1">
               <button
                 disabled={page === 1}
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
-                className="p-1.5 rounded-lg border border-[#E8E1D8] dark:border-ink-600 disabled:opacity-40 text-[#292521] dark:text-ink-200 hover:bg-[#FAF7F1]"
+                className="p-1.5 rounded-lg border border-[#E8E1D8] dark:border-ink-600 disabled:opacity-40 text-[#292521] dark:text-ink-200 hover:bg-[#FAF7F1] dark:hover:bg-ink-700"
               >
                 <ChevronLeft size={14} />
               </button>
-              <span className="text-xs text-[#746C64] px-2">{page} / {totalPages}</span>
+              <span className="text-xs text-[#746C64] dark:text-ink-300 px-2 tabular-nums">{page} / {totalPages}</span>
               <button
                 disabled={page === totalPages}
                 onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                className="p-1.5 rounded-lg border border-[#E8E1D8] dark:border-ink-600 disabled:opacity-40 text-[#292521] dark:text-ink-200 hover:bg-[#FAF7F1]"
+                className="p-1.5 rounded-lg border border-[#E8E1D8] dark:border-ink-600 disabled:opacity-40 text-[#292521] dark:text-ink-200 hover:bg-[#FAF7F1] dark:hover:bg-ink-700"
               >
                 <ChevronRight size={14} />
               </button>

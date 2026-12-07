@@ -259,8 +259,11 @@ const LoanDetail = () => {
                   <span>Eligible Limit: {formatKES(report.eligibility.eligibleAmount)}</span>
                 </div>
                 {(report.eligibility.reasons || []).map((r, i) => (
-                  <div key={i} className={`p-2 rounded-lg border ${r.pass ? 'bg-[#EAF5EF] border-[#B7DFC8]' : 'bg-[#FEF6EB] border-[#F2D3A0]'}`}>
-                    {r.pass ? 'PASS' : 'WARNING'} — {r.text}
+                  <div key={i} className="p-2.5 rounded-lg border border-[#E8E1D8] dark:border-ink-700 bg-[#FAF7F1] dark:bg-ink-900/60 text-[#292521] dark:text-ivory flex items-center gap-2">
+                    <span className={`px-2 py-0.5 rounded text-[10px] font-semibold uppercase ${r.pass ? 'bg-success-light text-success' : 'bg-warning-light text-warning'}`}>
+                      {r.pass ? 'PASS' : 'WARNING'}
+                    </span>
+                    <span>{r.text}</span>
                   </div>
                 ))}
                 {report.appraisal && (

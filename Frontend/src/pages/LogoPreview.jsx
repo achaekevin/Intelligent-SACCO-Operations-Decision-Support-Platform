@@ -182,10 +182,10 @@ const LogoPreview = () => {
                 <ImaraLogoAdvanced 
                   size={64} 
                   variant="default"
-                  className="hover:opacity-80 transition-opacity duration-300"
+                  className="hover:scale-105 transition-transform duration-300"
                 />
               </div>
-              <p className="text-sm text-[#746C64] dark:text-ink-400">Hover Fade</p>
+              <p className="text-sm text-[#746C64] dark:text-ink-300">Hover Scale</p>
             </div>
           </div>
         </section>

@@ -107,7 +107,7 @@ const Journals = () => {
                     onChange={(e) => setLines((prev) => prev.map((x, i) => (i === idx ? { ...x, accountCode: e.target.value } : x)))}
                     className="sm:col-span-2 px-3 py-2 border rounded-xl"
                   >
-                    {accounts.map((a) => <option key={a.id} value={a.code}>{a.code} — {a.name}</option>)}
+                    {accounts.map((a) => <option key={a.id} value={a.code}>{a.code} - {a.name}</option>)}
                   </select>
                   <select
                     value={ln.type}

@@ -143,7 +143,7 @@ const ReportsHub = () => {
       title: 'Loans Report',
       description: 'Loan portfolio overview with balances, rates, and repayment status',
       icon: CreditCard,
-      color: 'purple',
+      color: 'bronze',
       formats: ['json', 'csv', 'excel', 'pdf'],
       filters: ['startDate', 'endDate', 'status', 'branchId']
     },
@@ -285,10 +285,10 @@ const ReportsHub = () => {
         {reports.map((report) => {
           const Icon = report.icon
           const colorClasses = {
-            blue: 'bg-[#FAF7F1] text-[#493326] border border-[#E8E1D8]',
-            green: 'bg-success-light text-success border border-[#287A52]/20',
-            purple: 'bg-[#F1ECE4] text-[#79563F] border border-[#D7BE9D]',
-            orange: 'bg-warning-light text-warning border border-[#B7791F]/20',
+            blue: 'bg-[#FAF7F1] dark:bg-ink-700 text-[#493326] dark:text-[#D7BE9D] border border-[#E8E1D8] dark:border-ink-600',
+            green: 'bg-success-light text-success border border-[#E8E1D8] dark:border-ink-600',
+            bronze: 'bg-[#F1ECE4] dark:bg-ink-700 text-[#79563F] dark:text-[#D7BE9D] border border-[#E8E1D8] dark:border-ink-600',
+            orange: 'bg-warning-light text-warning border border-[#E8E1D8] dark:border-ink-600',
           }
 
           return (
@@ -299,7 +299,7 @@ const ReportsHub = () => {
                 </div>
                 
                 <div className="flex-1">
-                  <h3 className="text-lg font-semibold text-[#292521] mb-1">
+                  <h3 className="text-lg font-semibold text-[#292521] dark:text-ivory mb-1">
                     {report.title}
                   </h3>
                   <p className="text-sm text-[#746C64]">

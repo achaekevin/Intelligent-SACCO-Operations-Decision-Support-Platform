@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { AlertTriangle, ShieldAlert, Bell, CheckCircle2, Clock, Filter, AlertCircle } from 'lucide-react';
+import { CheckCircle2 } from 'lucide-react';
 import { fetchSmartAlerts, resolveSmartAlert } from '../../services/enterpriseApi';
 
 export default function SmartAlertsCenter() {
@@ -22,30 +22,27 @@ export default function SmartAlertsCenter() {
   const filtered = severityFilter === 'ALL' ? alerts : alerts.filter((a) => a.severity === severityFilter);
 
   return (
-    <div className="p-6 space-y-6 max-w-7xl mx-auto">
+    <div className="max-w-7xl mx-auto space-y-6">
       {/* Header */}
-      <div className="bg-[#493326] p-6 rounded-2xl text-white shadow-card flex justify-between items-center">
+      <div className="bg-[#493326] p-6 rounded-2xl text-white shadow-card flex justify-between items-center border border-[#3A271C]">
         <div>
-          <div className="flex items-center gap-2 text-[#D7BE9D] font-semibold mb-1 text-sm uppercase">
-            <Bell className="w-4 h-4" /> Proactive Risk Warning Radar
-          </div>
-          <h1 className="text-3xl font-extrabold">Smart Alerts & Early Risk Warning Center</h1>
-          <p className="text-[#FAF7F1]/85 text-sm mt-1">
-            Automated scanning system to flag early default risks, savings declines, and policy breaches before escalation.
+          <h1 className="text-2xl sm:text-3xl font-bold text-white">Smart Alerts &amp; Early Risk Warning Center</h1>
+          <p className="text-[#FAF7F1] text-sm mt-1">
+            Automated scanning to flag early default risks, savings declines, and policy breaches before escalation.
           </p>
         </div>
       </div>
 
       {/* Filter Tabs */}
-      <div className="flex gap-2 border-b pb-3">
+      <div className="flex gap-2 border-b border-[#E8E1D8] dark:border-ink-700 pb-3">
         {['ALL', 'CRITICAL', 'WARNING', 'INFO'].map((sev) => (
           <button
             key={sev}
             onClick={() => setSeverityFilter(sev)}
-            className={`px-4 py-2 rounded-xl text-xs font-extrabold transition ${
+            className={`px-4 py-2 rounded-xl text-xs font-semibold transition-colors ${
               severityFilter === sev
-                ? 'bg-[#493326] text-white shadow-sm'
-                : 'bg-white border border-[#E8E1D8] text-[#292521] hover:bg-[#FAF7F1]'
+                ? 'bg-[#493326] text-white'
+                : 'bg-white dark:bg-ink-800 border border-[#E8E1D8] dark:border-ink-700 text-[#292521] dark:text-ink-200 hover:bg-[#FAF7F1] dark:hover:bg-ink-700'
             }`}
           >
             {sev}
@@ -56,25 +53,19 @@ export default function SmartAlertsCenter() {
       {/* Alerts Feed */}
       <div className="space-y-4">
         {filtered.length === 0 ? (
-          <div className="p-8 rounded-2xl border border-[#E8E1D8] bg-white text-center text-sm text-[#746C64]">
+          <div className="p-8 rounded-2xl border border-[#E8E1D8] dark:border-ink-700 bg-white dark:bg-ink-800 text-center text-sm text-[#746C64] dark:text-ink-300">
             No active risk alerts detected.
           </div>
         ) : (
           filtered.map((alt) => (
           <div
             key={alt.id}
-            className={`p-5 rounded-2xl border bg-white shadow-sm flex flex-col md:flex-row justify-between items-start md:items-center gap-4 ${
-              alt.severity === 'CRITICAL'
-                ? 'border-[#B42318]/40 border-l-8 border-l-[#B42318]'
-                : alt.severity === 'WARNING'
-                ? 'border-[#B7791F]/40 border-l-8 border-l-[#B7791F]'
-                : 'border-[#52677A]/40 border-l-8 border-l-[#52677A]'
-            }`}
+            className="p-5 rounded-2xl border border-[#E8E1D8] dark:border-ink-700 bg-white dark:bg-ink-800 shadow-card flex flex-col md:flex-row justify-between items-start md:items-center gap-4"
           >
             <div className="space-y-1">
               <div className="flex items-center gap-2">
                 <span
-                  className={`px-2.5 py-0.5 rounded text-xs font-black uppercase ${
+                  className={`px-2.5 py-0.5 rounded text-xs font-semibold uppercase ${
                     alt.severity === 'CRITICAL'
                       ? 'bg-danger-light text-danger'
                       : alt.severity === 'WARNING'
@@ -84,13 +75,15 @@ export default function SmartAlertsCenter() {
                 >
                   {alt.severity}
                 </span>
-                <span className="text-xs text-[#746C64] font-medium">
+                <span className="text-xs text-[#746C64] dark:text-ink-300 font-medium tabular-nums">
                   {new Date(alt.createdAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                 </span>
               </div>
-              <h3 className="text-lg font-bold text-[#292521]">{alt.title}</h3>
-              <p className="text-xs text-[#746C64] font-medium">{alt.details}</p>
-              <p className="text-xs text-[#746C64] italic mt-1">Suggested Action: {alt.suggestedAction}</p>
+              <h3 className="text-lg font-bold text-[#292521] dark:text-ivory">{alt.title}</h3>
+              <p className="text-xs text-[#746C64] dark:text-ink-300 font-medium">{alt.details}</p>
+              <p className="text-xs text-[#746C64] dark:text-ink-300 mt-1">
+                <span className="font-semibold text-[#292521] dark:text-ink-100">Suggested Action:</span> {alt.suggestedAction}
+              </p>
             </div>
 
             <div className="flex items-center gap-3">
@@ -101,7 +94,7 @@ export default function SmartAlertsCenter() {
               ) : (
                 <button
                   onClick={() => handleResolve(alt.id)}
-                  className="px-4 py-2 bg-[#493326] hover:bg-[#3A281E] text-white font-bold text-xs rounded-xl shadow transition"
+                  className="px-4 py-2 bg-[#493326] hover:bg-[#5E4232] text-white font-semibold text-xs rounded-xl transition-colors"
                 >
                   Take Action / Resolve
                 </button>

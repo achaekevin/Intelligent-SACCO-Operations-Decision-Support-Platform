@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { useSelector, useDispatch } from 'react-redux'
-import { Menu, Sun, Moon, Bell, LogOut, User, Settings, Search } from 'lucide-react'
+import { Menu, Sun, Moon, Bell, LogOut, User, Settings, Search, KeyRound } from 'lucide-react'
 import { toggleMobileSidebar, toggleTheme } from '../../redux/slices/uiSlice'
 import { useAuth } from '../../hooks/useAuth'
 import { ROLE_LABELS } from '../../constants/roles'
@@ -29,11 +29,11 @@ const Navbar = () => {
           <Menu size={22} />
         </button>
         <div className="hidden md:flex items-center gap-2 bg-[#FAF7F1] border border-[#E8E1D8] dark:bg-ink-700/50 dark:border-ink-600 rounded-lg px-3 py-2 w-full max-w-sm">
-          <Search size={16} className="text-[#746C64]" />
+          <Search size={16} className="text-[#746C64] dark:text-ink-300" />
           <input
             type="text"
             placeholder="Search members, loans, transactions..."
-            className="bg-transparent text-sm outline-none w-full placeholder:text-[#746C64] text-[#292521] dark:text-ink-100"
+            className="bg-transparent text-sm outline-none w-full placeholder:text-[#746C64] dark:placeholder:text-ink-300 text-[#292521] dark:text-ink-100"
           />
         </div>
       </div>
@@ -62,13 +62,13 @@ const Navbar = () => {
             <div className="absolute right-0 mt-2 w-80 bg-white dark:bg-ink-800 rounded-xl shadow-card-hover border border-[#E8E1D8] dark:border-ink-700 overflow-hidden">
               <div className="px-4 py-3 border-b border-[#E8E1D8] dark:border-ink-700 flex items-center justify-between bg-[#FAF7F1] dark:bg-ink-900/40">
                 <span className="font-semibold text-sm text-[#292521] dark:text-ivory">Notifications</span>
-                <span className="text-xs text-[#79563F] font-medium">{unread} unread</span>
+                <span className="text-xs text-[#79563F] dark:text-[#D7BE9D] font-medium">{unread} unread</span>
               </div>
               <div className="max-h-72 overflow-y-auto">
                 {notifications.slice(0, 5).map((n) => (
                   <div key={n.id} className="px-4 py-3 border-b border-[#E8E1D8] dark:border-ink-700/60 hover:bg-[#FAF7F1] dark:hover:bg-ink-700/40">
                     <p className="text-sm font-medium text-[#292521] dark:text-ivory">{n.title}</p>
-                    <p className="text-xs text-[#746C64] mt-0.5">{n.date}</p>
+                    <p className="text-xs text-[#746C64] dark:text-ink-300 mt-0.5">{n.date}</p>
                   </div>
                 ))}
               </div>
@@ -92,7 +92,7 @@ const Navbar = () => {
             </div>
             <div className="hidden md:block text-left">
               <p className="text-sm font-medium text-[#292521] dark:text-ivory leading-tight">{user?.name}</p>
-              <p className="text-xs text-[#746C64] leading-tight">{ROLE_LABELS[user?.role]}</p>
+              <p className="text-xs text-[#746C64] dark:text-ink-300 leading-tight">{ROLE_LABELS[user?.role]}</p>
             </div>
           </button>
           {profileOpen && (
@@ -107,8 +107,7 @@ const Navbar = () => {
                 onClick={() => { navigate('/profile/change-password'); setProfileOpen(false) }}
                 className="w-full flex items-center gap-2 px-4 py-2 text-sm text-[#292521] dark:text-ink-100 hover:bg-[#FAF7F1] dark:hover:bg-ink-700/50"
               >
-                <Settings size={16} className="hidden" />
-                <span className="flex items-center gap-2">🔑 Change Password</span>
+                <KeyRound size={16} /> Change Password
               </button>
               <button
                 onClick={() => { navigate('/settings'); setProfileOpen(false) }}

@@ -45,7 +45,7 @@ const FEATURES = [
   {
     index: '03',
     highlight: '9-Factor Eligibility',
-    title: 'Intelligent Loan Management',
+    title: 'Loan & Credit Management',
     icon: FileCheck2,
     image: '/assets/feature-loan-management.webp',
     imageAlt: 'African business owner and credit officers reviewing loan application documentation',
@@ -111,13 +111,6 @@ const PLATFORM_BENEFITS = [
       'Surface portfolio-at-risk trends, liquidity positions, and branch performance comparisons before delinquency impacts capital.',
   },
 ];
-
-const REVEAL_PROPS = {
-  initial: { opacity: 0, y: 14 },
-  whileInView: { opacity: 1, y: 0 },
-  viewport: { once: true, amount: 0.2 },
-  transition: { duration: 0.45, ease: [0.22, 1, 0.36, 1] },
-};
 
 const HERO_SLIDES = [
   {
@@ -290,26 +283,14 @@ const LandingPage = () => {
 
             {/* Foreground Hero Copy Overlaid Above Animations */}
             <div className="relative z-20 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 w-full">
-              <motion.div
-                initial={{ opacity: 0, y: 16 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }}
-                className="max-w-2xl space-y-6"
-              >
-                  <div className="inline-flex items-center gap-2.5">
-                    <span className="w-6 h-[1.5px] bg-[#D7BE9D] shrink-0" aria-hidden="true" />
-                    <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#FAF7F1] font-medium">
-                      Intelligent SACCO Operations &amp; Decision Support
-                    </span>
-                  </div>
-
+              <div className="max-w-2xl space-y-6">
                   <h1 className="font-display text-3xl sm:text-4xl lg:text-[2.85rem] font-semibold tracking-tight text-white leading-[1.13] [text-shadow:0_2px_12px_rgba(25,18,14,0.65)]">
-                    Cooperative banking clarity, engineered for modern SACCOs.
+                    Member savings, credit, and ledgers in one cooperative system.
                   </h1>
 
                   <p className="text-base sm:text-lg text-[#FAF7F1] leading-relaxed max-w-xl [text-shadow:0_1px_8px_rgba(25,18,14,0.6)]">
-                    Unify member records, savings ledgers, automated loan eligibility, and
-                    executive portfolio analytics in one disciplined financial operating system.
+                    Manage member registration, share capital, 9-factor loan eligibility, and
+                    multi-branch double-entry accounting from one shared record.
                   </p>
 
                   {/* Primary & Secondary Actions */}
@@ -369,7 +350,7 @@ const LandingPage = () => {
                       ))}
                     </div>
                   </div>
-              </motion.div>
+              </div>
             </div>
           </section>
 
@@ -379,35 +360,24 @@ const LandingPage = () => {
             className="scroll-mt-20 py-20 sm:py-24 bg-[#FAF7F1] border-b border-[#E8E1D8]"
           >
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-              <motion.div {...REVEAL_PROPS} className="max-w-2xl mb-12">
-                <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#79563F] font-medium">
-                  Core Capabilities
-                </span>
-                <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-[#292521] mt-2">
-                  Four pillars of disciplined cooperative finance
+              <div className="max-w-2xl mb-12">
+                <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-[#292521]">
+                  Core SACCO operational modules
                 </h2>
                 <p className="text-sm sm:text-base text-[#746C64] mt-3 leading-relaxed">
-                  Purpose-built modules that connect daily counter operations directly to credit
-                  governance and board-level reporting.
+                  Daily counter transactions connected directly to credit appraisal, audit trails,
+                  and branch-level financial reporting.
                 </p>
-              </motion.div>
+              </div>
 
-              {/* Hairline-divided 2x2 Architectural Grid with Selective Glass Surfaces */}
-              <motion.div
-                {...REVEAL_PROPS}
-                className="grid grid-cols-1 md:grid-cols-2 gap-px bg-[#E8E1D8] border border-[#E8E1D8] rounded-lg overflow-hidden"
-              >
-                {FEATURES.map((feature, idx) => {
+              {/* Hairline-divided 2x2 Architectural Grid */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-px bg-[#E8E1D8] border border-[#E8E1D8] rounded-lg overflow-hidden">
+                {FEATURES.map((feature) => {
                   const Icon = feature.icon;
-                  const usePhotoGlassPill = idx % 2 === 0;
                   return (
                     <div
                       key={feature.title}
-                      className={`p-7 sm:p-9 flex flex-col justify-between gap-6 transition-colors ${
-                        usePhotoGlassPill
-                          ? 'bg-white hover:bg-[#FAF7F1]'
-                          : 'bg-[#FAF7F1]/75 hover:bg-white'
-                      }`}
+                      className="p-7 sm:p-9 flex flex-col justify-between gap-6 transition-colors bg-white hover:bg-[#FAF7F1]"
                     >
                       <div className="space-y-4">
                         <div className="flex items-center justify-between">
@@ -424,35 +394,29 @@ const LandingPage = () => {
                             loading="lazy"
                             decoding="async"
                           />
-                          {usePhotoGlassPill && (
-                            <span className="landing-glass-pill absolute bottom-2.5 left-2.5 px-2.5 py-1 rounded text-[11px] font-mono font-medium text-[#292521]">
-                              {feature.highlight}
-                            </span>
-                          )}
                         </div>
                         <div>
-                          <h3 className="font-display text-lg font-semibold text-[#292521]">
-                            {feature.title}
-                          </h3>
+                          <div className="flex items-center justify-between gap-2">
+                            <h3 className="font-display text-lg font-semibold text-[#292521]">
+                              {feature.title}
+                            </h3>
+                            <span className="px-2 py-0.5 rounded bg-[#FAF7F1] border border-[#E8E1D8] text-[11px] font-mono text-[#79563F] shrink-0">
+                              {feature.highlight}
+                            </span>
+                          </div>
                           <p className="text-sm text-[#746C64] leading-relaxed mt-2">
                             {feature.description}
                           </p>
                         </div>
                       </div>
 
-                      <div
-                        className={`pt-4 border-t font-mono text-[11px] text-[#746C64] ${
-                          usePhotoGlassPill
-                            ? 'border-[#E8E1D8]'
-                            : 'border-[#D7BE9D]/60 px-3 py-2 -mx-3 -mb-2 rounded bg-[#FAF7F1]/80'
-                        }`}
-                      >
+                      <div className="pt-4 border-t border-[#E8E1D8] font-mono text-[11px] text-[#746C64]">
                         {feature.meta}
                       </div>
                     </div>
                   );
                 })}
-              </motion.div>
+              </div>
             </div>
           </section>
 
@@ -462,19 +426,13 @@ const LandingPage = () => {
             className="scroll-mt-20 py-20 sm:py-24 bg-[#F8F6F2] border-b border-[#E8E1D8]"
           >
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-              <motion.div {...REVEAL_PROPS} className="max-w-2xl mb-14">
-                <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#79563F] font-medium">
-                  Operational Flow
-                </span>
-                <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-[#292521] mt-2">
+              <div className="max-w-2xl mb-14">
+                <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-[#292521]">
                   How the platform works across your SACCO
                 </h2>
-              </motion.div>
+              </div>
 
-              <motion.div
-                {...REVEAL_PROPS}
-                className="grid grid-cols-1 md:grid-cols-3 gap-8 md:gap-0 relative"
-              >
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-8 md:gap-0 relative">
                 {HOW_IT_WORKS_STEPS.map((item, idx) => (
                   <div
                     key={item.step}
@@ -496,7 +454,7 @@ const LandingPage = () => {
                     </p>
                   </div>
                 ))}
-              </motion.div>
+              </div>
             </div>
           </section>
 
@@ -506,27 +464,18 @@ const LandingPage = () => {
             className="scroll-mt-20 py-16 sm:py-20 bg-[#F1ECE4] border-b border-[#E8E1D8]"
           >
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-              <motion.div
-                {...REVEAL_PROPS}
-                className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10"
-              >
+              <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10">
                 <div>
-                  <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#79563F] font-medium">
-                    Platform Telemetry
-                  </span>
-                  <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-[#292521] mt-2">
-                    Live institutional figures, updated from core ledgers
+                  <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-[#292521]">
+                    Live institutional figures from core ledgers
                   </h2>
                 </div>
                 <p className="font-mono text-xs text-[#746C64]">
                   {publicStats.organizationName || 'Imara SACCO'} · Real-time ledger feed
                 </p>
-              </motion.div>
+              </div>
 
-              <motion.div
-                {...REVEAL_PROPS}
-                className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5"
-              >
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
                 {[
                   {
                     label: 'Member Savings Base',
@@ -559,7 +508,7 @@ const LandingPage = () => {
                 ].map((stat) => (
                   <div
                     key={stat.label}
-                    className="landing-glass-stat rounded-lg p-5 sm:p-6 shadow-[0_6px_18px_rgba(73,51,38,0.05)]"
+                    className="bg-white border border-[#E8E1D8] rounded-lg p-5 sm:p-6 shadow-card"
                   >
                     <p className="font-mono text-[11px] uppercase tracking-[0.1em] text-[#746C64]">
                       {stat.label}
@@ -570,7 +519,7 @@ const LandingPage = () => {
                     <p className="mt-2 text-xs text-[#79563F] font-medium">{stat.detail}</p>
                   </div>
                 ))}
-              </motion.div>
+              </div>
             </div>
           </section>
 
@@ -582,18 +531,15 @@ const LandingPage = () => {
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
                 {/* Left Editorial Narrative & Architectural Image */}
-                <motion.div {...REVEAL_PROPS} className="lg:col-span-5 space-y-6">
+                <div className="lg:col-span-5 space-y-6">
                   <div>
-                    <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#79563F] font-medium">
-                      About &amp; Platform Benefits
-                    </span>
-                    <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-[#292521] mt-2">
+                    <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-[#292521]">
                       Built for institutional accountability and steady member growth.
                     </h2>
                     <p className="text-sm sm:text-base text-[#746C64] leading-relaxed mt-3">
-                      Imara SACCO combines core cooperative banking ledgers with proactive risk
-                      intelligence, giving administrators, managers, loan officers, and accountants one
-                      verifiable operational record.
+                      Imara SACCO combines core cooperative banking ledgers with portfolio monitoring,
+                      giving administrators, managers, loan officers, and accountants one verifiable
+                      operational record.
                     </p>
                   </div>
 
@@ -605,18 +551,15 @@ const LandingPage = () => {
                       loading="lazy"
                       decoding="async"
                     />
-                    <figcaption className="landing-glass-pill px-4 py-3 border-t border-[#E8E1D8] flex items-center justify-between text-xs text-[#746C64]">
+                    <figcaption className="bg-[#FAF7F1] px-4 py-3 border-t border-[#E8E1D8] flex items-center justify-between text-xs text-[#746C64]">
                       <span>Cooperative member assembly</span>
                       <span className="font-mono text-[#79563F]">SASRA-aligned governance</span>
                     </figcaption>
                   </figure>
-                </motion.div>
+                </div>
 
                 {/* Right Benefits List */}
-                <motion.div
-                  {...REVEAL_PROPS}
-                  className="lg:col-span-7 border-t border-[#E8E1D8] divide-y divide-[#E8E1D8]"
-                >
+                <div className="lg:col-span-7 border-t border-[#E8E1D8] divide-y divide-[#E8E1D8]">
                   {PLATFORM_BENEFITS.map((benefit) => (
                     <div
                       key={benefit.title}
@@ -638,8 +581,7 @@ const LandingPage = () => {
                       </div>
                     </div>
                   ))}
-
-                </motion.div>
+                </div>
               </div>
             </div>
           </section>

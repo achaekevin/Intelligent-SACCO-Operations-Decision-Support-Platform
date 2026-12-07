@@ -13,8 +13,8 @@ const StubPage = ({ title, subtitle, sections = [] }) => (
       <div className="w-12 h-12 rounded-xl bg-[#FAF7F1] border border-[#E8E1D8] dark:bg-ink-700 dark:border-ink-600 flex items-center justify-center mx-auto mb-4">
         <Construction size={22} className="text-[#79563F] dark:text-[#D7BE9D]" />
       </div>
-      <h3 className="font-semibold text-[#292521] dark:text-ivory">Module scaffolded — content coming next</h3>
-      <p className="text-sm text-[#746C64] dark:text-ink-400 mt-1.5 max-w-md mx-auto">
+      <h3 className="font-semibold text-[#292521] dark:text-ivory">Module scaffolded: content pending</h3>
+      <p className="text-sm text-[#746C64] dark:text-ink-300 mt-1.5 max-w-md mx-auto">
         Routing, sidebar access, and layout are already wired up for this page. Build it out using the same
         DataTable / StatCard / ChartCard / form patterns used in Members and Loans.
       </p>

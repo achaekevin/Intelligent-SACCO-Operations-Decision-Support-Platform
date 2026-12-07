@@ -11,7 +11,7 @@ export const FormField = ({ label, error, children, required }) => (
 )
 
 const baseInputClass =
-  'w-full px-3.5 py-2.5 rounded-lg border bg-white dark:bg-ink-700/40 text-sm text-[#292521] dark:text-ink-100 placeholder:text-[#746C64] outline-none transition-all duration-200 hover:border-[#D7BE9D] dark:hover:border-ink-500 focus:border-[#79563F] focus:ring-2 focus:ring-[#D7BE9D]/40 dark:focus:ring-bronze-800'
+  'w-full px-3.5 py-2.5 rounded-lg border bg-white dark:bg-ink-800 text-sm text-[#292521] dark:text-ink-100 placeholder:text-[#746C64] dark:placeholder:text-ink-300 outline-none transition-colors duration-200 hover:border-[#D7BE9D] dark:hover:border-ink-500 focus:border-[#79563F] focus:ring-2 focus:ring-[#D7BE9D]/40 dark:focus:ring-bronze-800'
 
 export const TextInput = ({ register, name, error, ...rest }) => (
   <input

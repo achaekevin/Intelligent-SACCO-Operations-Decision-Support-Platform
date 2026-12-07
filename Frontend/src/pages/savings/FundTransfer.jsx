@@ -342,11 +342,11 @@ const FundTransfer = () => {
               )}
 
               {selectedSender && (
-                <div className="p-3 bg-success-light dark:bg-green-900/20 rounded-lg border border-[#287A52]/25 dark:border-green-800">
-                  <div className="text-sm font-medium text-[#292521] dark:text-green-100">
+                <div className="p-3 bg-[#FAF7F1] dark:bg-ink-900/60 rounded-lg border border-[#E8E1D8] dark:border-ink-700">
+                  <div className="text-sm font-medium text-[#292521] dark:text-ivory">
                     {selectedSender.fullName}
                   </div>
-                  <div className="text-xs text-success dark:text-green-300">
+                  <div className="text-xs text-success dark:text-[#4ADE80]">
                     {selectedSender.memberNumber}
                   </div>
                   <button
@@ -539,11 +539,11 @@ const FundTransfer = () => {
               )}
 
               {selectedReceiver && (
-                <div className="p-3 bg-success-light dark:bg-green-900/20 rounded-lg border border-[#287A52]/25 dark:border-green-800">
-                  <div className="text-sm font-medium text-[#292521] dark:text-green-100">
+                <div className="p-3 bg-[#FAF7F1] dark:bg-ink-900/60 rounded-lg border border-[#E8E1D8] dark:border-ink-700">
+                  <div className="text-sm font-medium text-[#292521] dark:text-ivory">
                     {selectedReceiver.fullName}
                   </div>
-                  <div className="text-xs text-success dark:text-green-300">
+                  <div className="text-xs text-success dark:text-[#4ADE80]">
                     {selectedReceiver.memberNumber}
                   </div>
                   <button

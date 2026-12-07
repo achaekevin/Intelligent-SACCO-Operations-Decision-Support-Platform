@@ -477,12 +477,12 @@ const GuarantorList = () => {
             )}
 
             {selectedMember && !memberSearch.includes(selectedMember.memberNumber) && (
-              <div className="mt-2 p-3 bg-success-light border border-[#287A52]/25 rounded-lg">
-                <div className="font-medium text-[#292521]">
+              <div className="mt-2 p-3 bg-[#FAF7F1] dark:bg-ink-900/60 border border-[#E8E1D8] dark:border-ink-700 rounded-lg">
+                <div className="font-medium text-[#292521] dark:text-ivory">
                   Selected: {selectedMember.firstName} {selectedMember.lastName}
                 </div>
                 <div className="text-sm text-success">
-                  {selectedMember.memberNumber} • {selectedMember.email}
+                  {selectedMember.memberNumber} · {selectedMember.email}
                 </div>
               </div>
             )}
@@ -511,14 +511,12 @@ const GuarantorList = () => {
 
           {/* Validation Info */}
           {selectedMember && selectedLoan && (
-            <div className="p-4 bg-[#FAF7F1] border border-[#D7BE9D] rounded-lg">
-              <h4 className="font-medium text-[#493326] mb-2">Validation</h4>
-              <p className="text-sm text-[#746C64]">
-                ✓ Guarantor will be validated against their savings balance
-              </p>
-              <p className="text-sm text-[#746C64]">
-                ✓ Guaranteed amount cannot exceed guarantor's available savings
-              </p>
+            <div className="p-4 bg-[#FAF7F1] dark:bg-ink-900/60 border border-[#E8E1D8] dark:border-ink-700 rounded-lg">
+              <h4 className="font-medium text-[#493326] dark:text-[#D7BE9D] mb-2">Validation</h4>
+              <ul className="list-disc pl-4 space-y-1 text-sm text-[#746C64] dark:text-ink-300">
+                <li>Guarantor will be validated against their savings balance.</li>
+                <li>Guaranteed amount cannot exceed guarantor&apos;s available savings.</li>
+              </ul>
             </div>
           )}
 

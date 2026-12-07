@@ -187,8 +187,7 @@ const RegisterMember = () => {
 
       toast.success(`Member ${memberNumber} registered successfully! Login credentials have been sent to ${data.email}`, { 
         id: loadingToast,
-        duration: 5000,
-        icon: '✅'
+        duration: 5000
       });
       
       dispatch(fetchMembers());

@@ -44,40 +44,37 @@ export default function AccountantDashboard() {
   }, []);
 
   return (
-    <div className="p-6 space-y-6 max-w-7xl mx-auto">
-      {/* Hero Header */}
+    <div className="max-w-7xl mx-auto space-y-6">
+      {/* Header Banner */}
       <div className="bg-[#493326] p-6 rounded-2xl text-white shadow-card flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border border-[#3A271C]">
         <div>
-          <span className="px-3 py-1 bg-[#79563F] text-[#FAF7F1] border border-[#D7BE9D]/40 text-xs font-bold uppercase rounded-full">
-            Financial &amp; Accounting Desk
-          </span>
-          <h1 className="text-2xl sm:text-3xl font-extrabold mt-2 text-white">Accountant Financial Control Dashboard</h1>
-          <p className="text-[#FAF7F1]/85 text-sm mt-1">
+          <h1 className="text-2xl sm:text-3xl font-bold text-white">Accountant Financial Control Dashboard</h1>
+          <p className="text-[#FAF7F1] text-sm mt-1">
             Cash position monitoring, general ledger journals, liquidity ratios, and revenue analysis.
           </p>
         </div>
         <div className="flex flex-wrap gap-2 shrink-0">
           <button
             onClick={() => navigate('/accounting/journals')}
-            className="px-4 py-2 bg-[#FAF7F1] hover:bg-white text-[#493326] font-bold text-xs rounded-xl transition"
+            className="px-4 py-2 bg-[#FAF7F1] hover:bg-white text-[#493326] font-semibold text-xs rounded-xl transition-colors"
           >
             Journals &amp; Reversals
           </button>
           <button
             onClick={() => navigate('/accounting/reconciliations')}
-            className="px-4 py-2 bg-[#79563F] hover:bg-[#614432] border border-[#D7BE9D]/40 text-[#FAF7F1] font-bold text-xs rounded-xl transition"
+            className="px-4 py-2 bg-[#79563F] hover:bg-[#614432] border border-[#D7BE9D]/40 text-[#FAF7F1] font-semibold text-xs rounded-xl transition-colors"
           >
             Bank / M-Pesa Recon
           </button>
           <button
             onClick={() => navigate('/loans')}
-            className="px-4 py-2 bg-[#79563F] hover:bg-[#614432] border border-[#D7BE9D]/40 text-[#FAF7F1] font-bold text-xs rounded-xl transition"
+            className="px-4 py-2 bg-[#79563F] hover:bg-[#614432] border border-[#D7BE9D]/40 text-[#FAF7F1] font-semibold text-xs rounded-xl transition-colors"
           >
             Disburse Approved Loans
           </button>
           <button
             onClick={() => navigate('/accounting/trial-balance')}
-            className="px-4 py-2 bg-[#79563F] hover:bg-[#614432] border border-[#D7BE9D]/40 text-[#FAF7F1] font-bold text-xs rounded-xl transition"
+            className="px-4 py-2 bg-[#79563F] hover:bg-[#614432] border border-[#D7BE9D]/40 text-[#FAF7F1] font-semibold text-xs rounded-xl transition-colors"
           >
             Trial Balance
           </button>
@@ -86,60 +83,60 @@ export default function AccountantDashboard() {
 
       {/* Financial Metrics Cards */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white p-5 rounded-2xl border border-[#E8E1D8] shadow-card space-y-1">
-          <div className="flex justify-between items-center text-xs text-[#746C64] font-extrabold uppercase">
+        <div className="bg-white dark:bg-ink-800 p-5 rounded-2xl border border-[#E8E1D8] dark:border-ink-700 shadow-card space-y-1">
+          <div className="flex justify-between items-center text-xs text-[#746C64] dark:text-ink-300 font-semibold uppercase tracking-wide">
             <span>Net Cash Position</span>
-            <Wallet className="w-4 h-4 text-[#493326]" />
+            <Wallet className="w-4 h-4 text-[#493326] dark:text-[#D7BE9D]" />
           </div>
-          <p className="text-2xl font-black text-[#292521]">
+          <p className="text-2xl font-display font-bold text-[#292521] dark:text-ivory tabular-nums">
             {loading ? '—' : formatKES(cashMetrics.totalCashPosition || 0)}
           </p>
-          <p className="text-xs text-[#746C64] font-semibold flex items-center gap-1">
-            <ArrowUpRight className="w-3.5 h-3.5 text-[#79563F]" /> Savings minus active loan book
+          <p className="text-xs text-[#746C64] dark:text-ink-300 font-medium flex items-center gap-1">
+            <ArrowUpRight className="w-3.5 h-3.5 text-[#79563F] dark:text-[#D7BE9D]" /> Savings minus active loan book
           </p>
         </div>
 
-        <div className="bg-white p-5 rounded-2xl border border-[#E8E1D8] shadow-card space-y-1">
-          <div className="flex justify-between items-center text-xs text-[#746C64] font-extrabold uppercase">
+        <div className="bg-white dark:bg-ink-800 p-5 rounded-2xl border border-[#E8E1D8] dark:border-ink-700 shadow-card space-y-1">
+          <div className="flex justify-between items-center text-xs text-[#746C64] dark:text-ink-300 font-semibold uppercase tracking-wide">
             <span>Monthly Net Surplus</span>
-            <DollarSign className="w-4 h-4 text-[#287A52]" />
+            <DollarSign className="w-4 h-4 text-[#287A52] dark:text-[#4ADE80]" />
           </div>
-          <p className="text-2xl font-black text-[#292521]">
+          <p className="text-2xl font-display font-bold text-[#292521] dark:text-ivory tabular-nums">
             {loading ? '—' : formatKES(cashMetrics.monthlyNetProfit || 0)}
           </p>
-          <p className="text-xs text-[#746C64] font-semibold">
+          <p className="text-xs text-[#746C64] dark:text-ink-300 font-medium tabular-nums">
             Income: {formatKES(cashMetrics.monthlyIncome || 0)}
           </p>
         </div>
 
-        <div className="bg-white p-5 rounded-2xl border border-[#E8E1D8] shadow-card space-y-1">
-          <div className="flex justify-between items-center text-xs text-[#746C64] font-extrabold uppercase">
+        <div className="bg-white dark:bg-ink-800 p-5 rounded-2xl border border-[#E8E1D8] dark:border-ink-700 shadow-card space-y-1">
+          <div className="flex justify-between items-center text-xs text-[#746C64] dark:text-ink-300 font-semibold uppercase tracking-wide">
             <span>Operating Expenses (MTD)</span>
-            <ArrowDownLeft className="w-4 h-4 text-[#B42318]" />
+            <ArrowDownLeft className="w-4 h-4 text-[#B42318] dark:text-[#F87171]" />
           </div>
-          <p className="text-2xl font-black text-[#292521]">
+          <p className="text-2xl font-display font-bold text-[#292521] dark:text-ivory tabular-nums">
             {loading ? '—' : formatKES(cashMetrics.operatingExpenses || 0)}
           </p>
-          <p className="text-xs text-[#746C64] font-semibold">Recorded expenses this month</p>
+          <p className="text-xs text-[#746C64] dark:text-ink-300 font-medium">Recorded expenses this month</p>
         </div>
 
-        <div className="bg-white p-5 rounded-2xl border border-[#E8E1D8] shadow-card space-y-1">
-          <div className="flex justify-between items-center text-xs text-[#746C64] font-extrabold uppercase">
+        <div className="bg-white dark:bg-ink-800 p-5 rounded-2xl border border-[#E8E1D8] dark:border-ink-700 shadow-card space-y-1">
+          <div className="flex justify-between items-center text-xs text-[#746C64] dark:text-ink-300 font-semibold uppercase tracking-wide">
             <span>Liquidity Ratio</span>
-            <Landmark className="w-4 h-4 text-[#79563F]" />
+            <Landmark className="w-4 h-4 text-[#79563F] dark:text-[#D7BE9D]" />
           </div>
-          <p className="text-2xl font-black text-[#292521]">
+          <p className="text-2xl font-display font-bold text-[#292521] dark:text-ivory tabular-nums">
             {loading ? '—' : `${Number(cashMetrics.liquidityRatio || 0)}%`}
           </p>
-          <p className="text-xs text-[#79563F] font-semibold">Statutory floor &gt;= 20.0%</p>
+          <p className="text-xs text-[#79563F] dark:text-[#D7BE9D] font-medium">Statutory floor &gt;= 20.0%</p>
         </div>
       </div>
 
       {/* Cash Flow Chart & Journal Activity */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-        <div className="lg:col-span-2 bg-white p-6 rounded-2xl border border-[#E8E1D8] shadow-card space-y-4">
-          <h3 className="text-md font-bold text-[#292521] border-b border-[#E8E1D8] pb-2 flex items-center gap-2">
-            <BarChart3 className="w-5 h-5 text-[#79563F]" /> Income vs Expenses Monthly Performance
+        <div className="lg:col-span-2 bg-white dark:bg-ink-800 p-6 rounded-2xl border border-[#E8E1D8] dark:border-ink-700 shadow-card space-y-4">
+          <h3 className="text-base font-bold text-[#292521] dark:text-ivory border-b border-[#E8E1D8] dark:border-ink-700 pb-2 flex items-center gap-2">
+            <BarChart3 className="w-5 h-5 text-[#79563F] dark:text-[#D7BE9D]" /> Income vs Expenses Monthly Performance
           </h3>
           <div className="h-64">
             <ResponsiveContainer width="100%" height="100%">
@@ -156,21 +153,21 @@ export default function AccountantDashboard() {
         </div>
 
         {/* Ledger Summary Card */}
-        <div className="bg-white p-6 rounded-2xl border border-[#E8E1D8] shadow-card space-y-4">
-          <h3 className="text-md font-bold text-[#292521] border-b border-[#E8E1D8] pb-2 flex items-center gap-2">
-            <FileText className="w-5 h-5 text-[#79563F]" /> Recent General Ledger Postings
+        <div className="bg-white dark:bg-ink-800 p-6 rounded-2xl border border-[#E8E1D8] dark:border-ink-700 shadow-card space-y-4">
+          <h3 className="text-base font-bold text-[#292521] dark:text-ivory border-b border-[#E8E1D8] dark:border-ink-700 pb-2 flex items-center gap-2">
+            <FileText className="w-5 h-5 text-[#79563F] dark:text-[#D7BE9D]" /> Recent General Ledger Postings
           </h3>
           {recentJournals.length === 0 ? (
-            <p className="text-xs text-[#746C64] py-6 text-center">No journal entries posted yet.</p>
+            <p className="text-xs text-[#746C64] dark:text-ink-300 py-6 text-center">No journal entries posted yet.</p>
           ) : (
             <div className="space-y-3">
               {recentJournals.map((j) => (
-                <div key={j.id} className="p-3 rounded-xl bg-[#FAF7F1] border border-[#E8E1D8] space-y-1">
+                <div key={j.id} className="p-3 rounded-xl bg-[#FAF7F1] dark:bg-ink-900/60 border border-[#E8E1D8] dark:border-ink-700 space-y-1">
                   <div className="flex justify-between items-center text-xs">
-                    <span className="font-mono text-[#746C64]">{j.reference || j.id}</span>
-                    <span className="text-[11px] text-[#746C64]">{formatDate(j.date)}</span>
+                    <span className="font-mono text-[#746C64] dark:text-ink-300">{j.reference || j.id}</span>
+                    <span className="text-[11px] text-[#746C64] dark:text-ink-300">{formatDate(j.date)}</span>
                   </div>
-                  <p className="text-xs font-bold text-[#292521]">{j.description}</p>
+                  <p className="text-xs font-semibold text-[#292521] dark:text-ivory">{j.description}</p>
                 </div>
               ))}
             </div>

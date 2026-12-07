@@ -70,7 +70,7 @@ const ProfitAndLoss = () => {
           <div className="space-y-2 text-sm">
             {(data.income || []).map((a) => (
               <div key={a.id} className="flex justify-between p-2 border-b">
-                <span>{a.code} — {a.name}</span>
+                <span>{a.code} - {a.name}</span>
                 <span className="font-bold">{formatKES(a.balance)}</span>
               </div>
             ))}
@@ -80,7 +80,7 @@ const ProfitAndLoss = () => {
           <div className="space-y-2 text-sm">
             {(data.expenses || []).map((a) => (
               <div key={a.id} className="flex justify-between p-2 border-b">
-                <span>{a.code} — {a.name}</span>
+                <span>{a.code} - {a.name}</span>
                 <span className="font-bold">{formatKES(a.balance)}</span>
               </div>
             ))}

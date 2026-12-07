@@ -230,11 +230,11 @@ const Withdrawals = () => {
 
             {/* Insufficient Balance Warning */}
             {selectedAccount && withdrawAmount && !isWithdrawalValid() && (
-              <div className="bg-red-50 dark:bg-red-900/20 border border-red-200 dark:border-red-800 rounded-lg p-3 flex items-start gap-2">
-                <AlertTriangle className="text-red-600 flex-shrink-0 mt-0.5" size={18} />
+              <div className="bg-[#FAF7F1] dark:bg-ink-900/60 border border-[#E8E1D8] dark:border-ink-700 rounded-lg p-3 flex items-start gap-2">
+                <AlertTriangle className="text-danger flex-shrink-0 mt-0.5" size={18} />
                 <div>
-                  <p className="text-sm text-red-800 dark:text-red-300 font-medium">Insufficient Balance</p>
-                  <p className="text-xs text-red-600 dark:text-red-400 mt-1">
+                  <p className="text-sm text-danger dark:text-[#FCA5A5] font-medium">Insufficient Balance</p>
+                  <p className="text-xs text-[#746C64] dark:text-ink-300 mt-1">
                     This withdrawal would violate the minimum balance requirement of {formatKES(selectedAccount.minimumBalance || 0)}
                   </p>
                 </div>

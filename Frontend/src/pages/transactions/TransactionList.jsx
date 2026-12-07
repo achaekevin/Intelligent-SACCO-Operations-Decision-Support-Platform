@@ -525,11 +525,11 @@ const TransactionList = () => {
               Reverse Transaction
             </h3>
 
-            <div className="mb-4 p-3 bg-warning-light dark:bg-orange-900/20 border border-[#B7791F]/25 dark:border-orange-800 rounded">
-              <p className="text-sm text-warning dark:text-orange-300">
+            <div className="mb-4 p-3 bg-[#FAF7F1] dark:bg-ink-900/60 border border-[#E8E1D8] dark:border-ink-700 rounded-lg">
+              <p className="text-sm text-warning dark:text-amber-300">
                 <strong>Transaction:</strong> {selectedTransaction.reference}
               </p>
-              <p className="text-sm text-warning dark:text-orange-300">
+              <p className="text-sm text-warning dark:text-amber-300 tabular-nums">
                 <strong>Amount:</strong> {formatKES(selectedTransaction.amount)}
               </p>
             </div>

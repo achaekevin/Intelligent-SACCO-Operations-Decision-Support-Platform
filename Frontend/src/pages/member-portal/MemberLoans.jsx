@@ -81,7 +81,7 @@ const buildMemberMilestones = (loan) => {
       detail: isPaidOff
         ? 'Loan cleared & paid in full'
         : isDisbursed
-          ? 'Disbursed to account — repayment schedule active'
+          ? 'Disbursed to account. Repayment schedule active.'
           : 'Awaiting Finance disbursement hand-off',
       timestamp: m.disbursedAt || null,
       state: isDisbursed ? 'done' : isApproved ? 'current' : 'upcoming',
@@ -142,7 +142,7 @@ const MemberLoans = () => {
         disbursementMethod: 'account_credit',
         intakeChannel: 'MEMBER_PORTAL',
       }, authHeader())
-      toast.success('Loan application submitted — upload your required documents below')
+      toast.success('Loan application submitted. Upload your required documents below.')
       setShowApply(false)
       setForm({ ...form, principalAmount: '', purpose: '' })
       if (res.data?.data?.id) setSelectedLoanId(res.data.data.id)
@@ -295,21 +295,21 @@ const MemberLoans = () => {
         const tracker = buildMemberMilestones(trackedLoan)
         return (
           <div className="space-y-4">
-            <Card title={`Application Progress — ${trackedLoan.loanNumber} (${trackedLoan.product?.name || trackedLoan.type})`}>
-              <div className="p-3 rounded-xl bg-[#FAF7F1] border border-[#E8E1D8] flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4 text-xs">
+            <Card title={`Application Progress: ${trackedLoan.loanNumber} (${trackedLoan.product?.name || trackedLoan.type})`}>
+              <div className="p-3 rounded-xl bg-[#FAF7F1] dark:bg-ink-900/60 border border-[#E8E1D8] dark:border-ink-700 flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4 text-xs">
                 <div>
-                  <span className="text-[#746C64] uppercase font-bold">Currently Held By: </span>
-                  <span className="font-extrabold text-[#493326]">{tracker.stageHolder}</span>
+                  <span className="text-[#746C64] dark:text-ink-300 uppercase font-semibold">Currently Held By: </span>
+                  <span className="font-bold text-[#493326] dark:text-[#D7BE9D]">{tracker.stageHolder}</span>
                 </div>
-                <div className="text-[#292521] font-medium">Next Step: {tracker.nextAction}</div>
+                <div className="text-[#292521] dark:text-ivory font-medium">Next Step: {tracker.nextAction}</div>
               </div>
 
               {(tracker.returnedItems.length > 0 || tracker.decisionNotes) && (
-                <div className="mb-4 p-3 rounded-xl bg-[#FEF6EB] border border-[#F2D3A0] text-xs space-y-1">
-                  <p className="font-bold text-[#9A5B13]">Officer / Decision Instructions</p>
-                  {tracker.decisionNotes && <p className="text-[#292521]">{tracker.decisionNotes}</p>}
+                <div className="mb-4 p-3 rounded-xl bg-[#FAF7F1] dark:bg-ink-900/60 border border-[#E8E1D8] dark:border-ink-700 text-xs space-y-1">
+                  <p className="font-bold text-[#9A5B13] dark:text-[#FCD34D]">Officer / Decision Instructions</p>
+                  {tracker.decisionNotes && <p className="text-[#292521] dark:text-ivory">{tracker.decisionNotes}</p>}
                   {tracker.returnedItems.map((ri, idx) => (
-                    <p key={idx} className="text-[#B42318] font-medium">
+                    <p key={idx} className="text-[#B42318] dark:text-[#FCA5A5] font-medium">
                       • {ri.label}: {ri.reason}
                     </p>
                   ))}
@@ -321,28 +321,24 @@ const MemberLoans = () => {
                   <div
                     key={st.label}
                     className={`p-3 rounded-xl border text-xs space-y-1 ${
-                      st.state === 'done'
-                        ? 'bg-[#EAF5EF] border-[#B7DFC8]'
-                        : st.state === 'rejected' || st.state === 'attention'
-                          ? 'bg-[#FDECEC] border-[#F5B7B1]'
-                          : st.state === 'current'
-                            ? 'bg-[#FAF7F1] border-[#493326]'
-                            : 'bg-white border-[#E8E1D8] opacity-75'
+                      st.state === 'current'
+                        ? 'bg-[#FAF7F1] dark:bg-ink-900/80 border-[#493326] dark:border-[#D7BE9D]'
+                        : 'bg-white dark:bg-ink-800 border-[#E8E1D8] dark:border-ink-700'
                     }`}
                   >
-                    <div className="flex items-center justify-between font-bold text-[#292521]">
+                    <div className="flex items-center justify-between font-bold text-[#292521] dark:text-ivory">
                       <span>{idx + 1}. {st.label}</span>
                       {st.state === 'done' ? (
-                        <CheckCircle2 size={14} className="text-[#287A52]" />
+                        <CheckCircle2 size={14} className="text-[#287A52] dark:text-[#4ADE80]" />
                       ) : st.state === 'attention' || st.state === 'rejected' ? (
-                        <AlertCircle size={14} className="text-[#B42318]" />
+                        <AlertCircle size={14} className="text-[#B42318] dark:text-[#FCA5A5]" />
                       ) : (
-                        <Clock size={14} className="text-[#79563F]" />
+                        <Clock size={14} className="text-[#79563F] dark:text-[#D7BE9D]" />
                       )}
                     </div>
-                    <p className="text-[#746C64]">{st.detail}</p>
+                    <p className="text-[#746C64] dark:text-ink-300">{st.detail}</p>
                     {st.timestamp && (
-                      <p className="text-[11px] font-mono text-[#746C64]">{formatDate(st.timestamp)}</p>
+                      <p className="text-[11px] font-mono text-[#746C64] dark:text-ink-300 tabular-nums">{formatDate(st.timestamp)}</p>
                     )}
                   </div>
                 ))}
@@ -360,7 +356,7 @@ const MemberLoans = () => {
       })()}
 
       {scheduleData && (
-        <Card title={`Repayment Schedule — ${scheduleData.loan?.loanNumber}`}>
+        <Card title={`Repayment Schedule: ${scheduleData.loan?.loanNumber}`}>
           <div className="flex justify-end mb-2">
             <button onClick={() => setScheduleData(null)} className="text-xs font-bold text-[#746C64] hover:underline">Close Schedule</button>
           </div>

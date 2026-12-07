@@ -36,7 +36,7 @@ const MemberLayout = () => {
               <div className="w-8 h-8 rounded-full bg-[#493326] text-[#FAF7F1] flex items-center justify-center text-xs font-semibold">
                 {initials(user?.name || 'M')}
               </div>
-              <button onClick={() => { logout(); navigate('/login') }} className="p-2 rounded-lg text-danger hover:bg-danger-light" aria-label="Logout">
+              <button onClick={() => { logout(); navigate('/login') }} className="p-2 rounded-lg text-danger hover:bg-danger-light dark:hover:bg-ink-700" aria-label="Logout">
                 <LogOut size={18} />
               </button>
             </div>
@@ -52,7 +52,7 @@ const MemberLayout = () => {
                     'flex items-center gap-1.5 px-3.5 py-2.5 text-sm font-medium border-b-2 whitespace-nowrap transition-colors',
                     isActive
                       ? 'border-[#493326] text-[#493326] dark:text-[#D7BE9D] dark:border-[#D7BE9D]'
-                      : 'border-transparent text-[#746C64] hover:text-[#292521] dark:hover:text-ink-100'
+                      : 'border-transparent text-[#746C64] dark:text-ink-300 hover:text-[#292521] dark:hover:text-ink-100'
                   )
                 }
               >

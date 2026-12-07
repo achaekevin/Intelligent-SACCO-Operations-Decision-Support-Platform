@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { PackagePlus, Plus, Sparkles, DollarSign, Calendar, ShieldCheck, CheckCircle2 } from 'lucide-react';
+import { Plus } from 'lucide-react';
 import { fetchProducts, createProduct } from '../../services/enterpriseApi';
 
 export default function DynamicProductBuilderPage() {
@@ -39,21 +39,18 @@ export default function DynamicProductBuilderPage() {
   };
 
   return (
-    <div className="p-6 space-y-6 max-w-7xl mx-auto">
+    <div className="max-w-7xl mx-auto space-y-6">
       {/* Header */}
-      <div className="bg-[#493326] p-6 rounded-2xl text-white shadow-card flex justify-between items-center">
+      <div className="bg-[#493326] p-6 rounded-2xl text-white shadow-card flex flex-col sm:flex-row justify-between sm:items-center gap-4 border border-[#3A271C]">
         <div>
-          <div className="flex items-center gap-2 text-[#D7BE9D] font-semibold mb-1 text-sm uppercase">
-            <PackagePlus className="w-4 h-4" /> Admin Financial Product Engine
-          </div>
-          <h1 className="text-3xl font-extrabold">Dynamic Product Builder</h1>
-          <p className="text-[#FAF7F1]/85 text-sm mt-1">
-            Create and launch new financial products (Savings & Loans) with custom rules without writing code.
+          <h1 className="text-2xl sm:text-3xl font-bold text-white">Dynamic Product Builder</h1>
+          <p className="text-[#FAF7F1] text-sm mt-1">
+            Create and configure Savings &amp; Loan financial products with institutional policy limits.
           </p>
         </div>
         <button
           onClick={() => setShowModal(true)}
-          className="px-5 py-3 bg-[#D7BE9D] hover:bg-[#FAF7F1] font-bold rounded-xl text-[#292521] shadow flex items-center gap-2 transition"
+          className="px-5 py-3 bg-[#D7BE9D] hover:bg-[#C9AD88] font-semibold rounded-xl text-[#292521] flex items-center gap-2 transition-colors shrink-0"
         >
           <Plus className="w-5 h-5" /> Build New Product
         </button>
@@ -62,42 +59,42 @@ export default function DynamicProductBuilderPage() {
       {/* Products Grid */}
       <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
         {products.map((p) => (
-          <div key={p.id} className="bg-white p-6 rounded-2xl border border-[#E8E1D8] shadow-card space-y-4 hover:border-[#79563F] transition">
+          <div key={p.id} className="bg-white dark:bg-ink-800 p-6 rounded-2xl border border-[#E8E1D8] dark:border-ink-700 shadow-card space-y-4 hover:border-[#79563F] dark:hover:border-[#D7BE9D] transition-colors">
             <div className="flex justify-between items-center">
-              <span className={`px-2.5 py-0.5 rounded text-xs font-black uppercase ${p.type === 'SAVINGS' ? 'bg-success-light text-success' : 'bg-[#F1ECE4] text-[#493326]'}`}>
+              <span className={`px-2.5 py-0.5 rounded text-xs font-semibold uppercase ${p.type === 'SAVINGS' ? 'bg-success-light text-success' : 'bg-[#F1ECE4] dark:bg-ink-700 text-[#493326] dark:text-[#D7BE9D]'}`}>
                 {p.type}
               </span>
-              <span className="text-xs font-extrabold text-[#493326] bg-[#FAF7F1] px-2 py-0.5 rounded border border-[#D7BE9D]">
+              <span className="text-xs font-semibold text-[#493326] dark:text-[#D7BE9D] bg-[#FAF7F1] dark:bg-ink-900 px-2 py-0.5 rounded border border-[#E8E1D8] dark:border-ink-700 tabular-nums">
                 {p.interestRate}% Interest
               </span>
             </div>
 
             <div>
-              <h3 className="text-xl font-extrabold text-[#292521]">{p.name}</h3>
-              <p className="text-xs text-[#746C64] mt-1 font-medium">{p.description}</p>
+              <h3 className="text-xl font-bold text-[#292521] dark:text-ivory">{p.name}</h3>
+              <p className="text-xs text-[#746C64] dark:text-ink-300 mt-1 font-medium">{p.description}</p>
             </div>
 
-            <div className="pt-3 border-t border-[#E8E1D8] space-y-2 text-xs font-semibold text-[#292521]">
+            <div className="pt-3 border-t border-[#E8E1D8] dark:border-ink-700 space-y-2 text-xs font-semibold text-[#292521] dark:text-ink-100 tabular-nums">
               {p.type === 'SAVINGS' ? (
                 <>
                   <div className="flex justify-between">
-                    <span className="text-[#746C64]">Min Deposit:</span>
-                    <span className="font-bold text-[#292521]">KES {p.minDeposit?.toLocaleString()}</span>
+                    <span className="text-[#746C64] dark:text-ink-300">Min Deposit:</span>
+                    <span className="font-bold text-[#292521] dark:text-ivory">KES {p.minDeposit?.toLocaleString()}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-[#746C64]">Withdrawal Lock:</span>
-                    <span className="font-bold text-[#292521]">{p.withdrawalLockMonths} Months</span>
+                    <span className="text-[#746C64] dark:text-ink-300">Withdrawal Lock:</span>
+                    <span className="font-bold text-[#292521] dark:text-ivory">{p.withdrawalLockMonths} Months</span>
                   </div>
                 </>
               ) : (
                 <>
                   <div className="flex justify-between">
-                    <span className="text-[#746C64]">Max Limit:</span>
-                    <span className="font-bold text-[#292521]">KES {p.maxAmount?.toLocaleString()}</span>
+                    <span className="text-[#746C64] dark:text-ink-300">Max Limit:</span>
+                    <span className="font-bold text-[#292521] dark:text-ivory">KES {p.maxAmount?.toLocaleString()}</span>
                   </div>
                   <div className="flex justify-between">
-                    <span className="text-[#746C64]">Grace Period:</span>
-                    <span className="font-bold text-[#292521]">{p.gracePeriodMonths} Months</span>
+                    <span className="text-[#746C64] dark:text-ink-300">Grace Period:</span>
+                    <span className="font-bold text-[#292521] dark:text-ivory">{p.gracePeriodMonths} Months</span>
                   </div>
                 </>
               )}
@@ -109,15 +106,15 @@ export default function DynamicProductBuilderPage() {
       {/* Modal */}
       {showModal && (
         <div className="fixed inset-0 bg-[#292521]/50 flex items-center justify-center p-4 z-50">
-          <div className="bg-white p-6 rounded-2xl max-w-md w-full shadow-2xl space-y-4">
-            <h2 className="text-xl font-bold text-[#292521] border-b border-[#E8E1D8] pb-2">Build New Financial Product</h2>
+          <div className="bg-white dark:bg-ink-800 border border-[#E8E1D8] dark:border-ink-700 p-6 rounded-2xl max-w-md w-full shadow-2xl space-y-4">
+            <h2 className="text-xl font-bold text-[#292521] dark:text-ivory border-b border-[#E8E1D8] dark:border-ink-700 pb-2">Build New Financial Product</h2>
             <form onSubmit={handleCreate} className="space-y-4">
               <div>
-                <label className="block text-xs font-bold text-[#292521] uppercase mb-1">Product Type</label>
+                <label className="block text-xs font-bold text-[#292521] dark:text-ink-200 uppercase mb-1">Product Type</label>
                 <select
                   value={type}
                   onChange={(e) => setType(e.target.value)}
-                  className="w-full px-3 py-2 border border-[#E8E1D8] rounded-xl text-[#292521] focus:ring-2 focus:ring-[#79563F] focus:border-transparent outline-none"
+                  className="w-full px-3 py-2 border border-[#E8E1D8] dark:border-ink-600 bg-white dark:bg-ink-900 rounded-xl text-[#292521] dark:text-ivory focus:ring-2 focus:ring-[#79563F] outline-none"
                 >
                   <option value="LOAN">Loan Product</option>
                   <option value="SAVINGS">Savings Product</option>
@@ -125,67 +122,67 @@ export default function DynamicProductBuilderPage() {
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-[#292521] uppercase mb-1">Product Title</label>
+                <label className="block text-xs font-bold text-[#292521] dark:text-ink-200 uppercase mb-1">Product Title</label>
                 <input
                   type="text"
                   placeholder="e.g. Holiday Savings, Education Loan"
                   value={name}
                   onChange={(e) => setName(e.target.value)}
                   required
-                  className="w-full px-3 py-2 border border-[#E8E1D8] rounded-xl text-[#292521] focus:ring-2 focus:ring-[#79563F] focus:border-transparent outline-none"
+                  className="w-full px-3 py-2 border border-[#E8E1D8] dark:border-ink-600 bg-white dark:bg-ink-900 rounded-xl text-[#292521] dark:text-ivory focus:ring-2 focus:ring-[#79563F] outline-none"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-bold text-[#292521] uppercase mb-1">Annual Interest Rate (%)</label>
+                <label className="block text-xs font-bold text-[#292521] dark:text-ink-200 uppercase mb-1">Annual Interest Rate (%)</label>
                 <input
                   type="number"
                   step="0.1"
                   value={interestRate}
                   onChange={(e) => setInterestRate(e.target.value)}
-                  className="w-full px-3 py-2 border border-[#E8E1D8] rounded-xl text-[#292521] focus:ring-2 focus:ring-[#79563F] focus:border-transparent outline-none"
+                  className="w-full px-3 py-2 border border-[#E8E1D8] dark:border-ink-600 bg-white dark:bg-ink-900 rounded-xl text-[#292521] dark:text-ivory focus:ring-2 focus:ring-[#79563F] outline-none"
                 />
               </div>
 
               {type === 'SAVINGS' ? (
                 <>
                   <div>
-                    <label className="block text-xs font-bold text-[#292521] uppercase mb-1">Minimum Deposit (KES)</label>
+                    <label className="block text-xs font-bold text-[#292521] dark:text-ink-200 uppercase mb-1">Minimum Deposit (KES)</label>
                     <input
                       type="number"
                       value={minDeposit}
                       onChange={(e) => setMinDeposit(e.target.value)}
-                      className="w-full px-3 py-2 border border-[#E8E1D8] rounded-xl text-[#292521] focus:ring-2 focus:ring-[#79563F] focus:border-transparent outline-none"
+                      className="w-full px-3 py-2 border border-[#E8E1D8] dark:border-ink-600 bg-white dark:bg-ink-900 rounded-xl text-[#292521] dark:text-ivory focus:ring-2 focus:ring-[#79563F] outline-none"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-[#292521] uppercase mb-1">Withdrawal Lock (Months)</label>
+                    <label className="block text-xs font-bold text-[#292521] dark:text-ink-200 uppercase mb-1">Withdrawal Lock (Months)</label>
                     <input
                       type="number"
                       value={withdrawalLockMonths}
                       onChange={(e) => setWithdrawalLockMonths(e.target.value)}
-                      className="w-full px-3 py-2 border border-[#E8E1D8] rounded-xl text-[#292521] focus:ring-2 focus:ring-[#79563F] focus:border-transparent outline-none"
+                      className="w-full px-3 py-2 border border-[#E8E1D8] dark:border-ink-600 bg-white dark:bg-ink-900 rounded-xl text-[#292521] dark:text-ivory focus:ring-2 focus:ring-[#79563F] outline-none"
                     />
                   </div>
                 </>
               ) : (
                 <>
                   <div>
-                    <label className="block text-xs font-bold text-[#292521] uppercase mb-1">Maximum Loan Cap (KES)</label>
+                    <label className="block text-xs font-bold text-[#292521] dark:text-ink-200 uppercase mb-1">Maximum Loan Cap (KES)</label>
                     <input
                       type="number"
                       value={maxAmount}
                       onChange={(e) => setMaxAmount(e.target.value)}
-                      className="w-full px-3 py-2 border border-[#E8E1D8] rounded-xl text-[#292521] focus:ring-2 focus:ring-[#79563F] focus:border-transparent outline-none"
+                      className="w-full px-3 py-2 border border-[#E8E1D8] dark:border-ink-600 bg-white dark:bg-ink-900 rounded-xl text-[#292521] dark:text-ivory focus:ring-2 focus:ring-[#79563F] outline-none"
                     />
                   </div>
                   <div>
-                    <label className="block text-xs font-bold text-[#292521] uppercase mb-1">Grace Period (Months)</label>
+                    <label className="block text-xs font-bold text-[#292521] dark:text-ink-200 uppercase mb-1">Grace Period (Months)</label>
                     <input
                       type="number"
                       value={gracePeriodMonths}
                       onChange={(e) => setGracePeriodMonths(e.target.value)}
-                      className="w-full px-3 py-2 border border-[#E8E1D8] rounded-xl text-[#292521] focus:ring-2 focus:ring-[#79563F] focus:border-transparent outline-none"
+                      className="w-full px-3 py-2 border border-[#E8E1D8] dark:border-ink-600 bg-white dark:bg-ink-900 rounded-xl text-[#292521] dark:text-ivory focus:ring-2 focus:ring-[#79563F] outline-none"
                     />
                   </div>
                 </>
@@ -195,13 +192,13 @@ export default function DynamicProductBuilderPage() {
                 <button
                   type="button"
                   onClick={() => setShowModal(false)}
-                  className="w-1/2 py-2.5 bg-[#F1ECE4] hover:bg-[#E8E1D8] text-[#292521] font-bold rounded-xl text-xs"
+                  className="w-1/2 py-2.5 bg-[#F1ECE4] hover:bg-[#E8E1D8] dark:bg-ink-700 dark:hover:bg-ink-600 text-[#292521] dark:text-ivory font-semibold rounded-xl text-xs transition-colors"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
-                  className="w-1/2 py-2.5 bg-[#493326] hover:bg-[#3A281E] text-white font-bold rounded-xl text-xs shadow"
+                  className="w-1/2 py-2.5 bg-[#493326] hover:bg-[#5E4232] text-white font-semibold rounded-xl text-xs transition-colors"
                 >
                   Save Product
                 </button>

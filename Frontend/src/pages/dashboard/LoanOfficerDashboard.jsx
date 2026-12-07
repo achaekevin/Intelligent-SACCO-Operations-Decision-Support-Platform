@@ -109,9 +109,9 @@ const LoanOfficerDashboard = () => {
   ]
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8 space-y-6">
+    <div className="max-w-7xl mx-auto space-y-6">
       <PageHeader
-        title={`Credit & Lending Portal | ${user?.firstName || 'Loan Officer'}`}
+        title={`Credit & Lending Portal · ${user?.firstName || 'Loan Officer'}`}
         subtitle="Manage loan applications, credit risk evaluations, guarantors, and portfolio performance."
         actions={
           <div className="flex gap-2">
@@ -238,7 +238,7 @@ const LoanOfficerDashboard = () => {
                 <h2 className="text-lg font-bold text-[#292521] dark:text-ivory">
                   Loan Applications Awaiting Review
                 </h2>
-                <p className="text-xs text-[#746C64]">Requires credit assessment and guarantor verification</p>
+                <p className="text-xs text-[#746C64] dark:text-ink-300">Requires credit assessment and guarantor verification</p>
               </div>
               <Button variant="ghost" size="sm" onClick={() => navigate('/loans?status=pending')}>
                 View All
@@ -260,22 +260,27 @@ const LoanOfficerDashboard = () => {
               <AlertTriangle className="w-4 h-4 text-warning" />
               Overdue & Arrears Watchlist
             </h3>
-            <p className="text-xs text-[#746C64] mb-4">Loans requiring immediate collection follow-up</p>
+            <p className="text-xs text-[#746C64] dark:text-ink-300 mb-4">Loans requiring immediate collection follow-up</p>
             <div className="space-y-3">
               {overdueLoans.length === 0 ? (
-                <p className="text-xs text-[#746C64] py-4 text-center">No overdue loans in the system.</p>
+                <p className="text-xs text-[#746C64] dark:text-ink-300 py-4 text-center">No overdue loans in the system.</p>
               ) : (
                 overdueLoans.map((item) => (
-                  <div key={item.id} className="p-3 rounded-lg bg-danger-light dark:bg-bronze-950/30 border border-[#B42318]/30 flex justify-between items-center">
-                    <div>
-                      <p className="text-sm font-semibold text-danger">{item.memberName}</p>
-                      <p className="text-xs text-[#746C64]">{item.loanNumber} • {item.daysOverdue} days overdue</p>
+                  <div key={item.id} className="p-3 rounded-lg bg-[#FAF7F1] dark:bg-ink-900/60 border border-[#E8E1D8] dark:border-ink-700 flex justify-between items-center gap-3">
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <p className="text-sm font-semibold text-[#292521] dark:text-ivory truncate">{item.memberName}</p>
+                        <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-danger-light text-danger shrink-0">
+                          {item.daysOverdue}d overdue
+                        </span>
+                      </div>
+                      <p className="text-xs text-[#746C64] dark:text-ink-300 font-mono mt-0.5">{item.loanNumber}</p>
                     </div>
-                    <div className="text-right">
-                      <p className="text-sm font-bold text-danger">{formatKES(item.amountOverdue)}</p>
-                      <button 
+                    <div className="text-right shrink-0">
+                      <p className="text-sm font-bold text-danger tabular-nums">{formatKES(item.amountOverdue)}</p>
+                      <button
                         onClick={() => navigate(`/loans/${item.id}`)}
-                        className="text-xs font-semibold text-[#493326] hover:underline"
+                        className="text-xs font-semibold text-[#493326] dark:text-[#D7BE9D] hover:underline"
                       >
                         Follow Up
                       </button>

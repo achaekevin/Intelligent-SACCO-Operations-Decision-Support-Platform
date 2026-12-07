@@ -72,13 +72,15 @@ const MemberOverview = () => {
   ]
 
   return (
-    <div>
-      <h1 className="text-xl font-bold text-ink-800 dark:text-ink-50 mb-1">
-        Hi, {user?.firstName || 'there'} 👋
-      </h1>
-      <p className="text-sm text-ink-400 mb-6">Here&apos;s a snapshot of your SACCO account.</p>
+    <div className="space-y-6">
+      <div>
+        <h1 className="text-xl font-bold text-[#292521] dark:text-ivory mb-1">
+          Welcome back, {user?.firstName || 'Member'}
+        </h1>
+        <p className="text-sm text-[#746C64] dark:text-ink-300">Overview of your savings, share capital, and loan balances.</p>
+      </div>
 
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         {loading ? (
           Array.from({ length: 4 }).map((_, i) => <SkeletonCard key={i} />)
         ) : stats ? (
@@ -118,9 +120,9 @@ const MemberOverview = () => {
       </div>
 
       {!loading && stats?.memberSince && (
-        <div className="mb-6 p-4 bg-[#FAF7F1] dark:bg-[#493326]/20 rounded-lg border border-[#D7BE9D] dark:border-[#79563F]/40">
+        <div className="p-4 bg-[#FAF7F1] dark:bg-ink-800 rounded-lg border border-[#E8E1D8] dark:border-ink-700">
           <div className="flex items-center gap-2 text-[#493326] dark:text-[#D7BE9D]">
-            <Calendar size={20} />
+            <Calendar size={18} />
             <span className="text-sm font-medium">
               Member Since: {formatDate(stats.memberSince)}
             </span>
@@ -129,14 +131,14 @@ const MemberOverview = () => {
       )}
 
       {!loading && announcements.length > 0 && (
-        <div className="mb-6 bg-white rounded-2xl p-5 border border-[#E8E1D8] shadow-card space-y-2">
-          <h3 className="text-sm font-bold text-[#493326] flex items-center gap-2">
+        <div className="bg-white dark:bg-ink-800 rounded-2xl p-5 border border-[#E8E1D8] dark:border-ink-700 shadow-card space-y-2">
+          <h3 className="text-sm font-bold text-[#493326] dark:text-[#D7BE9D] flex items-center gap-2">
             <Megaphone size={16} /> SACCO Announcements
           </h3>
           {announcements.slice(0, 3).map((a) => (
-            <div key={a.id} className="p-3 rounded-xl bg-[#FAF7F1] border text-xs">
-              <p className="font-bold text-[#292521]">{a.title}</p>
-              <p className="text-[#746C64] mt-0.5">{a.message}</p>
+            <div key={a.id} className="p-3 rounded-xl bg-[#FAF7F1] dark:bg-ink-900/60 border border-[#E8E1D8] dark:border-ink-700 text-xs">
+              <p className="font-bold text-[#292521] dark:text-ivory">{a.title}</p>
+              <p className="text-[#746C64] dark:text-ink-300 mt-0.5">{a.message}</p>
             </div>
           ))}
         </div>
@@ -163,14 +165,14 @@ const MemberOverview = () => {
       )}
 
       {!loading && transactions.length > 0 && (
-        <div className="mt-6">
-          <h3 className="font-semibold text-ink-800 dark:text-ink-50 mb-3">Recent Transactions</h3>
+        <div>
+          <h3 className="font-semibold text-[#292521] dark:text-ivory mb-3">Recent Transactions</h3>
           <DataTable columns={txCols} data={transactions} title="my-transactions" exportable={false} pageSize={5} />
         </div>
       )}
 
       {!loading && transactions.length === 0 && (
-        <div className="mt-6 text-center py-8 text-[#746C64]">
+        <div className="text-center py-8 text-[#746C64] dark:text-ink-300">
           No transactions yet
         </div>
       )}

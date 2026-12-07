@@ -42,7 +42,7 @@ const Ledgers = () => {
           className="px-3 py-2 border bg-white rounded-xl text-sm font-semibold"
         >
           <option value="">All Accounts</option>
-          {accounts.map((a) => <option key={a.id} value={a.id}>{a.code} — {a.name}</option>)}
+          {accounts.map((a) => <option key={a.id} value={a.id}>{a.code} - {a.name}</option>)}
         </select>
       </div>
 

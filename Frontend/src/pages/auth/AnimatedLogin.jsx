@@ -145,7 +145,7 @@ const AnimatedLogin = () => {
             </div>
             <div>
               <h2 className="text-white font-bold text-base">Imara SACCO</h2>
-              <p className="text-[#FAF7F1]/85 text-xs">Empowering Community Finance</p>
+              <p className="text-[#FAF7F1] text-xs">Member Savings &amp; Credit Portal</p>
             </div>
           </Link>
         </motion.div>
@@ -173,7 +173,7 @@ const AnimatedLogin = () => {
                   className="text-lg text-[#FAF7F1] drop-shadow-sm"
                   variants={slideUp}
                 >
-                  Streamline your SACCO operations with our comprehensive management system
+                  Streamline member savings, loan applications, and financial ledgers across every branch
                 </motion.p>
               </motion.div>
             )}
@@ -192,7 +192,7 @@ const AnimatedLogin = () => {
                   <motion.div
                     key={idx}
                     variants={slideLeft}
-                    className="bg-[#493326]/80 rounded-xl p-5 border border-[#D7BE9D]/35"
+                    className="bg-[#493326] rounded-xl p-5 border border-[#D7BE9D]/45"
                   >
                     <feature.icon size={28} className="text-[#D7BE9D] mb-3" />
                     <h3 className="text-white font-semibold mb-1 text-sm">{feature.title}</h3>
@@ -216,7 +216,7 @@ const AnimatedLogin = () => {
                   <motion.div
                     key={idx}
                     variants={fadeIn}
-                    className="bg-[#493326]/80 rounded-xl px-6 py-4 border border-[#D7BE9D]/35 flex items-center gap-3"
+                    className="bg-[#493326] rounded-xl px-6 py-4 border border-[#D7BE9D]/45 flex items-center gap-3"
                   >
                     <badge.icon size={24} className="text-[#D7BE9D]" />
                     <div className="text-white font-medium text-sm">{badge.label}</div>
@@ -300,7 +300,7 @@ const AnimatedLogin = () => {
                   type="email"
                   placeholder=""
                   aria-invalid={Boolean(errors.email)}
-                  className={`w-full bg-[#FAF7F1] dark:bg-ink-900 border rounded-lg pl-10 pr-3 py-2.5 text-sm text-[#292521] dark:text-white placeholder:text-[#746C64] focus:outline-none focus:ring-2 focus:bg-white transition-all ${
+                  className={`w-full bg-[#FAF7F1] dark:bg-ink-900 border rounded-lg pl-10 pr-3 py-2.5 text-sm text-[#292521] dark:text-white placeholder:text-[#746C64] dark:placeholder:text-ink-300 focus:outline-none focus:ring-2 focus:bg-white dark:focus:bg-ink-800 transition-colors ${
                     errors.email
                       ? 'border-[#B42318] dark:border-[#F04438] focus:ring-[#B42318] focus:border-[#B42318]'
                       : 'border-[#E8E1D8] dark:border-ink-600 focus:ring-[#79563F] focus:border-[#79563F]'
@@ -328,7 +328,7 @@ const AnimatedLogin = () => {
                   type={showPassword ? 'text' : 'password'}
                   placeholder=""
                   aria-invalid={Boolean(errors.password)}
-                  className={`w-full bg-[#FAF7F1] dark:bg-ink-900 border rounded-lg pl-10 pr-10 py-2.5 text-sm text-[#292521] dark:text-white placeholder:text-[#746C64] focus:outline-none focus:ring-2 focus:bg-white transition-all ${
+                  className={`w-full bg-[#FAF7F1] dark:bg-ink-900 border rounded-lg pl-10 pr-10 py-2.5 text-sm text-[#292521] dark:text-white placeholder:text-[#746C64] dark:placeholder:text-ink-300 focus:outline-none focus:ring-2 focus:bg-white dark:focus:bg-ink-800 transition-colors ${
                     errors.password
                       ? 'border-[#B42318] dark:border-[#F04438] focus:ring-[#B42318] focus:border-[#B42318]'
                       : 'border-[#E8E1D8] dark:border-ink-600 focus:ring-[#79563F] focus:border-[#79563F]'
@@ -392,7 +392,7 @@ const AnimatedLogin = () => {
               <div className="w-full border-t border-[#E8E1D8] dark:border-ink-600"></div>
             </div>
             <div className="relative flex justify-center text-xs">
-              <span className="px-3 bg-white dark:bg-ink-800 text-[#746C64] dark:text-ink-400">New to Imara?</span>
+              <span className="px-3 bg-white dark:bg-ink-800 text-[#746C64] dark:text-ink-300">New to Imara?</span>
             </div>
           </div>
 

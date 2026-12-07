@@ -87,7 +87,7 @@ const Register = () => {
               </div>
             </div>
             <h1 className="text-2xl md:text-3xl lg:text-4xl font-bold text-[#292521] mb-2">Register Your SACCO</h1>
-            <p className="text-[#746C64] text-sm md:text-base">Join Imara SACCO Platform and transform your cooperative management</p>
+            <p className="text-[#746C64] text-sm md:text-base">Create your SACCO organization workspace and administrator account</p>
           </div>
 
           {/* Form */}

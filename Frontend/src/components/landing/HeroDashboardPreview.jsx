@@ -61,7 +61,7 @@ const HeroDashboardPreview = ({ compact = false, externalData = null }) => {
       <div
         className={`${
           compact ? 'px-4 py-2.5' : 'px-4 sm:px-5 py-3.5'
-        } border-b border-[#E8E1D8]/80 bg-[#FAF7F1]/75 flex flex-wrap items-center justify-between gap-2.5`}
+        } border-b border-[#E8E1D8] bg-[#FAF7F1] flex flex-wrap items-center justify-between gap-2.5`}
       >
         <div className="flex items-center gap-2.5 min-w-0">
           <span className="w-2 h-2 rounded-full bg-[#79563F] shrink-0" aria-hidden="true" />
@@ -72,7 +72,7 @@ const HeroDashboardPreview = ({ compact = false, externalData = null }) => {
 
         {/* Interactive View Tabs */}
         <div
-          className="flex items-center bg-[#F1ECE4]/80 p-0.5 rounded border border-[#E8E1D8]/80"
+          className="flex items-center bg-[#F1ECE4] p-0.5 rounded border border-[#E8E1D8]"
           role="tablist"
           aria-label="Dashboard preview views"
         >

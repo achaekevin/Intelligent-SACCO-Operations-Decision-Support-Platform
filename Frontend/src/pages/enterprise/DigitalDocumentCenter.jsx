@@ -1,6 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import { useSelector } from 'react-redux';
-import { FileCheck, Shield, Clock, CheckCircle2, FileText, Lock, Key, Eye } from 'lucide-react';
+import { Shield, Clock, FileText, Key } from 'lucide-react';
 import { fetchMemberDocuments, signDocument } from '../../services/enterpriseApi';
 
 export default function DigitalDocumentCenter() {
@@ -36,50 +36,47 @@ export default function DigitalDocumentCenter() {
   };
 
   return (
-    <div className="p-6 space-y-6 max-w-7xl mx-auto">
+    <div className="max-w-7xl mx-auto space-y-6">
       {/* Header */}
-      <div className="bg-[#493326] p-6 rounded-2xl text-white shadow-card flex justify-between items-center">
+      <div className="bg-[#493326] p-6 rounded-2xl text-white shadow-card flex justify-between items-center border border-[#3A271C]">
         <div>
-          <div className="flex items-center gap-2 text-[#D7BE9D] font-semibold mb-1 text-sm uppercase">
-            <FileCheck className="w-4 h-4" /> Cryptographic Vault & Workflow
-          </div>
-          <h1 className="text-3xl font-extrabold">Digital Document Workflow Hub</h1>
-          <p className="text-[#FAF7F1]/85 text-sm mt-1">
-            Complete document lifecycle management with versioning, audit trail, and digital signatures.
+          <h1 className="text-2xl sm:text-3xl font-bold text-white">Digital Document Workflow Hub</h1>
+          <p className="text-[#FAF7F1] text-sm mt-1">
+            Document lifecycle management with versioning, audit trail, and digital signatures.
           </p>
         </div>
       </div>
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Document List */}
-        <div className="bg-white p-6 rounded-2xl border border-[#E8E1D8] shadow-card space-y-4">
-          <h2 className="text-lg font-bold text-[#292521] border-b border-[#E8E1D8] pb-3 flex items-center gap-2">
-            <FileText className="w-5 h-5 text-[#493326]" /> Member Documents
+        <div className="bg-white dark:bg-ink-800 p-6 rounded-2xl border border-[#E8E1D8] dark:border-ink-700 shadow-card space-y-4">
+          <h2 className="text-lg font-bold text-[#292521] dark:text-ivory border-b border-[#E8E1D8] dark:border-ink-700 pb-3 flex items-center gap-2">
+            <FileText className="w-5 h-5 text-[#493326] dark:text-[#D7BE9D]" /> Member Documents
           </h2>
 
           <div className="space-y-3">
             {documents.length === 0 ? (
-              <p className="text-xs text-[#746C64] py-4 text-center">No documents uploaded yet.</p>
+              <p className="text-xs text-[#746C64] dark:text-ink-300 py-4 text-center">No documents uploaded yet.</p>
             ) : (
               documents.map((doc) => (
                 <button
                   key={doc.id}
                   onClick={() => setSelectedDoc(doc)}
-                  className={`w-full text-left p-4 rounded-xl border transition duration-150 ${
+                  className={`w-full text-left p-4 rounded-xl border transition-colors ${
                     selectedDoc?.id === doc.id
-                      ? 'border-[#493326] bg-[#FAF7F1] shadow-sm'
-                      : 'border-[#E8E1D8] hover:bg-[#FAF7F1]/60'
+                      ? 'border-[#493326] dark:border-[#D7BE9D] bg-[#FAF7F1] dark:bg-ink-900/60'
+                      : 'border-[#E8E1D8] dark:border-ink-700 hover:bg-[#FAF7F1] dark:hover:bg-ink-700/40'
                   }`}
                 >
                   <div className="flex justify-between items-center">
-                    <span className="text-xs font-extrabold px-2 py-0.5 rounded bg-[#F1ECE4] text-[#493326]">
+                    <span className="text-xs font-semibold px-2 py-0.5 rounded bg-[#F1ECE4] dark:bg-ink-700 text-[#493326] dark:text-[#D7BE9D]">
                       {doc.version}
                     </span>
-                    <span className="text-xs font-extrabold px-2 py-0.5 rounded bg-success-light text-success">
+                    <span className="text-xs font-semibold px-2 py-0.5 rounded bg-success-light text-success">
                       {doc.approvalStatus}
                     </span>
                   </div>
-                  <p className="font-bold text-[#292521] mt-2 text-sm">{doc.title}</p>
+                  <p className="font-bold text-[#292521] dark:text-ivory mt-2 text-sm">{doc.title}</p>
                 </button>
               ))
             )}
@@ -90,19 +87,19 @@ export default function DigitalDocumentCenter() {
         {selectedDoc && (
           <div className="lg:col-span-2 space-y-6">
             {/* Metadata Card */}
-            <div className="bg-white p-6 rounded-2xl border border-[#E8E1D8] shadow-card space-y-4">
-              <div className="flex justify-between items-start border-b pb-4">
+            <div className="bg-white dark:bg-ink-800 p-6 rounded-2xl border border-[#E8E1D8] dark:border-ink-700 shadow-card space-y-4">
+              <div className="flex flex-wrap justify-between items-start gap-3 border-b border-[#E8E1D8] dark:border-ink-700 pb-4">
                 <div>
-                  <h3 className="text-2xl font-black text-[#292521]">{selectedDoc.title}</h3>
-                  <p className="text-xs text-[#746C64] mt-1">Category: {selectedDoc.category}</p>
+                  <h3 className="text-2xl font-bold text-[#292521] dark:text-ivory">{selectedDoc.title}</h3>
+                  <p className="text-xs text-[#746C64] dark:text-ink-300 mt-1">Category: {selectedDoc.category}</p>
                 </div>
                 <button
                   onClick={handleSign}
                   disabled={signing || selectedDoc.digitalSignature?.verified}
-                  className={`px-4 py-2 rounded-xl text-sm font-bold text-white flex items-center gap-2 ${
+                  className={`px-4 py-2 rounded-xl text-sm font-semibold text-white flex items-center gap-2 transition-colors ${
                     selectedDoc.digitalSignature?.verified
                       ? 'bg-[#287A52] cursor-default'
-                      : 'bg-[#493326] hover:bg-[#3A281E] shadow-card'
+                      : 'bg-[#493326] hover:bg-[#5E4232]'
                   }`}
                 >
                   <Key className="w-4 h-4" />
@@ -112,32 +109,32 @@ export default function DigitalDocumentCenter() {
 
               {/* Digital Signature Audit Box */}
               {selectedDoc.digitalSignature && (
-                <div className="p-4 rounded-xl bg-[#292521] text-white space-y-2 font-mono text-xs">
+                <div className="p-4 rounded-xl bg-[#292521] text-white space-y-2 font-mono text-xs border border-[#3F3832]">
                   <div className="flex justify-between items-center">
                     <span className="text-[#D7BE9D] font-bold uppercase flex items-center gap-1.5">
                       <Shield className="w-4 h-4" /> SHA-256 Digital Signature Audit
                     </span>
                     <span className="text-[#6EE7B7] font-bold">VERIFIED HASH</span>
                   </div>
-                  <p className="text-[#FAF7F1]/85">Signed By: {selectedDoc.digitalSignature.signedBy}</p>
-                  <p className="text-[#FAF7F1]/85">Timestamp: {new Date(selectedDoc.digitalSignature.timestamp).toLocaleString()}</p>
-                  <p className="text-[#D7BE9D]/80 break-all">Hash: {selectedDoc.digitalSignature.signatureHash}</p>
+                  <p className="text-[#FAF7F1]">Signed By: {selectedDoc.digitalSignature.signedBy}</p>
+                  <p className="text-[#FAF7F1]">Timestamp: {new Date(selectedDoc.digitalSignature.timestamp).toLocaleString()}</p>
+                  <p className="text-[#D7BE9D] break-all">Hash: {selectedDoc.digitalSignature.signatureHash}</p>
                 </div>
               )}
 
               {/* Version History */}
               <div className="space-y-3">
-                <h4 className="text-md font-bold text-[#292521] border-b border-[#E8E1D8] pb-2 flex items-center gap-2">
-                  <Clock className="w-4 h-4 text-[#746C64]" /> Version History Log
+                <h4 className="text-base font-bold text-[#292521] dark:text-ivory border-b border-[#E8E1D8] dark:border-ink-700 pb-2 flex items-center gap-2">
+                  <Clock className="w-4 h-4 text-[#746C64] dark:text-ink-300" /> Version History Log
                 </h4>
                 <div className="space-y-2">
                   {selectedDoc.versions?.map((v, idx) => (
-                    <div key={idx} className="p-3 rounded-lg bg-[#FAF7F1] border border-[#E8E1D8] flex justify-between items-center text-xs">
+                    <div key={idx} className="p-3 rounded-lg bg-[#FAF7F1] dark:bg-ink-900/60 border border-[#E8E1D8] dark:border-ink-700 flex justify-between items-center text-xs">
                       <div>
-                        <span className="font-extrabold text-[#493326] mr-2">{v.version}</span>
-                        <span className="text-[#292521] font-medium">{v.note}</span>
+                        <span className="font-bold text-[#493326] dark:text-[#D7BE9D] mr-2">{v.version}</span>
+                        <span className="text-[#292521] dark:text-ivory font-medium">{v.note}</span>
                       </div>
-                      <span className="text-[#746C64]">{v.updatedAt}</span>
+                      <span className="text-[#746C64] dark:text-ink-300 tabular-nums">{v.updatedAt}</span>
                     </div>
                   ))}
                 </div>

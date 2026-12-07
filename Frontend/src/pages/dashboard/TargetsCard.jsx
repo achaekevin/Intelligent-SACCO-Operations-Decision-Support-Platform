@@ -12,7 +12,7 @@ const TargetsCard = ({ targets }) => {
       target: targets.targets.membersServed,
       progress: parseFloat(targets.progress.membersServed),
       format: formatNumber,
-      color: 'purple'
+      color: 'bronze'
     },
     {
       label: 'Total Transactions',
@@ -49,15 +49,15 @@ const TargetsCard = ({ targets }) => {
   return (
     <Card className="mb-6">
       <div className="p-4 sm:p-6 border-b border-ink-200 dark:border-ink-700 flex items-center gap-3">
-        <div className="p-2 bg-[#FAF7F1] border border-[#E8E1D8] dark:bg-teal-900/20 rounded-lg">
-          <Target className="text-[#493326]" size={24} />
+        <div className="p-2 bg-[#FAF7F1] border border-[#E8E1D8] dark:bg-ink-900 dark:border-ink-700 rounded-lg">
+          <Target className="text-[#493326] dark:text-[#D7BE9D]" size={24} />
         </div>
         <div>
           <h2 className="text-lg font-semibold text-ink-800 dark:text-ink-100">
             Daily Targets
           </h2>
           <p className="text-sm text-ink-500 dark:text-ink-400">
-            Track your progress against today's goals
+            Track your progress against today&apos;s goals
           </p>
         </div>
       </div>

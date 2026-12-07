@@ -282,16 +282,16 @@ const LoanRepayment = () => {
               )}
 
               {selectedMember && (
-                <div className="mt-4 p-4 bg-success-light dark:bg-green-900/20 rounded-lg border border-[#287A52]/25 dark:border-green-800">
+                <div className="mt-4 p-4 bg-[#FAF7F1] dark:bg-ink-900/60 rounded-lg border border-[#E8E1D8] dark:border-ink-700">
                   <div className="flex items-center gap-2 mb-2">
                     <CheckCircle className="text-success" size={20} />
-                    <span className="font-semibold text-[#292521] dark:text-green-100">
+                    <span className="font-semibold text-[#292521] dark:text-ivory">
                       Member Selected
                     </span>
                   </div>
-                  <div className="text-sm text-[#292521] dark:text-green-200">
+                  <div className="text-sm text-[#292521] dark:text-ink-100">
                     <div className="font-medium">{selectedMember.fullName}</div>
-                    <div className="text-xs">{selectedMember.memberNumber}</div>
+                    <div className="text-xs text-[#746C64] dark:text-ink-300">{selectedMember.memberNumber}</div>
                   </div>
                   <button
                     onClick={() => {
@@ -376,11 +376,7 @@ const LoanRepayment = () => {
                   </div>
 
                   {loanSummary.nextPayment && (
-                    <div className={`p-4 rounded-lg ${
-                      loanSummary.nextPayment.isOverdue
-                        ? 'bg-red-50 dark:bg-red-900/20 border-2 border-red-200 dark:border-red-800'
-                        : 'bg-[#FAF7F1] dark:bg-[#493326]/20 border-2 border-[#D7BE9D] dark:border-[#79563F]'
-                    }`}>
+                    <div className="p-4 rounded-lg bg-[#FAF7F1] dark:bg-ink-900/60 border border-[#E8E1D8] dark:border-ink-700">
                       <div className="flex items-center justify-between mb-2">
                         <span className="font-semibold text-ink-900 dark:text-ink-100">
                           Next Payment

@@ -313,7 +313,7 @@ const Notifications = () => {
               <Card 
                 key={notification.id}
                 className={`hover:shadow-md transition-all ${
-                  !notification.isRead ? 'bg-[#FAF7F1] border-l-4 border-l-[#493326]' : ''
+                  !notification.isRead ? 'bg-[#FAF7F1] dark:bg-ink-900/60 border-l-4 border-l-[#493326] dark:border-l-[#D7BE9D]' : ''
                 }`}
               >
                 <div className="flex items-start gap-4">
@@ -326,7 +326,7 @@ const Notifications = () => {
                   <div className="flex-1 min-w-0">
                     <div className="flex items-start justify-between mb-2">
                       <div className="flex items-center gap-2 flex-wrap">
-                        <h3 className="text-lg font-semibold text-[#292521]">
+                        <h3 className="text-lg font-semibold text-[#292521] dark:text-ivory">
                           {notification.title}
                         </h3>
                         <Badge variant={typeStyle.badge}>

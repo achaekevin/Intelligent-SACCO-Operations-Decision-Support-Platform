@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Cpu, Play, CheckCircle2, Clock, RotateCw, Terminal } from 'lucide-react';
+import { Play, Terminal } from 'lucide-react';
 import { fetchAutomationJobs, runAutomationJob } from '../../services/enterpriseApi';
 
 export default function ProcessAutomationPage() {
@@ -31,16 +31,13 @@ export default function ProcessAutomationPage() {
   };
 
   return (
-    <div className="p-6 space-y-6 max-w-7xl mx-auto">
+    <div className="max-w-7xl mx-auto space-y-6">
       {/* Header */}
-      <div className="bg-[#493326] p-6 rounded-2xl text-white shadow-card flex justify-between items-center">
+      <div className="bg-[#493326] p-6 rounded-2xl text-white shadow-card flex justify-between items-center border border-[#3A271C]">
         <div>
-          <div className="flex items-center gap-2 text-[#D7BE9D] font-semibold mb-1 text-sm uppercase">
-            <Cpu className="w-4 h-4" /> Autonomous Operations Daemon
-          </div>
-          <h1 className="text-3xl font-extrabold">Process Automation Engine</h1>
-          <p className="text-[#FAF7F1]/85 text-sm mt-1">
-            Automated background runner for interest calculation, penalties, reminders, account archiving, and dividends.
+          <h1 className="text-2xl sm:text-3xl font-bold text-white">Process Automation Engine</h1>
+          <p className="text-[#FAF7F1] text-sm mt-1">
+            Scheduled runner for interest calculation, penalties, reminders, account archiving, and dividends.
           </p>
         </div>
       </div>
@@ -48,24 +45,24 @@ export default function ProcessAutomationPage() {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Jobs List */}
         <div className="lg:col-span-2 space-y-4">
-          <h2 className="text-lg font-bold text-[#292521] border-b border-[#E8E1D8] pb-2">Scheduled Operational Jobs</h2>
+          <h2 className="text-lg font-bold text-[#292521] dark:text-ivory border-b border-[#E8E1D8] dark:border-ink-700 pb-2">Scheduled Operational Jobs</h2>
           {jobs.map((j) => (
-            <div key={j.id} className="p-5 rounded-2xl border border-[#E8E1D8] bg-white shadow-card flex justify-between items-center">
+            <div key={j.id} className="p-5 rounded-2xl border border-[#E8E1D8] dark:border-ink-700 bg-white dark:bg-ink-800 shadow-card flex justify-between items-center gap-4">
               <div className="space-y-1">
                 <div className="flex items-center gap-2">
-                  <span className="px-2.5 py-0.5 rounded text-xs font-black bg-[#F1ECE4] text-[#493326] uppercase">
+                  <span className="px-2.5 py-0.5 rounded text-xs font-semibold bg-[#F1ECE4] dark:bg-ink-700 text-[#493326] dark:text-[#D7BE9D] uppercase">
                     {j.frequency}
                   </span>
-                  <span className="text-xs text-[#746C64] font-mono">Last run: {j.lastRun}</span>
+                  <span className="text-xs text-[#746C64] dark:text-ink-300 font-mono">Last run: {j.lastRun}</span>
                 </div>
-                <h3 className="text-lg font-bold text-[#292521]">{j.name}</h3>
-                <p className="text-xs text-[#746C64] font-medium">{j.description}</p>
+                <h3 className="text-lg font-bold text-[#292521] dark:text-ivory">{j.name}</h3>
+                <p className="text-xs text-[#746C64] dark:text-ink-300 font-medium">{j.description}</p>
               </div>
 
               <button
                 onClick={() => handleRun(j.id)}
                 disabled={runningId === j.id}
-                className="px-4 py-2.5 bg-[#493326] hover:bg-[#3A281E] text-white font-bold text-xs rounded-xl shadow flex items-center gap-2 transition whitespace-nowrap"
+                className="px-4 py-2.5 bg-[#493326] hover:bg-[#5E4232] text-white font-semibold text-xs rounded-xl flex items-center gap-2 transition-colors whitespace-nowrap shrink-0"
               >
                 <Play className="w-4 h-4" />
                 {runningId === j.id ? 'Executing...' : 'Trigger Now'}
@@ -82,11 +79,11 @@ export default function ProcessAutomationPage() {
 
           <div className="space-y-3 max-h-[400px] overflow-y-auto pr-2">
             {logs.length === 0 ? (
-              <p className="text-[#D7BE9D]/70 py-4 text-center">No automation executions recorded yet.</p>
+              <p className="text-[#D7BE9D] py-4 text-center">No automation executions recorded yet.</p>
             ) : (
               logs.map((l) => (
                 <div key={l.id} className="p-3 rounded bg-[#1E1B18] border border-[#79563F]/30 space-y-1">
-                  <div className="flex justify-between text-[#D7BE9D]/80 text-[10px]">
+                  <div className="flex justify-between text-[#D7BE9D] text-[10px]">
                     <span>{l.timestamp}</span>
                     <span className="text-[#6EE7B7] font-bold">{l.status}</span>
                   </div>
