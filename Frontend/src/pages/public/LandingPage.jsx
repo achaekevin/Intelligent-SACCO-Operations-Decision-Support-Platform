@@ -79,7 +79,7 @@ const HOW_IT_WORKS_STEPS = [
     step: '02',
     title: 'Process Financial Transactions',
     description:
-      'Record daily teller deposits, approve withdrawals, evaluate loan eligibility, and route disbursements through structured policy rules.',
+      'Record daily counter deposits, process member withdrawals, evaluate loan eligibility, and route disbursements through structured policy rules.',
   },
   {
     step: '03',
@@ -93,7 +93,7 @@ const PLATFORM_BENEFITS = [
   {
     title: 'Centralized operations',
     description:
-      'Unify multi-branch teller desks, credit committees, accounting ledgers, and member self-service portals under one consistent system.',
+      'Unify multi-branch management desks, credit committees, accounting ledgers, and member self-service portals under one consistent system.',
   },
   {
     title: 'Automated workflows',
@@ -318,7 +318,7 @@ const LandingPage = () => {
                       to="/register"
                       className="inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold text-white bg-[#493326] hover:bg-[#33231A] border border-[#D7BE9D]/40 rounded-md transition-colors"
                     >
-                      Get Started
+                      Register Your SACCO
                       <ArrowRight size={16} />
                     </Link>
                     <button
@@ -592,7 +592,7 @@ const LandingPage = () => {
                     </h2>
                     <p className="text-sm sm:text-base text-[#746C64] leading-relaxed mt-3">
                       Imara SACCO combines core cooperative banking ledgers with proactive risk
-                      intelligence, giving administrators, tellers, loan officers, and auditors one
+                      intelligence, giving administrators, managers, loan officers, and accountants one
                       verifiable operational record.
                     </p>
                   </div>
@@ -639,68 +639,8 @@ const LandingPage = () => {
                     </div>
                   ))}
 
-                  <div className="pt-7 flex flex-wrap items-center gap-4">
-                    <Link
-                      to="/register"
-                      className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-medium text-white bg-[#493326] hover:bg-[#5E4232] rounded-md transition-colors"
-                    >
-                      Register Your SACCO
-                      <ArrowRight size={15} />
-                    </Link>
-                    <Link
-                      to="/login"
-                      className="inline-flex items-center px-5 py-2.5 text-sm font-medium text-[#292521] bg-[#FAF7F1] border border-[#E8E1D8] hover:border-[#79563F] rounded-md transition-colors"
-                    >
-                      Sign In to Existing Account
-                    </Link>
-                  </div>
                 </motion.div>
               </div>
-            </div>
-          </section>
-
-          {/* 4B. INSTITUTIONAL CALL-TO-ACTION */}
-          <section
-            id="cta"
-            className="py-16 sm:py-20 bg-[#493326] border-b border-[#3A271C]"
-            style={{
-              backgroundImage: 'linear-gradient(135deg, #493326 0%, #79563F 58%, #493326 100%)',
-            }}
-          >
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-              <motion.div
-                {...REVEAL_PROPS}
-                className="landing-glass-champagne rounded-xl p-7 sm:p-10 lg:p-12 flex flex-col lg:flex-row lg:items-center justify-between gap-8"
-              >
-                <div className="max-w-2xl space-y-3">
-                  <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#D7BE9D] font-medium block">
-                    Ready for Cooperative Deployment
-                  </span>
-                  <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-white">
-                    Bring institutional precision to your SACCO ledger and credit operations.
-                  </h2>
-                  <p className="text-sm sm:text-base text-[#FAF7F1]/85 leading-relaxed">
-                    Onboard branches, digitize member savings, and enforce consistent credit rules
-                    in one unified cooperative workspace.
-                  </p>
-                </div>
-
-                <div className="flex flex-wrap items-center gap-3.5 shrink-0">
-                  <Link
-                    to="/register"
-                    className="inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold text-[#292521] bg-[#FAF7F1] hover:bg-white rounded-md transition-colors"
-                  >
-                    Register Your SACCO
-                    <ArrowRight size={16} />
-                  </Link>
-                  <Link
-                    to="/join-member"
-                    className="inline-flex items-center justify-center px-5 py-3 text-sm font-medium text-[#FAF7F1] border border-[#D7BE9D]/55 hover:bg-[#493326]/50 rounded-md transition-colors"
-                  >
-                    Apply for Membership
-                  </Link>
-                </div>
-              </motion.div>
             </div>
           </section>
         </main>

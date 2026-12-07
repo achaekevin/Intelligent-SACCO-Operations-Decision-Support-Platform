@@ -112,12 +112,6 @@ const LandingNavbar = () => {
             >
               Login
             </Link>
-            <Link
-              to="/register"
-              className="inline-flex items-center justify-center px-4 py-2 text-sm font-medium text-white bg-[#493326] hover:bg-[#5E4232] border border-[#493326] rounded-md transition-colors"
-            >
-              Get Started
-            </Link>
           </div>
 
           {/* Mobile Menu Toggle */}
@@ -164,12 +158,6 @@ const LandingNavbar = () => {
               className="w-full inline-flex items-center justify-center px-4 py-2.5 text-sm font-medium text-[#292521] bg-white border border-[#E8E1D8] rounded-md hover:bg-[#FAF7F1]"
             >
               Login
-            </Link>
-            <Link
-              to="/register"
-              className="w-full inline-flex items-center justify-center px-4 py-2.5 text-sm font-medium text-white bg-[#493326] hover:bg-[#5E4232] rounded-md"
-            >
-              Get Started
             </Link>
           </div>
         </div>

@@ -80,16 +80,6 @@ const LandingFooter = () => {
                   About
                 </a>
               </li>
-              <li>
-                <Link to="/login" className="text-[#FAF7F1]/85 hover:text-white transition-colors">
-                  Workspace Login
-                </Link>
-              </li>
-              <li>
-                <Link to="/register" className="text-[#FAF7F1]/85 hover:text-white transition-colors">
-                  Register SACCO
-                </Link>
-              </li>
             </ul>
           </div>
 
