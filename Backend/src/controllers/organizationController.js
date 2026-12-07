@@ -1,4 +1,5 @@
 import organizationService from '../services/organizationService.js';
+import { ForbiddenError } from '../utils/errors.js';
 import { successResponse, createdResponse, paginatedResponse } from '../utils/response.js';
 
 class OrganizationController {
@@ -15,6 +16,10 @@ class OrganizationController {
   async list(req, res, next) {
     try {
       const { page = 1, limit = 20, status } = req.query;
+      if (req.user.role !== 'super_admin') {
+        const ownOrg = await organizationService.getById(req.user.organizationId);
+        return paginatedResponse(res, { data: ownOrg ? [ownOrg] : [], total: ownOrg ? 1 : 0, page: 1, limit: 1 });
+      }
       const result = await organizationService.listAll({ page: +page, limit: +limit, status });
       return paginatedResponse(res, { data: result.rows, total: result.count, page: +page, limit: +limit });
     } catch (err) { next(err); }
@@ -22,6 +27,9 @@ class OrganizationController {
 
   async getById(req, res, next) {
     try {
+      if (req.user.role !== 'super_admin' && String(req.params.id) !== String(req.user.organizationId)) {
+        throw new ForbiddenError('Access denied to another organization record.');
+      }
       const org = await organizationService.getById(req.params.id);
       return successResponse(res, { data: org });
     } catch (err) { next(err); }
@@ -36,7 +44,10 @@ class OrganizationController {
 
   async update(req, res, next) {
     try {
-      const orgId = req.user.role === 'super_admin' ? req.params.id : req.user.organizationId;
+      if (req.params.id && req.user.role !== 'super_admin' && String(req.params.id) !== String(req.user.organizationId)) {
+        throw new ForbiddenError('Cannot modify another organization.');
+      }
+      const orgId = req.user.role === 'super_admin' && req.params.id ? req.params.id : req.user.organizationId;
       const org = await organizationService.update(orgId, req.body);
       return successResponse(res, { message: 'Organization updated successfully.', data: org });
     } catch (err) { next(err); }
@@ -51,6 +62,9 @@ class OrganizationController {
 
   async updateStatus(req, res, next) {
     try {
+      if (req.user.role !== 'super_admin') {
+        throw new ForbiddenError('Only platform super administrators can change organization status.');
+      }
       const { status } = req.body;
       const org = await organizationService.updateStatus(req.params.id, status);
       return successResponse(res, { message: `Organization ${status}.`, data: org });

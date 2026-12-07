@@ -1,5 +1,9 @@
 import jwt from 'jsonwebtoken';
 import logger from '../utils/logger.js';
+import { getJwtAccessSecret } from '../utils/security.js';
+import { getDbSchema, safeScalar, resolveMemberIdForUser } from '../utils/schemaHelper.js';
+import { ROLES } from '../constants/index.js';
+import { Member } from '../models/index.js';
 
 /**
  * Initializes Socket.IO with JWT authentication.
@@ -15,7 +19,7 @@ const initializeSocket = (io) => {
     if (!token) return next(new Error('Authentication required'));
 
     try {
-      const decoded = jwt.verify(token, process.env.JWT_ACCESS_SECRET);
+      const decoded = jwt.verify(token, getJwtAccessSecret());
       socket.user = decoded;
       next();
     } catch (err) {
@@ -34,8 +38,47 @@ const initializeSocket = (io) => {
     logger.info(`Socket connected: ${userId} (${role}) — rooms: user:${userId}, org:${organizationId}`);
 
     // ─── Client events ─────────────────────────────────────────
-    socket.on('subscribe:member', (memberId) => {
-      socket.join(`member:${memberId}`);
+    socket.on('subscribe:member', async (memberId) => {
+      try {
+        if (!memberId || !organizationId) {
+          return socket.emit('socket:error', { message: 'Unauthorized member room subscription.' });
+        }
+
+        if (role === ROLES.MEMBER) {
+          const ownMemberId = await resolveMemberIdForUser(socket.user);
+          if (!ownMemberId || String(ownMemberId) !== String(memberId)) {
+            logger.warn(`Socket member room subscription denied for member user ${userId} -> ${memberId}`);
+            return socket.emit('socket:error', { message: 'Access denied to this member channel.' });
+          }
+          socket.join(`member:${memberId}`);
+          return;
+        }
+
+        const staffRoles = new Set([ROLES.SACCO_ADMIN, ROLES.MANAGER, ROLES.LOAN_OFFICER, ROLES.ACCOUNTANT]);
+        if (!staffRoles.has(role)) {
+          return socket.emit('socket:error', { message: 'Insufficient role for member subscription.' });
+        }
+
+        const schema = await getDbSchema();
+        let belongsToOrg = false;
+        if (schema.isSnakeCase) {
+          const found = await safeScalar(
+            `SELECT id AS total FROM members WHERE id = ? AND organization_id = ? LIMIT 1`,
+            [memberId, organizationId]
+          );
+          belongsToOrg = Boolean(found);
+        } else {
+          const found = await Member.findOne({ where: { id: memberId, organizationId }, attributes: ['id'] });
+          belongsToOrg = Boolean(found);
+        }
+
+        if (!belongsToOrg) {
+          return socket.emit('socket:error', { message: 'Member not found in your organization.' });
+        }
+        socket.join(`member:${memberId}`);
+      } catch (err) {
+        logger.error('Socket subscribe:member check failed:', err.message);
+      }
     });
 
     socket.on('ping', () => {

@@ -2,12 +2,14 @@ import { Member, SavingsTransaction, Loan, LoanRepayment } from '../models/index
 import { getDbSchema, safeQuery } from '../utils/schemaHelper.js';
 
 export class MemberTimelineService {
-  static async getMemberTimeline(memberId) {
+  static async getMemberTimeline(memberId, organizationId = null) {
     const schema = await getDbSchema();
     const events = [];
 
     if (schema.isSnakeCase) {
-      const mRows = await safeQuery(`SELECT * FROM members WHERE id = ? LIMIT 1`, [memberId]);
+      const mRows = organizationId
+        ? await safeQuery(`SELECT * FROM members WHERE id = ? AND organization_id = ? LIMIT 1`, [memberId, organizationId])
+        : await safeQuery(`SELECT * FROM members WHERE id = ? LIMIT 1`, [memberId]);
       const member = mRows[0];
       if (!member) {
         return {
@@ -92,7 +94,8 @@ export class MemberTimelineService {
       };
     }
 
-    const member = await Member.findByPk(memberId, {
+    const member = await Member.findOne({
+      where: organizationId ? { id: memberId, organizationId } : { id: memberId },
       include: [
         { model: Loan, as: 'loans', include: [{ model: LoanRepayment, as: 'repayments' }] },
         { model: SavingsTransaction, as: 'transactions' },

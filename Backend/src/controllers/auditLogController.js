@@ -12,8 +12,8 @@ class AuditLogController {
       const schema = await getDbSchema();
 
       if (schema.isSnakeCase) {
-        const conds = ['1=1'];
-        const params = [];
+        const conds = ['u.organization_id = ?'];
+        const params = [req.user.organizationId];
         if (req.query.userId) { conds.push('al.user_id = ?'); params.push(req.query.userId); }
         if (req.query.action) { conds.push('al.action = ?'); params.push(req.query.action); }
         if (req.query.module) { conds.push('al.entity_name LIKE ?'); params.push(`%${req.query.module}%`); }
@@ -23,13 +23,16 @@ class AuditLogController {
         if (req.query.startDate) { conds.push('al.created_at >= ?'); params.push(req.query.startDate); }
         if (req.query.endDate) { conds.push('al.created_at <= ?'); params.push(req.query.endDate); }
 
-        const total = Number(await safeScalar(`SELECT COUNT(*) AS val FROM audit_logs al WHERE ${conds.join(' AND ')}`, params));
+        const total = Number(await safeScalar(
+          `SELECT COUNT(*) AS val FROM audit_logs al INNER JOIN users u ON u.id = al.user_id WHERE ${conds.join(' AND ')}`,
+          params
+        ));
         const rows = await safeQuery(
           `SELECT al.id, al.user_id AS userId, u.email AS userEmail, u.first_name AS firstName, u.last_name AS lastName,
                   al.action, al.entity_name AS module, al.entity_id AS entityId,
                   al.new_values AS metadata, al.ip_address AS ipAddress, al.created_at AS createdAt
            FROM audit_logs al
-           LEFT JOIN users u ON u.id = al.user_id
+           INNER JOIN users u ON u.id = al.user_id
            WHERE ${conds.join(' AND ')}
            ORDER BY al.created_at DESC
            LIMIT ? OFFSET ?`,
@@ -65,18 +68,22 @@ class AuditLogController {
           `SELECT lh.id, lh.user_id AS userId, u.email AS userEmail, lh.login_status AS loginStatus,
                   lh.ip_address AS ipAddress, lh.failure_reason AS failureReason, lh.created_at AS createdAt
            FROM login_history lh
-           LEFT JOIN users u ON u.id = lh.user_id
+           INNER JOIN users u ON u.id = lh.user_id
+           WHERE u.organization_id = ?
            ORDER BY lh.created_at DESC
-           LIMIT 50`
+           LIMIT 50`,
+          [req.user.organizationId]
         );
         const denied = await safeQuery(
           `SELECT al.id, al.user_id AS userId, u.email AS userEmail, al.action, al.entity_name AS module,
                   al.new_values AS metadata, al.ip_address AS ipAddress, al.created_at AS createdAt
            FROM audit_logs al
-           LEFT JOIN users u ON u.id = al.user_id
-           WHERE al.action IN ('access_denied', 'login_failed')
+           INNER JOIN users u ON u.id = al.user_id
+           WHERE u.organization_id = ?
+             AND al.action IN ('access_denied', 'login_failed')
            ORDER BY al.created_at DESC
-           LIMIT 50`
+           LIMIT 50`,
+          [req.user.organizationId]
         );
         return successResponse(res, { data: { loginHistory: logins, securityAlerts: denied } });
       }
@@ -94,7 +101,10 @@ class AuditLogController {
       const { notFoundResponse } = await import('../utils/response.js');
       const schema = await getDbSchema();
       if (schema.isSnakeCase) {
-        const rows = await safeQuery(`SELECT * FROM audit_logs WHERE id = ? LIMIT 1`, [req.params.id]);
+        const rows = await safeQuery(
+          `SELECT al.* FROM audit_logs al INNER JOIN users u ON u.id = al.user_id WHERE al.id = ? AND u.organization_id = ? LIMIT 1`,
+          [req.params.id, req.user.organizationId]
+        );
         if (!rows[0]) return notFoundResponse(res, 'Audit log entry not found.');
         return successResponse(res, { data: rows[0] });
       }
@@ -111,8 +121,14 @@ class AuditLogController {
       const offset = (page - 1) * limit;
       const schema = await getDbSchema();
       if (schema.isSnakeCase) {
-        const total = Number(await safeScalar(`SELECT COUNT(*) AS val FROM audit_logs WHERE user_id = ?`, [req.params.userId]));
-        const rows = await safeQuery(`SELECT * FROM audit_logs WHERE user_id = ? ORDER BY created_at DESC LIMIT ? OFFSET ?`, [req.params.userId, limit, offset]);
+        const total = Number(await safeScalar(
+          `SELECT COUNT(*) AS val FROM audit_logs al INNER JOIN users u ON u.id = al.user_id WHERE al.user_id = ? AND u.organization_id = ?`,
+          [req.params.userId, req.user.organizationId]
+        ));
+        const rows = await safeQuery(
+          `SELECT al.* FROM audit_logs al INNER JOIN users u ON u.id = al.user_id WHERE al.user_id = ? AND u.organization_id = ? ORDER BY al.created_at DESC LIMIT ? OFFSET ?`,
+          [req.params.userId, req.user.organizationId, limit, offset]
+        );
         return paginatedResponse(res, { data: rows, total, page, limit });
       }
       const { count, rows } = await AuditLog.findAndCountAll({

@@ -61,21 +61,39 @@ export class ProductBuilderService {
     },
   ];
 
-  static getProducts(typeFilter = null) {
-    if (typeFilter && typeFilter !== 'ALL') {
-      return this.products.filter((p) => p.type === typeFilter);
-    }
-    return this.products;
+  static getProducts(typeFilter = null, organizationId = null) {
+    return this.products.filter((p) => {
+      if (p.organizationId && organizationId && String(p.organizationId) !== String(organizationId)) {
+        return false;
+      }
+      if (typeFilter && typeFilter !== 'ALL' && p.type !== typeFilter) {
+        return false;
+      }
+      return true;
+    });
   }
 
-  static createProduct(productData) {
+  static createProduct(productData, organizationId = null) {
     const code = productData.code || `${productData.type}_${Date.now().toString().slice(-4)}`;
     const newProduct = {
       id: `prod_${Date.now()}`,
+      organizationId: organizationId || null,
       code,
+      name: productData.name,
+      type: productData.type,
+      interestRate: productData.interestRate,
+      minDeposit: productData.minDeposit,
+      maxAmount: productData.maxAmount,
+      withdrawalLockMonths: productData.withdrawalLockMonths,
+      gracePeriodMonths: productData.gracePeriodMonths,
+      maxRepaymentMonths: productData.maxRepaymentMonths,
+      requireGuarantors: productData.requireGuarantors,
+      minGuarantorsCount: productData.minGuarantorsCount,
+      savingsMultiplier: productData.savingsMultiplier,
+      interestCalculationMethod: productData.interestCalculationMethod,
+      description: productData.description,
       status: 'ACTIVE',
       createdAt: new Date().toISOString().split('T')[0],
-      ...productData,
     };
 
     this.products.push(newProduct);

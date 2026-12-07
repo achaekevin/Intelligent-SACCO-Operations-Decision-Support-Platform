@@ -88,7 +88,15 @@ class LoanController {
   async getAssessmentReport(req, res, next) {
     try {
       const report = await loanService.getAssessmentReport(req.params.id, req.user.organizationId);
-      if (req.user.role === 'member') await assertMemberOwnership(req, report.loan.memberId);
+      if (req.user.role === 'member') {
+        await assertMemberOwnership(req, report.loan.memberId);
+        // Strip internal officer underwriting appraisal notes from member responses
+        const safeReport = {
+          ...report,
+          appraisal: undefined,
+        };
+        return successResponse(res, { data: safeReport });
+      }
       return successResponse(res, { data: report });
     } catch (err) { next(err); }
   }

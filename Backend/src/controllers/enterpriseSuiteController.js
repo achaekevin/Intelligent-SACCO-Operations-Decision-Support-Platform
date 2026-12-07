@@ -11,6 +11,24 @@ import { ProductBuilderService } from '../services/ProductBuilderService.js';
 import { ProcessAutomationEngine } from '../services/ProcessAutomationEngine.js';
 import { AnalyticsService } from '../services/AnalyticsService.js';
 import { InternalMessagingService } from '../services/InternalMessagingService.js';
+import { getDbSchema, safeScalar } from '../utils/schemaHelper.js';
+import { ForbiddenError } from '../utils/errors.js';
+import { Member } from '../models/index.js';
+
+async function assertEnterpriseMemberInOrg(memberId, organizationId) {
+  if (!memberId || !organizationId) throw new ForbiddenError('Invalid tenant or member scope.');
+  const schema = await getDbSchema();
+  if (schema.isSnakeCase) {
+    const found = await safeScalar(
+      `SELECT id AS total FROM members WHERE id = ? AND organization_id = ? LIMIT 1`,
+      [memberId, organizationId]
+    );
+    if (!found) throw new ForbiddenError('Member not found in your organization.');
+    return;
+  }
+  const found = await Member.findOne({ where: { id: memberId, organizationId }, attributes: ['id'] });
+  if (!found) throw new ForbiddenError('Member not found in your organization.');
+}
 
 export const evaluateLoanEligibility = async (req, res, next) => {
   try {
@@ -66,20 +84,28 @@ export const getComplianceSummary = async (req, res, next) => {
   }
 };
 
-export const getMemberDocuments = (req, res) => {
-  const docs = DocumentWorkflowService.getMemberDocuments(req.params.memberId || 1);
-  res.json({ success: true, data: docs });
+export const getMemberDocuments = async (req, res, next) => {
+  try {
+    await assertEnterpriseMemberInOrg(req.params.memberId, req.user?.organizationId);
+    const docs = DocumentWorkflowService.getMemberDocuments(req.params.memberId, req.user?.organizationId);
+    res.json({ success: true, data: docs });
+  } catch (err) {
+    next(err);
+  }
 };
 
 export const signDocument = (req, res) => {
-  const { docId, signerName = 'Current User', signerId = 1 } = req.body;
-  const doc = DocumentWorkflowService.signDocument(docId, signerName, signerId);
+  const { docId } = req.body;
+  const signerName = req.user?.name || `${req.user?.firstName || ''} ${req.user?.lastName || ''}`.trim() || req.user?.email || 'Authenticated Staff';
+  const signerId = req.user?.id;
+  const doc = DocumentWorkflowService.signDocument(docId, signerName, signerId, req.user?.organizationId);
   res.json({ success: true, data: doc });
 };
 
 export const getMemberTimeline = async (req, res, next) => {
   try {
-    const data = await MemberTimelineService.getMemberTimeline(req.params.memberId || 1);
+    await assertEnterpriseMemberInOrg(req.params.memberId, req.user?.organizationId);
+    const data = await MemberTimelineService.getMemberTimeline(req.params.memberId, req.user?.organizationId);
     res.json({ success: true, data });
   } catch (err) {
     next(err);
@@ -156,11 +182,11 @@ export const processBatchApprovals = async (req, res, next) => {
 
 export const getProducts = (req, res) => {
   const { type } = req.query;
-  res.json({ success: true, data: ProductBuilderService.getProducts(type) });
+  res.json({ success: true, data: ProductBuilderService.getProducts(type, req.user?.organizationId) });
 };
 
 export const createProduct = (req, res) => {
-  const prod = ProductBuilderService.createProduct(req.body);
+  const prod = ProductBuilderService.createProduct(req.body, req.user?.organizationId);
   res.status(201).json({ success: true, data: prod });
 };
 
@@ -188,10 +214,15 @@ export const getAnalyticsOverview = async (req, res, next) => {
 
 export const getInternalMessages = (req, res) => {
   const { entityType, entityId } = req.query;
-  res.json({ success: true, data: InternalMessagingService.getMessagesForEntity(entityType, entityId) });
+  res.json({ success: true, data: InternalMessagingService.getMessagesForEntity(entityType, entityId, req.user?.organizationId) });
 };
 
 export const sendInternalMessage = (req, res) => {
-  const msg = InternalMessagingService.sendMessage(req.body);
+  const msg = InternalMessagingService.sendMessage({
+    ...req.body,
+    senderRole: req.user?.role,
+    senderName: req.user?.name || req.user?.email,
+    organizationId: req.user?.organizationId,
+  });
   res.status(201).json({ success: true, data: msg });
 };

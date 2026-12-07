@@ -14,8 +14,8 @@ export class FraudDetectionEngine {
               `SELECT al.id, al.action, al.entity_name, al.entity_id, al.new_values, al.ip_address, al.created_at,
                       u.email AS userEmail
                FROM audit_logs al
-               LEFT JOIN users u ON u.id = al.user_id
-               WHERE (u.organization_id = ? OR al.user_id IS NULL)
+               INNER JOIN users u ON u.id = al.user_id
+               WHERE u.organization_id = ?
                  AND al.action IN ('access_denied', 'login_failed', 'SELF_APPROVAL_BLOCKED', 'TRANSACTION_REVERSED')
                ORDER BY al.created_at DESC
                LIMIT 25`,

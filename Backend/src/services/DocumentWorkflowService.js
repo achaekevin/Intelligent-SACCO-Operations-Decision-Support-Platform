@@ -1,17 +1,29 @@
+import crypto from 'crypto';
+
 // Digital Document Workflow Service (starts empty until real member documents are registered)
 export class DocumentWorkflowService {
   static documents = [];
 
-  static getMemberDocuments(memberId) {
-    if (!memberId) return this.documents;
-    return this.documents.filter((d) => String(d.memberId) === String(memberId));
+  static getMemberDocuments(memberId, organizationId = null) {
+    return this.documents.filter((d) => {
+      if (organizationId && d.organizationId && String(d.organizationId) !== String(organizationId)) {
+        return false;
+      }
+      if (memberId && String(d.memberId) !== String(memberId)) {
+        return false;
+      }
+      return true;
+    });
   }
 
-  static signDocument(docId, signerName, signerId) {
-    const doc = this.documents.find((d) => d.id === docId);
+  static signDocument(docId, signerName, signerId, organizationId = null) {
+    const doc = this.documents.find(
+      (d) => d.id === docId && (!organizationId || !d.organizationId || String(d.organizationId) === String(organizationId))
+    );
     if (!doc) throw new Error('Document not found');
 
-    const hash = 'sha256_' + Math.random().toString(36).substring(2, 12);
+    const payload = `${doc.id}:${signerId}:${signerName}:${new Date().toISOString()}`;
+    const hash = 'sha256_' + crypto.createHash('sha256').update(payload).digest('hex').slice(0, 32);
     doc.digitalSignature = {
       signedBy: signerName,
       signerId,
