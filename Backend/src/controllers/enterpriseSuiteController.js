@@ -14,10 +14,12 @@ import { InternalMessagingService } from '../services/InternalMessagingService.j
 
 export const evaluateLoanEligibility = async (req, res, next) => {
   try {
-    const { memberId = 1, requestedAmount = 450000, loanProductId, monthlyIncome } = req.body;
+    const requestedMemberId = req.user.role === 'member' ? req.user.memberId : req.body.memberId;
+    const { requestedAmount = 0, loanProductId, monthlyIncome } = req.body;
     const result = await LoanEligibilityEngine.evaluateEligibility({
-      memberId: parseInt(memberId),
-      requestedAmount: parseFloat(requestedAmount),
+      memberId: requestedMemberId,
+      organizationId: req.user.organizationId,
+      requestedAmount: parseFloat(requestedAmount || 0),
       loanProductId,
       monthlyIncome: monthlyIncome ? parseFloat(monthlyIncome) : undefined,
     });

@@ -5,13 +5,45 @@ import {
   formatAmount, getPagination,
 } from '../utils/helpers.js';
 import { LOAN_STATUSES, TRANSACTION_TYPES } from '../constants/index.js';
+import { getDbSchema, assertMakerChecker, safeQuery } from '../utils/schemaHelper.js';
+import loanSnakeService from './loanSnakeService.js';
 import emailService from './emailService.js';
 import logger from '../utils/logger.js';
 import { Op } from 'sequelize';
 
 class LoanService {
+  // ─── Products ────────────────────────────────────────────────────
+  async getProducts(organizationId) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      const rows = await safeQuery(
+        `SELECT * FROM loan_products WHERE organization_id = ? AND status = 'ACTIVE' ORDER BY name ASC`,
+        [organizationId]
+      );
+      return rows.map((p) => ({
+        id: p.id,
+        name: p.name,
+        code: p.code,
+        interestRate: parseFloat(p.interest_rate || 0),
+        interestMethod: String(p.interest_type || 'REDUCING_BALANCE').toLowerCase(),
+        minAmount: parseFloat(p.min_amount || 0),
+        maxAmount: parseFloat(p.max_amount || 0),
+        minTermMonths: parseInt(p.min_duration_months || 1, 10),
+        maxTermMonths: parseInt(p.max_duration_months || 60, 10),
+        multiplierOfSavings: parseFloat(p.max_multiplier_of_savings || 3),
+        penaltyRate: parseFloat(p.penalty_rate || 0),
+      }));
+    }
+    return LoanProduct.findAll({ where: { organizationId, isActive: true }, order: [['name', 'ASC']] });
+  }
+
   // ─── Apply ──────────────────────────────────────────────────────
-  async apply(organizationId, branchId, data, appliedBy) {
+  async apply(organizationId, branchId, data, appliedByUser) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      return loanSnakeService.apply(organizationId, branchId, data, appliedByUser);
+    }
+    const appliedBy = typeof appliedByUser === 'string' ? appliedByUser : appliedByUser?.id;
     const member = await Member.findOne({ where: { id: data.memberId, organizationId, status: 'active' } });
     if (!member) throw new NotFoundError('Active member not found.');
 
@@ -71,7 +103,7 @@ class LoanService {
       purpose: data.purpose,
       status: LOAN_STATUSES.PENDING,
       applicationDate: new Date().toISOString().split('T')[0],
-      officerId: data.officerId || null,
+      officerId: data.officerId || appliedBy || null,
       notes: data.notes,
     });
 
@@ -79,12 +111,38 @@ class LoanService {
     return loan;
   }
 
+  // ─── Assess / Recommend ─────────────────────────────────────────
+  async assessAndRecommend(loanId, organizationId, officerUser, data) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      return loanSnakeService.assessAndRecommend(loanId, organizationId, officerUser, data);
+    }
+    const loan = await this._getLoanOrThrow(loanId, organizationId);
+    await loan.update({ status: LOAN_STATUSES.UNDER_REVIEW, officerId: officerUser.id, notes: data.affordabilityNotes || loan.notes });
+    return { loan, recommendation: data.recommendation };
+  }
+
+  async getAssessmentReport(loanId, organizationId) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      return loanSnakeService.getAssessmentReport(loanId, organizationId);
+    }
+    const loan = await this.getById(loanId, organizationId);
+    return { loan, appraisal: null, generatedAt: new Date().toISOString() };
+  }
+
   // ─── Approve ────────────────────────────────────────────────────
-  async approve(loanId, organizationId, approvedBy, notes) {
+  async approve(loanId, organizationId, approverUser, notes) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      return loanSnakeService.approve(loanId, organizationId, approverUser, notes);
+    }
+    const approvedBy = typeof approverUser === 'string' ? approverUser : approverUser?.id;
     const loan = await this._getLoanOrThrow(loanId, organizationId);
     if (!['pending', 'under_review'].includes(loan.status)) {
       throw new AppError(`Cannot approve a loan with status: ${loan.status}.`, 400);
     }
+    assertMakerChecker(loan.officerId, approvedBy, 'approve a loan application you created or recommended');
     await loan.update({ status: LOAN_STATUSES.APPROVED, approvedAt: new Date(), approvedBy, notes: notes || loan.notes });
 
     const member = await Member.findByPk(loan.memberId);
@@ -101,7 +159,12 @@ class LoanService {
   }
 
   // ─── Reject ─────────────────────────────────────────────────────
-  async reject(loanId, organizationId, rejectedBy, reason) {
+  async reject(loanId, organizationId, rejectorUser, reason) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      return loanSnakeService.reject(loanId, organizationId, rejectorUser, reason);
+    }
+    const rejectedBy = typeof rejectorUser === 'string' ? rejectorUser : rejectorUser?.id;
     const loan = await this._getLoanOrThrow(loanId, organizationId);
     if (!['pending', 'under_review', 'approved'].includes(loan.status)) {
       throw new AppError(`Cannot reject a loan with status: ${loan.status}.`, 400);
@@ -112,11 +175,18 @@ class LoanService {
   }
 
   // ─── Disburse ───────────────────────────────────────────────────
-  async disburse(loanId, organizationId, disbursedBy, { disbursementMethod, disbursementReference }) {
+  async disburse(loanId, organizationId, disburserUser, payload) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      return loanSnakeService.disburse(loanId, organizationId, disburserUser, payload);
+    }
+    const disbursedBy = typeof disburserUser === 'string' ? disburserUser : disburserUser?.id;
+    const { disbursementMethod, disbursementReference } = payload;
     const loan = await this._getLoanOrThrow(loanId, organizationId);
     if (loan.status !== LOAN_STATUSES.APPROVED) {
       throw new AppError(`Only approved loans can be disbursed. Current status: ${loan.status}.`, 400);
     }
+    assertMakerChecker(loan.approvedBy, disbursedBy, 'disburse a loan that you approved');
 
     const t = await sequelize.transaction();
     try {
@@ -145,7 +215,12 @@ class LoanService {
   }
 
   // ─── Repay ──────────────────────────────────────────────────────
-  async repay(loanId, organizationId, { amount, paymentMethod, externalReference, processedBy }) {
+  async repay(loanId, organizationId, payload) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      return loanSnakeService.repay(loanId, organizationId, payload);
+    }
+    const { amount, paymentMethod, externalReference, processedBy } = payload;
     const loan = await this._getLoanOrThrow(loanId, organizationId);
     if (loan.status !== LOAN_STATUSES.DISBURSED) {
       throw new AppError(`Only disbursed loans can receive repayments. Status: ${loan.status}.`, 400);
@@ -198,6 +273,10 @@ class LoanService {
 
   // ─── Getters ────────────────────────────────────────────────────
   async list(organizationId, query = {}) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      return loanSnakeService.list(organizationId, query);
+    }
     const { page, limit, offset } = getPagination(query);
     const where = { organizationId };
     if (query.status) where.status = query.status;
@@ -216,6 +295,10 @@ class LoanService {
   }
 
   async getById(loanId, organizationId) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      return loanSnakeService.getById(loanId, organizationId);
+    }
     const loan = await Loan.findOne({
       where: { id: loanId, organizationId },
       include: [
@@ -230,6 +313,10 @@ class LoanService {
   }
 
   async getRepaymentSchedule(loanId, organizationId) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      return loanSnakeService.getSchedule(loanId, organizationId);
+    }
     const loan = await this._getLoanOrThrow(loanId, organizationId);
     const schedule = await LoanRepayment.findAll({
       where: { loanId },
@@ -238,7 +325,12 @@ class LoanService {
     return { loan, schedule };
   }
 
-  async addGuarantor(loanId, organizationId, { memberId, amountGuaranteed }) {
+  async addGuarantor(loanId, organizationId, payload) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      return loanSnakeService.addGuarantor(loanId, organizationId, payload);
+    }
+    const { memberId, amountGuaranteed } = payload;
     const loan = await this._getLoanOrThrow(loanId, organizationId);
     if (!['pending', 'under_review'].includes(loan.status)) {
       throw new AppError('Guarantors can only be added to pending loans.', 400);
@@ -264,6 +356,10 @@ class LoanService {
   }
 
   async listGuarantors(organizationId, query = {}) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      return loanSnakeService.listGuarantors(organizationId, query);
+    }
     const { page, limit, offset } = getPagination(query);
     const where = { organizationId };
     if (query.memberId) where.memberId = query.memberId;
@@ -293,6 +389,10 @@ class LoanService {
   }
 
   async acceptGuarantor(guarantorId, organizationId, memberId) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      return loanSnakeService.respondGuarantor(guarantorId, organizationId, memberId, 'ACCEPTED');
+    }
     const guarantor = await Guarantor.findOne({ where: { id: guarantorId, organizationId } });
     if (!guarantor) throw new NotFoundError('Guarantor record not found.');
     if (guarantor.memberId !== memberId) throw new ForbiddenError('You can only accept your own guarantor requests.');
@@ -304,6 +404,10 @@ class LoanService {
   }
 
   async declineGuarantor(guarantorId, organizationId, memberId) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      return loanSnakeService.respondGuarantor(guarantorId, organizationId, memberId, 'REJECTED');
+    }
     const guarantor = await Guarantor.findOne({ where: { id: guarantorId, organizationId } });
     if (!guarantor) throw new NotFoundError('Guarantor record not found.');
     if (guarantor.memberId !== memberId) throw new ForbiddenError('You can only decline your own guarantor requests.');
@@ -315,6 +419,10 @@ class LoanService {
   }
 
   async releaseGuarantor(guarantorId, organizationId, releasedBy) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      return loanSnakeService.releaseGuarantor(guarantorId, organizationId);
+    }
     const guarantor = await Guarantor.findOne({ 
       where: { id: guarantorId, organizationId },
       include: [{ model: Loan, as: 'loan' }]
@@ -335,6 +443,10 @@ class LoanService {
   }
 
   async getGuarantorLiability(memberId, organizationId) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      return loanSnakeService.getGuarantorLiability(memberId, organizationId);
+    }
     const guarantors = await Guarantor.findAll({
       where: { memberId, organizationId, status: { [Op.in]: ['pending', 'accepted'] } },
       include: [{ 
@@ -358,7 +470,41 @@ class LoanService {
     };
   }
 
+  async listCollateral(loanId, organizationId) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) return loanSnakeService.listCollateral(loanId, organizationId);
+    return [];
+  }
+
+  async addCollateral(loanId, organizationId, userId, data) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) return loanSnakeService.addCollateral(loanId, organizationId, userId, data);
+    throw new AppError('Collateral management requires v2 schema.', 400);
+  }
+
+  async listFollowups(loanId, organizationId) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) return loanSnakeService.listFollowups(loanId, organizationId);
+    return [];
+  }
+
+  async addFollowup(loanId, organizationId, officerUser, data) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) return loanSnakeService.addFollowup(loanId, organizationId, officerUser, data);
+    throw new AppError('Followup management requires v2 schema.', 400);
+  }
+
+  async recommendRestructure(loanId, organizationId, officerUser, data) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) return loanSnakeService.recommendRestructure(loanId, organizationId, officerUser, data);
+    throw new AppError('Restructuring requires approval workflow table.', 400);
+  }
+
   async getStats(organizationId) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      return loanSnakeService.getStats(organizationId);
+    }
     const [total, disbursed, pending, completed, defaulted] = await Promise.all([
       Loan.count({ where: { organizationId } }),
       Loan.count({ where: { organizationId, status: 'disbursed' } }),
@@ -376,6 +522,10 @@ class LoanService {
 
   // ─── Loan Repayment Summary ──────────────────────────────────────
   async getLoanRepaymentSummary(loanId, organizationId) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      return loanSnakeService.getLoanSummary(loanId, organizationId);
+    }
     const { User, Organization, Branch } = await import('../models/index.js');
 
     const loan = await Loan.findOne({

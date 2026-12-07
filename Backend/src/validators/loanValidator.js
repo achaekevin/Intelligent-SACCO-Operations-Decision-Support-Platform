@@ -57,11 +57,35 @@ export const restructureLoanSchema = Joi.object({
   reason: Joi.string().min(10).max(500).required(),
 });
 
+export const assessLoanSchema = Joi.object({
+  monthlyIncome: Joi.number().min(0).required(),
+  monthlyExpenses: Joi.number().min(0).default(0),
+  collateralVerified: Joi.boolean().default(false),
+  guarantorsVerified: Joi.boolean().default(false),
+  riskRating: Joi.string().valid('LOW', 'MEDIUM', 'HIGH').default('MEDIUM'),
+  recommendation: Joi.string().valid('APPROVE', 'REJECT', 'DEFER', 'RETURN').required(),
+  affordabilityNotes: Joi.string().max(1000).optional().allow('', null),
+});
+
+export const collateralSchema = Joi.object({
+  assetType: Joi.string().min(2).max(100).required(),
+  assetName: Joi.string().min(2).max(255).required(),
+  estimatedValue: Joi.number().positive().required(),
+  documentReference: Joi.string().max(255).optional().allow('', null),
+});
+
+export const followupSchema = Joi.object({
+  activityType: Joi.string().valid('CALL', 'VISIT', 'SMS', 'PROMISE_TO_PAY', 'RESTRUCTURE_REQUEST', 'NOTE').default('CALL'),
+  outcome: Joi.string().max(120).optional().allow('', null),
+  nextFollowUpDate: Joi.date().iso().optional().allow(null),
+  notes: Joi.string().min(5).max(1000).required(),
+});
+
 export const loanListQuerySchema = Joi.object({
   page: Joi.number().integer().min(1).default(1),
-  limit: Joi.number().integer().min(1).max(100).default(20),
+  limit: Joi.number().integer().min(1).default(20).custom((val) => Math.min(val, 100)),
   status: Joi.string()
-    .valid('pending', 'under_review', 'approved', 'rejected', 'disbursed', 'completed', 'defaulted', 'restructured')
+    .valid('pending', 'under_review', 'approved', 'rejected', 'disbursed', 'completed', 'defaulted', 'restructured', 'SUBMITTED', 'VERIFIED', 'APPROVED', 'REJECTED', 'DISBURSED', 'ACTIVE', 'PAID_OFF', 'DEFAULTED', 'RESTRUCTURED')
     .optional(),
   memberId: Joi.string().uuid().optional(),
   branchId: Joi.string().uuid().optional(),

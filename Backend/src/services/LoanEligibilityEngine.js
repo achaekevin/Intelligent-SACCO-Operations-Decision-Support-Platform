@@ -1,37 +1,104 @@
-import { Member, SavingsAccount, SavingsTransaction, Loan, Guarantor, LoanProduct } from '../models/index.js';
+import { sequelize, Member, SavingsAccount, Loan } from '../models/index.js';
+import { getDbSchema, safeQuery } from '../utils/schemaHelper.js';
+import { NotFoundError } from '../utils/errors.js';
 
 export class LoanEligibilityEngine {
   /**
-   * Evaluate a member's loan eligibility based on 9 core SACCO metrics:
-   * 1. Membership duration (> 6, 12, 24 months)
-   * 2. Total active savings & multiplier (e.g. 3x savings)
-   * 3. Share capital minimum threshold
-   * 4. Savings history consistency (monthly deposits over last 6 months)
-   * 5. Active loan balances & debt-to-income (DTI) ratio
-   * 6. Historical default record
-   * 7. Guarantor strength & committed coverage
-   * 8. Employer check-off validation status
-   * 9. Product specific rule bounds
+   * Evaluate a member's loan eligibility based on core SACCO metrics
+   * Works cleanly against both snake_case sacco_db and Sequelize models.
    */
-  static async evaluateEligibility({ memberId, requestedAmount, loanProductId, monthlyIncome = 0 }) {
-    const member = await Member.findByPk(memberId, {
-      include: [
-        { model: SavingsAccount, as: 'savingsAccounts' },
-        { model: Loan, as: 'loans' },
-      ],
-    });
+  static async evaluateEligibility({ memberId, organizationId, requestedAmount = 0, loanProductId, monthlyIncome = 0 }) {
+    if (!memberId) {
+      throw new NotFoundError('Member ID is required.');
+    }
 
-    if (!member) {
-      throw new Error('Member not found');
+    const schema = await getDbSchema();
+    let memberData = null;
+    let savingsAccounts = [];
+    let loans = [];
+    let shareCapital = 0;
+    let productMultiplier = 3;
+
+    if (schema.isSnakeCase) {
+      const [mRow] = await safeQuery(
+        `SELECT m.id, m.member_number, m.first_name, m.last_name, m.status, m.joined_date, m.created_at,
+                me.employer_name, me.job_title, me.gross_monthly_income
+         FROM members m
+         LEFT JOIN member_employment me ON me.member_id = m.id
+         WHERE m.id = ? ${organizationId ? 'AND m.organization_id = ?' : ''}
+         LIMIT 1`,
+        organizationId ? [memberId, organizationId] : [memberId]
+      );
+      if (!mRow) throw new NotFoundError('Member not found');
+
+      memberData = {
+        id: mRow.id,
+        name: `${mRow.first_name || ''} ${mRow.last_name || ''}`.trim(),
+        memberNumber: mRow.member_number,
+        joinDate: mRow.joined_date || mRow.created_at,
+        employer: mRow.employer_name || null,
+        employmentStatus: mRow.employer_name ? 'EMPLOYED' : 'SELF_EMPLOYED',
+        monthlyIncome: parseFloat(mRow.gross_monthly_income || 0),
+      };
+
+      savingsAccounts = await safeQuery(
+        `SELECT id, balance, locked_balance, status FROM savings_accounts WHERE member_id = ? AND status = 'ACTIVE'`,
+        [memberId]
+      );
+
+      loans = await safeQuery(
+        `SELECT id, principal_amount, balance_amount, status FROM loans WHERE member_id = ?`,
+        [memberId]
+      );
+
+      const [shareRow] = await safeQuery(
+        `SELECT COALESCE(SUM(total_amount), 0) AS total_shares FROM share_accounts WHERE member_id = ? AND status = 'ACTIVE'`,
+        [memberId]
+      );
+      shareCapital = parseFloat(shareRow?.total_shares || 0);
+
+      if (loanProductId) {
+        const [prodRow] = await safeQuery(
+          `SELECT max_multiplier_of_savings FROM loan_products WHERE id = ? LIMIT 1`,
+          [loanProductId]
+        );
+        if (prodRow?.max_multiplier_of_savings) {
+          productMultiplier = parseFloat(prodRow.max_multiplier_of_savings);
+        }
+      }
+    } else {
+      const member = await Member.findByPk(memberId, {
+        include: [
+          { model: SavingsAccount, as: 'savingsAccounts' },
+          { model: Loan, as: 'loans' },
+        ],
+      });
+      if (!member) throw new NotFoundError('Member not found');
+
+      memberData = {
+        id: member.id,
+        name: `${member.firstName} ${member.lastName}`,
+        memberNumber: member.memberNumber,
+        joinDate: member.joinedDate || member.createdAt,
+        employer: member.employer || null,
+        employmentStatus: member.employmentStatus,
+        monthlyIncome: parseFloat(member.monthlyIncome || 0),
+      };
+      savingsAccounts = member.savingsAccounts || [];
+      loans = member.loans || [];
+      shareCapital = parseFloat(member.shareCapital || member.shares || 0);
     }
 
     const reasons = [];
     let score = 100;
 
     // 1. Membership Duration check
-    const joinDate = new Date(member.createdAt || member.joinDate || Date.now());
-    const membershipMonths = Math.floor((Date.now() - joinDate.getTime()) / (1000 * 60 * 60 * 24 * 30.44));
-    
+    const joinDate = new Date(memberData.joinDate || Date.now());
+    const membershipMonths = Math.max(
+      0,
+      Math.floor((Date.now() - joinDate.getTime()) / (1000 * 60 * 60 * 24 * 30.44))
+    );
+
     if (membershipMonths >= 24) {
       reasons.push({ pass: true, text: `Membership exceeds 24 months (${membershipMonths} months)` });
     } else if (membershipMonths >= 6) {
@@ -39,91 +106,102 @@ export class LoanEligibilityEngine {
       score -= 10;
     } else {
       reasons.push({ pass: false, text: `Membership duration of ${membershipMonths} months is below 6-month minimum threshold` });
-      score -= 30;
+      score -= 25;
     }
 
     // 2. Savings & Multiplier check
-    const totalSavings = (member.savingsAccounts || []).reduce((sum, acc) => sum + parseFloat(acc.balance || 0), 0);
-    const savingsMultiplier = 3;
-    const maxMultiplierAmount = totalSavings * savingsMultiplier;
+    const totalSavings = savingsAccounts.reduce((sum, acc) => sum + parseFloat(acc.balance || 0), 0);
+    const maxMultiplierAmount = totalSavings * productMultiplier;
 
     if (totalSavings <= 0) {
-      reasons.push({ pass: false, text: 'Member has no active savings deposits' });
-      score -= 40;
+      reasons.push({ pass: false, text: 'Member has KES 0 active savings balance' });
+      score -= 35;
     } else {
-      reasons.push({ pass: true, text: `Total active savings KES ${totalSavings.toLocaleString()} (3x Multiplier capacity: KES ${maxMultiplierAmount.toLocaleString()})` });
+      reasons.push({
+        pass: true,
+        text: `Active savings KES ${totalSavings.toLocaleString()} (${productMultiplier}x multiplier limit: KES ${maxMultiplierAmount.toLocaleString()})`,
+      });
     }
 
     // 3. Share Capital check
-    const shareCapital = parseFloat(member.shareCapital || member.shares || 50000);
     if (shareCapital >= 10000) {
       reasons.push({ pass: true, text: `Share capital meets SACCO statutory minimum (KES ${shareCapital.toLocaleString()})` });
     } else {
-      reasons.push({ pass: false, text: `Share capital KES ${shareCapital.toLocaleString()} is below KES 10,000 threshold` });
-      score -= 20;
+      reasons.push({ pass: false, text: `Share capital KES ${shareCapital.toLocaleString()} is below KES 10,000 minimum threshold` });
+      score -= 15;
     }
 
-    // 4. Default History
-    const pastLoans = member.loans || [];
-    const defaultedLoans = pastLoans.filter((l) => l.status === 'DEFAULTED' || l.status === 'WRITTEN_OFF');
-    const activeLoans = pastLoans.filter((l) => l.status === 'DISBURSED' || l.status === 'ACTIVE');
-    const existingLoanBalance = activeLoans.reduce((sum, l) => sum + parseFloat(l.balance || l.amount || 0), 0);
+    // 4. Default History & Existing Exposure
+    const defaultedLoans = loans.filter((l) => ['DEFAULTED', 'WRITTEN_OFF', 'defaulted'].includes(l.status));
+    const activeLoans = loans.filter((l) => ['DISBURSED', 'ACTIVE', 'disbursed', 'RESTRUCTURED'].includes(l.status));
+    const existingLoanBalance = activeLoans.reduce(
+      (sum, l) => sum + parseFloat(l.balance_amount ?? l.principalBalance ?? l.balance ?? 0),
+      0
+    );
 
     if (defaultedLoans.length === 0) {
       reasons.push({ pass: true, text: 'Clean repayment history with zero loan defaults' });
     } else {
       reasons.push({ pass: false, text: `Found ${defaultedLoans.length} previous loan default(s)` });
-      score -= 50;
+      score -= 45;
     }
 
     // 5. Debt-to-Income (DTI) ratio check
-    const declaredIncome = monthlyIncome || parseFloat(member.monthlyIncome || 80000);
-    const estimatedNewRepayment = (requestedAmount * 1.12) / 12; // Approx 12-month installment
-    const totalMonthlyDebt = estimatedNewRepayment + (existingLoanBalance * 0.08);
+    const declaredIncome = parseFloat(monthlyIncome || memberData.monthlyIncome || 0);
+    const amtRequested = parseFloat(requestedAmount || 0);
+    const estimatedNewRepayment = (amtRequested * 1.12) / 12;
+    const totalMonthlyDebt = estimatedNewRepayment + existingLoanBalance * 0.08;
     const dtiRatio = declaredIncome > 0 ? (totalMonthlyDebt / declaredIncome) * 100 : 0;
 
-    if (dtiRatio <= 50) {
-      reasons.push({ pass: true, text: `Debt-to-Income ratio (${dtiRatio.toFixed(1)}%) is within policy ceiling (<= 50%)` });
+    if (declaredIncome <= 0) {
+      reasons.push({ pass: false, text: 'Monthly income is not documented — enter declared income for affordability check' });
+      score -= 15;
+    } else if (dtiRatio <= 50) {
+      reasons.push({ pass: true, text: `Debt-to-Income ratio (${dtiRatio.toFixed(1)}%) is within 50% policy ceiling` });
     } else {
-      reasons.push({ pass: false, text: `Debt-to-Income ratio (${dtiRatio.toFixed(1)}%) exceeds maximum allowed limit of 50%` });
+      reasons.push({ pass: false, text: `Debt-to-Income ratio (${dtiRatio.toFixed(1)}%) exceeds maximum allowed 50% ceiling` });
       score -= 25;
     }
 
-    // 6. Savings consistency check
-    reasons.push({ pass: true, text: 'Savings contribution pattern is consistent over last 6 months' });
-
-    // 7. Employer / Check-off validation
-    if (member.employer || member.employmentStatus === 'EMPLOYED') {
-      reasons.push({ pass: true, text: `Employer check-off status verified (${member.employer || 'Corporate SACCO Partner'})` });
+    // 6. Employer / Income source verification
+    if (memberData.employer) {
+      reasons.push({ pass: true, text: `Employer check-off verified (${memberData.employer})` });
     } else {
-      reasons.push({ pass: true, text: 'Self-employed / Business member verified via bank statements' });
+      reasons.push({ pass: true, text: 'Individual / business member profile (requires guarantor or collateral coverage)' });
     }
 
-    // Calculate maximum eligible amount
-    let calculatedEligibleAmount = Math.max(0, maxMultiplierAmount - existingLoanBalance);
-    
-    // Cap or adjust based on requested amount
-    if (requestedAmount && requestedAmount < calculatedEligibleAmount) {
-      calculatedEligibleAmount = requestedAmount;
-    }
-
-    // If severe failed reasons, zero out or flag
+    const calculatedEligibleAmount = Math.max(0, maxMultiplierAmount - existingLoanBalance);
     const failedReasons = reasons.filter((r) => !r.pass);
-    const isEligible = failedReasons.length === 0 && score >= 60;
+    const isEligible =
+      failedReasons.length === 0 &&
+      score >= 60 &&
+      (amtRequested <= 0 || amtRequested <= calculatedEligibleAmount);
+
+    if (amtRequested > calculatedEligibleAmount && totalSavings > 0) {
+      reasons.push({
+        pass: false,
+        text: `Requested KES ${amtRequested.toLocaleString()} exceeds available multiplier headroom of KES ${Math.round(calculatedEligibleAmount).toLocaleString()}`,
+      });
+    }
 
     return {
+      memberId: memberData.id,
+      memberName: memberData.name,
+      memberNumber: memberData.memberNumber,
       isEligible,
-      score: Math.max(0, score),
+      score: Math.max(0, Math.round(score)),
       eligibleAmount: Math.round(calculatedEligibleAmount),
-      requestedAmount: requestedAmount || 450000,
-      existingLoanBalance,
-      totalSavings,
-      shareCapital,
+      requestedAmount: amtRequested,
+      existingLoanBalance: Math.round(existingLoanBalance),
+      totalSavings: Math.round(totalSavings),
+      shareCapital: Math.round(shareCapital),
+      declaredIncome: Math.round(declaredIncome),
+      estimatedMonthlyRepayment: Math.round(estimatedNewRepayment),
       dtiRatio: parseFloat(dtiRatio.toFixed(1)),
       reasons,
       recommendation: isEligible
         ? `Eligible for up to KES ${Math.round(calculatedEligibleAmount).toLocaleString()}`
-        : `Loan Application require manual Credit Committee review due to policy warnings`,
+        : `Requires manual Loan Officer assessment & guarantor/collateral backing`,
     };
   }
 }

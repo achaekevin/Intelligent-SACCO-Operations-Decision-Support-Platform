@@ -1,0 +1,1183 @@
+import crypto from 'crypto';
+import { sequelize } from '../models/index.js';
+import { NotFoundError, AppError, ForbiddenError } from '../utils/errors.js';
+import {
+  generateTransactionRef, calculateEMI, calculateSimpleInterest, formatAmount, getPagination,
+} from '../utils/helpers.js';
+import { assertMakerChecker, safeQuery, safeScalar, ensureGovernanceTables } from '../utils/schemaHelper.js';
+import approvalService, { REQUEST_TYPES } from './approvalService.js';
+import LoanEligibilityEngine from './LoanEligibilityEngine.js';
+import logger from '../utils/logger.js';
+
+const STATUS_FROM_SNAKE = {
+  DRAFT: 'pending',
+  SUBMITTED: 'pending',
+  VERIFIED: 'under_review',
+  APPROVED: 'approved',
+  REJECTED: 'rejected',
+  DISBURSED: 'disbursed',
+  ACTIVE: 'disbursed',
+  PAID_OFF: 'completed',
+  DEFAULTED: 'defaulted',
+  RESTRUCTURED: 'restructured',
+  WRITTEN_OFF: 'defaulted',
+};
+
+const normStatus = (raw) => STATUS_FROM_SNAKE[String(raw || '').toUpperCase()] || 'pending';
+
+const calcFigures = (principal, rate, method, termMonths) => {
+  const m = String(method || 'REDUCING_BALANCE').toLowerCase();
+  const p = parseFloat(principal);
+  const r = parseFloat(rate);
+  const n = parseInt(termMonths, 10);
+  if (m === 'flat') {
+    const interestAmount = formatAmount(calculateSimpleInterest(p, r, n));
+    const totalRepayable = formatAmount(p + interestAmount);
+    const monthlyInstallment = formatAmount(totalRepayable / n);
+    return { interestAmount, totalRepayable, monthlyInstallment, interestMethod: 'flat' };
+  }
+  const monthlyInstallment = formatAmount(calculateEMI(p, r, n));
+  const totalRepayable = formatAmount(monthlyInstallment * n);
+  const interestAmount = formatAmount(Math.max(0, totalRepayable - p));
+  return { interestAmount, totalRepayable, monthlyInstallment, interestMethod: 'reducing_balance' };
+};
+
+const writeAudit = async (userId, action, entityName, entityId, oldValues, newValues) => {
+  try {
+    await sequelize.query(
+      `INSERT INTO audit_logs (id, user_id, action, entity_name, entity_id, old_values, new_values, created_at)
+       VALUES (UUID(), ?, ?, ?, ?, ?, ?, NOW())`,
+      {
+        replacements: [
+          userId || null,
+          action,
+          entityName,
+          entityId,
+          oldValues ? JSON.stringify(oldValues) : null,
+          newValues ? JSON.stringify(newValues) : null,
+        ],
+      }
+    );
+  } catch (e) {
+    logger.warn(`Audit log notice (${action}): ${e.message}`);
+  }
+};
+
+export const resolveLoanOrApp = async (id, organizationId) => {
+  const [loanRow] = await safeQuery(
+    `SELECT l.*, m.organization_id, m.branch_id, m.member_number, m.first_name, m.last_name, m.user_id AS member_user_id,
+            p.name AS product_name, p.code AS product_code, p.interest_type, p.penalty_rate
+     FROM loans l
+     JOIN members m ON m.id = l.member_id
+     LEFT JOIN loan_products p ON p.id = l.product_id
+     WHERE (l.id = ? OR l.application_id = ?) AND m.organization_id = ?
+     LIMIT 1`,
+    [id, id, organizationId]
+  );
+
+  const appId = loanRow?.application_id || id;
+  const [appRow] = await safeQuery(
+    `SELECT a.*, m.organization_id, m.branch_id, m.member_number, m.first_name, m.last_name, m.user_id AS member_user_id,
+            p.name AS product_name, p.code AS product_code, p.interest_rate AS product_rate, p.interest_type, p.penalty_rate
+     FROM loan_applications a
+     JOIN members m ON m.id = a.member_id
+     LEFT JOIN loan_products p ON p.id = a.product_id
+     WHERE a.id = ? AND m.organization_id = ?
+     LIMIT 1`,
+    [appId, organizationId]
+  );
+
+  if (!loanRow && !appRow) {
+    throw new NotFoundError('Loan or loan application not found.');
+  }
+
+  return { loan: loanRow || null, application: appRow || null };
+};
+
+export const getWorkflowActors = async (applicationId, loanId) => {
+  const ids = [applicationId, loanId].filter(Boolean);
+  if (ids.length === 0) return {};
+  const placeholders = ids.map(() => '?').join(',');
+  const audits = await safeQuery(
+    `SELECT action, user_id, new_values, created_at FROM audit_logs WHERE entity_id IN (${placeholders}) ORDER BY created_at DESC`,
+    ids
+  );
+  const [appraisal] = await safeQuery(
+    `SELECT officer_id, officer_name, recommendation, eligibility_score, dsr_percent, risk_rating, affordability_notes, collateral_verified, guarantors_verified, created_at
+     FROM loan_appraisals WHERE loan_id IN (${placeholders}) ORDER BY updated_at DESC LIMIT 1`,
+    ids
+  );
+
+  let appliedBy = null;
+  let recommendedBy = appraisal?.officer_id || null;
+  let approvedBy = null;
+  let disbursedBy = null;
+
+  for (const a of audits) {
+    let parsed = {};
+    try { parsed = typeof a.new_values === 'string' ? JSON.parse(a.new_values) : (a.new_values || {}); } catch { parsed = {}; }
+    if (a.action === 'LOAN_APPLIED' && !appliedBy) appliedBy = a.user_id || parsed.appliedBy;
+    if (a.action === 'LOAN_ASSESSED' && !recommendedBy) recommendedBy = a.user_id || parsed.officerId;
+    if (a.action === 'LOAN_APPROVED' && !approvedBy) approvedBy = a.user_id || parsed.approvedBy;
+    if (a.action === 'LOAN_DISBURSED' && !disbursedBy) disbursedBy = a.user_id || parsed.disbursedBy;
+  }
+
+  return { appliedBy, recommendedBy, approvedBy, disbursedBy, latestAppraisal: appraisal || null };
+};
+
+const formatUnifiedRecord = (app, loan, appraisal) => {
+  const rawStatus = loan ? loan.status : app.status;
+  const principal = parseFloat(loan?.principal_amount ?? app?.applied_amount ?? 0);
+  const rate = parseFloat(loan?.interest_rate ?? app?.product_rate ?? 12);
+  const term = parseInt(loan?.duration_months ?? app?.duration_months ?? 12, 10);
+  const method = loan?.interest_type || app?.interest_type || 'REDUCING_BALANCE';
+  const figs = calcFigures(principal, rate, method, term);
+  const balance = parseFloat(loan?.balance_amount ?? figs.totalRepayable);
+  const totalRepayable = parseFloat(loan?.total_repayable ?? figs.totalRepayable);
+
+  return {
+    id: loan?.id || app?.id,
+    applicationId: app?.id || loan?.application_id || null,
+    loanId: loan?.id || null,
+    memberId: loan?.member_id || app?.member_id,
+    loanProductId: loan?.product_id || app?.product_id,
+    loanNumber: loan?.loan_number || app?.application_number,
+    applicationNumber: app?.application_number || null,
+    type: (loan?.product_code || app?.product_code || loan?.product_name || app?.product_name || 'personal').toLowerCase(),
+    principalAmount: principal,
+    interestRate: rate,
+    interestMethod: figs.interestMethod,
+    termMonths: term,
+    totalInterest: parseFloat(loan?.total_interest ?? figs.interestAmount),
+    totalRepayable,
+    monthlyInstallment: figs.monthlyInstallment,
+    principalBalance: loan ? balance : principal,
+    totalPaid: loan ? Math.max(0, formatAmount(totalRepayable - balance)) : 0,
+    purpose: app?.purpose || '',
+    status: normStatus(rawStatus),
+    rawStatus,
+    applicationDate: app?.applied_at || loan?.created_at,
+    approvedAt: app?.approved_at || null,
+    approvedBy: app?.approved_by || null,
+    disbursedAt: loan?.disbursed_at || null,
+    maturityDate: loan?.maturity_date || null,
+    createdAt: app?.applied_at || loan?.created_at,
+    member: {
+      id: loan?.member_id || app?.member_id,
+      firstName: loan?.first_name || app?.first_name,
+      lastName: loan?.last_name || app?.last_name,
+      memberNumber: loan?.member_number || app?.member_number,
+      branchId: loan?.branch_id || app?.branch_id,
+    },
+    product: {
+      id: loan?.product_id || app?.product_id,
+      name: loan?.product_name || app?.product_name,
+      code: loan?.product_code || app?.product_code,
+      penaltyRate: parseFloat(loan?.penalty_rate ?? app?.penalty_rate ?? 2),
+    },
+    appraisal: appraisal || null,
+  };
+};
+
+class LoanSnakeService {
+  async apply(organizationId, branchId, data, appliedByUser) {
+    await ensureGovernanceTables();
+    const appliedById = typeof appliedByUser === 'string' ? appliedByUser : appliedByUser?.id;
+
+    const [member] = await safeQuery(
+      `SELECT id, branch_id, member_number, first_name, last_name, status FROM members WHERE id = ? AND organization_id = ? LIMIT 1`,
+      [data.memberId, organizationId]
+    );
+    if (!member || String(member.status).toUpperCase() !== 'ACTIVE') {
+      throw new NotFoundError('Active member not found.');
+    }
+
+    const [product] = await safeQuery(
+      `SELECT * FROM loan_products WHERE id = ? AND organization_id = ? AND status = 'ACTIVE' LIMIT 1`,
+      [data.loanProductId, organizationId]
+    );
+    if (!product) throw new NotFoundError('Active loan product not found.');
+
+    const principal = parseFloat(data.principalAmount);
+    const termMonths = parseInt(data.termMonths, 10);
+    if (principal < parseFloat(product.min_amount) || principal > parseFloat(product.max_amount)) {
+      throw new AppError(
+        `Loan amount must be between KES ${parseFloat(product.min_amount).toLocaleString()} and KES ${parseFloat(product.max_amount).toLocaleString()}.`,
+        400
+      );
+    }
+    if (termMonths < parseInt(product.min_duration_months, 10) || termMonths > parseInt(product.max_duration_months, 10)) {
+      throw new AppError(
+        `Loan term must be between ${product.min_duration_months} and ${product.max_duration_months} months.`,
+        400
+      );
+    }
+
+    const savingsBal = await safeScalar(
+      `SELECT COALESCE(SUM(balance), 0) AS total FROM savings_accounts WHERE member_id = ? AND status = 'ACTIVE'`,
+      [data.memberId]
+    );
+    const multiplier = parseFloat(product.max_multiplier_of_savings || 0);
+    if (multiplier > 0 && savingsBal > 0) {
+      const maxEligible = savingsBal * multiplier;
+      if (principal > maxEligible) {
+        throw new AppError(`Loan amount exceeds savings eligibility limit (max KES ${maxEligible.toLocaleString()}).`, 400);
+      }
+    }
+
+    const existingPending = await safeScalar(
+      `SELECT COUNT(*) AS total FROM loan_applications WHERE member_id = ? AND status IN ('DRAFT','SUBMITTED','VERIFIED','APPROVED')`,
+      [data.memberId]
+    );
+    if (existingPending > 0) {
+      throw new AppError('Member already has an open or approved loan application.', 400);
+    }
+
+    const totalApps = await safeScalar(`SELECT COUNT(*) AS total FROM loan_applications`, []);
+    const uniqueSuffix = `${totalApps + 1}-${Date.now().toString().slice(-5)}`;
+    const appNo = `LA-${new Date().getFullYear()}-${uniqueSuffix}`;
+    const appId = crypto.randomUUID();
+
+    await sequelize.query(
+      `INSERT INTO loan_applications (id, member_id, product_id, application_number, applied_amount, duration_months, purpose, status, applied_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'SUBMITTED', NOW())`,
+      { replacements: [appId, data.memberId, data.loanProductId, appNo, principal, termMonths, data.purpose] }
+    );
+
+    await writeAudit(appliedById, 'LOAN_APPLIED', 'loan_applications', appId, null, {
+      appliedBy: appliedById,
+      officerId: data.officerId || appliedById,
+      disbursementMethod: data.disbursementMethod || 'account_credit',
+      notes: data.notes || null,
+      memberNumber: member.member_number,
+      amount: principal,
+    });
+
+    const { application } = await resolveLoanOrApp(appId, organizationId);
+    return formatUnifiedRecord(application, null, null);
+  }
+
+  async list(organizationId, query = {}) {
+    const { page, limit, offset } = getPagination(query);
+    const params = [organizationId];
+    let whereExtra = '';
+
+    if (query.memberId) {
+      whereExtra += ' AND a.member_id = ?';
+      params.push(query.memberId);
+    }
+    if (query.branchId) {
+      whereExtra += ' AND m.branch_id = ?';
+      params.push(query.branchId);
+    }
+    if (query.status) {
+      const s = String(query.status).toLowerCase();
+      if (s === 'pending' || s === 'submitted') whereExtra += ` AND a.status IN ('DRAFT','SUBMITTED')`;
+      else if (s === 'under_review' || s === 'verified') whereExtra += ` AND a.status = 'VERIFIED'`;
+      else if (s === 'approved') whereExtra += ` AND a.status = 'APPROVED'`;
+      else if (s === 'rejected') whereExtra += ` AND a.status = 'REJECTED'`;
+      else if (s === 'disbursed' || s === 'active') whereExtra += ` AND l.status = 'ACTIVE'`;
+      else if (s === 'completed' || s === 'paid_off') whereExtra += ` AND l.status = 'PAID_OFF'`;
+      else if (s === 'defaulted') whereExtra += ` AND l.status = 'DEFAULTED'`;
+      else if (s === 'restructured') whereExtra += ` AND l.status = 'RESTRUCTURED'`;
+    }
+
+    const total = await safeScalar(
+      `SELECT COUNT(*) AS total
+       FROM loan_applications a
+       JOIN members m ON m.id = a.member_id
+       LEFT JOIN loans l ON l.application_id = a.id
+       WHERE m.organization_id = ? ${whereExtra}`,
+      params
+    );
+
+    const rows = await safeQuery(
+      `SELECT a.id AS app_id, a.member_id, a.product_id, a.application_number, a.applied_amount, a.duration_months AS app_duration,
+              a.purpose, a.status AS app_status, a.applied_at, a.approved_at, a.approved_by,
+              l.id AS l_id, l.loan_number, l.principal_amount, l.interest_rate AS l_rate, l.duration_months AS l_duration,
+              l.total_interest, l.total_repayable, l.balance_amount, l.status AS l_status, l.disbursed_at, l.maturity_date, l.created_at AS l_created_at,
+              m.first_name, m.last_name, m.member_number, m.branch_id,
+              p.name AS product_name, p.code AS product_code, p.interest_rate AS product_rate, p.interest_type, p.penalty_rate,
+              ap.recommendation AS ap_rec, ap.eligibility_score AS ap_score, ap.dsr_percent AS ap_dsr, ap.risk_rating AS ap_risk
+       FROM loan_applications a
+       JOIN members m ON m.id = a.member_id
+       LEFT JOIN loans l ON l.application_id = a.id
+       LEFT JOIN loan_products p ON p.id = a.product_id
+       LEFT JOIN (
+         SELECT la.* FROM loan_appraisals la
+         INNER JOIN (SELECT loan_id, MAX(updated_at) AS max_u FROM loan_appraisals GROUP BY loan_id) latest
+           ON latest.loan_id = la.loan_id AND latest.max_u = la.updated_at
+       ) ap ON ap.loan_id = a.id
+       WHERE m.organization_id = ? ${whereExtra}
+       ORDER BY COALESCE(l.created_at, a.applied_at) DESC
+       LIMIT ? OFFSET ?`,
+      [...params, limit, offset]
+    );
+
+    const loans = rows.map((r) => {
+      const app = {
+        id: r.app_id,
+        member_id: r.member_id,
+        product_id: r.product_id,
+        application_number: r.application_number,
+        applied_amount: r.applied_amount,
+        duration_months: r.app_duration,
+        purpose: r.purpose,
+        status: r.app_status,
+        applied_at: r.applied_at,
+        approved_at: r.approved_at,
+        approved_by: r.approved_by,
+        first_name: r.first_name,
+        last_name: r.last_name,
+        member_number: r.member_number,
+        branch_id: r.branch_id,
+        product_name: r.product_name,
+        product_code: r.product_code,
+        product_rate: r.product_rate,
+        interest_type: r.interest_type,
+        penalty_rate: r.penalty_rate,
+      };
+      const loan = r.l_id ? {
+        id: r.l_id,
+        application_id: r.app_id,
+        member_id: r.member_id,
+        product_id: r.product_id,
+        loan_number: r.loan_number,
+        principal_amount: r.principal_amount,
+        interest_rate: r.l_rate,
+        duration_months: r.l_duration,
+        total_interest: r.total_interest,
+        total_repayable: r.total_repayable,
+        balance_amount: r.balance_amount,
+        status: r.l_status,
+        disbursed_at: r.disbursed_at,
+        maturity_date: r.maturity_date,
+        created_at: r.l_created_at,
+        first_name: r.first_name,
+        last_name: r.last_name,
+        member_number: r.member_number,
+        branch_id: r.branch_id,
+        product_name: r.product_name,
+        product_code: r.product_code,
+        interest_type: r.interest_type,
+        penalty_rate: r.penalty_rate,
+      } : null;
+      const appraisal = r.ap_rec ? {
+        recommendation: r.ap_rec,
+        eligibilityScore: parseFloat(r.ap_score || 0),
+        dsrPercent: parseFloat(r.ap_dsr || 0),
+        riskRating: r.ap_risk,
+      } : null;
+      return formatUnifiedRecord(app, loan, appraisal);
+    });
+
+    return { loans, total, page, limit };
+  }
+
+  async getById(id, organizationId) {
+    const { loan, application } = await resolveLoanOrApp(id, organizationId);
+    const appId = application?.id || loan?.application_id || id;
+    const actors = await getWorkflowActors(appId, loan?.id);
+    const record = formatUnifiedRecord(application, loan, actors.latestAppraisal);
+
+    // Fetch guarantors (active or staged)
+    const guarantors = loan
+      ? await safeQuery(
+          `SELECT g.id, g.loan_id, g.guarantor_member_id AS memberId, g.guaranteed_amount AS amountGuaranteed,
+                  g.status, g.created_at, m.first_name, m.last_name, m.member_number
+           FROM loan_guarantors g
+           JOIN members m ON m.id = g.guarantor_member_id
+           WHERE g.loan_id = ?`,
+          [loan.id]
+        )
+      : await safeQuery(
+          `SELECT g.id, g.application_id AS loanId, g.guarantor_member_id AS memberId, g.guaranteed_amount AS amountGuaranteed,
+                  g.status, g.created_at, m.first_name, m.last_name, m.member_number
+           FROM staged_loan_guarantors g
+           JOIN members m ON m.id = g.guarantor_member_id
+           WHERE g.application_id = ?`,
+          [appId]
+        );
+
+    const collateral = await this.listCollateral(id, organizationId);
+    const followups = await this.listFollowups(id, organizationId);
+
+    const repayments = loan
+      ? await safeQuery(`SELECT * FROM loan_repayments WHERE loan_id = ? ORDER BY payment_date DESC`, [loan.id])
+      : [];
+
+    return {
+      ...record,
+      workflowActors: {
+        appliedBy: actors.appliedBy,
+        recommendedBy: actors.recommendedBy,
+        approvedBy: actors.approvedBy || application?.approved_by || null,
+        disbursedBy: actors.disbursedBy,
+      },
+      guarantors: guarantors.map((g) => ({
+        ...g,
+        amountGuaranteed: parseFloat(g.amountGuaranteed || 0),
+        status: String(g.status || 'PENDING').toLowerCase(),
+        guarantor: { id: g.memberId, firstName: g.first_name, lastName: g.last_name, memberNumber: g.member_number },
+      })),
+      collateral,
+      followups,
+      repayments: repayments.map((rp) => ({
+        id: rp.id,
+        reference: rp.receipt_number,
+        amountPaid: parseFloat(rp.amount_paid || 0),
+        principalPaid: parseFloat(rp.principal_paid || 0),
+        interestPaid: parseFloat(rp.interest_paid || 0),
+        penaltyPaid: parseFloat(rp.penalty_paid || 0),
+        paymentMethod: String(rp.payment_method || 'CASH').toLowerCase(),
+        paymentDate: rp.payment_date,
+      })),
+    };
+  }
+
+  async assessAndRecommend(id, organizationId, officerUser, data) {
+    await ensureGovernanceTables();
+    const { loan, application } = await resolveLoanOrApp(id, organizationId);
+    const appId = application?.id;
+    if (!appId) throw new AppError('Loan application record not found for appraisal.', 400);
+    if (!['DRAFT', 'SUBMITTED', 'VERIFIED'].includes(application.status)) {
+      throw new AppError(`Cannot appraise application with status ${application.status}.`, 400);
+    }
+
+    const eligibility = await LoanEligibilityEngine.evaluateEligibility({
+      memberId: application.member_id,
+      organizationId,
+      requestedAmount: parseFloat(application.applied_amount),
+      loanProductId: application.product_id,
+      monthlyIncome: parseFloat(data.monthlyIncome),
+    });
+
+    const apprId = crypto.randomUUID();
+    const officerName = `${officerUser.firstName || ''} ${officerUser.lastName || ''}`.trim() || officerUser.email;
+
+    // Remove previous appraisal draft if re-assessed before decision
+    await sequelize.query(`DELETE FROM loan_appraisals WHERE loan_id = ?`, { replacements: [appId] });
+    await sequelize.query(
+      `INSERT INTO loan_appraisals (id, organization_id, loan_id, member_id, officer_id, officer_name,
+        monthly_income, monthly_expenses, requested_amount, savings_balance, eligibility_score, dsr_percent,
+        recommendation, affordability_notes, collateral_verified, guarantors_verified, risk_rating, created_at, updated_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())`,
+      {
+        replacements: [
+          apprId,
+          organizationId,
+          appId,
+          application.member_id,
+          officerUser.id,
+          officerName,
+          parseFloat(data.monthlyIncome || 0),
+          parseFloat(data.monthlyExpenses || 0),
+          parseFloat(application.applied_amount || 0),
+          eligibility.totalSavings || 0,
+          eligibility.score || 0,
+          eligibility.dtiRatio || 0,
+          data.recommendation,
+          data.affordabilityNotes || eligibility.recommendation,
+          data.collateralVerified ? 1 : 0,
+          data.guarantorsVerified ? 1 : 0,
+          data.riskRating || 'MEDIUM',
+        ],
+      }
+    );
+
+    const newStatus = data.recommendation === 'RETURN' ? 'DRAFT' : 'VERIFIED';
+    await sequelize.query(`UPDATE loan_applications SET status = ? WHERE id = ?`, { replacements: [newStatus, appId] });
+
+    const actors = await getWorkflowActors(appId, loan?.id);
+    if (newStatus === 'VERIFIED') {
+      await approvalService.createRequest({
+        organizationId,
+        branchId: application.branch_id,
+        requestType: REQUEST_TYPES.LOAN_APPROVAL,
+        entityId: appId,
+        referenceNo: application.application_number,
+        amount: parseFloat(application.applied_amount),
+        title: `Loan Appraisal Recommendation (${data.recommendation}): ${application.application_number}`,
+        reason: data.affordabilityNotes || `Recommended ${data.recommendation} by ${officerName} (Score: ${eligibility.score}%)`,
+        maker: officerUser,
+        metadata: {
+          appliedBy: actors.appliedBy,
+          officerId: officerUser.id,
+          memberId: application.member_id,
+          memberName: `${application.first_name} ${application.last_name}`,
+          recommendation: data.recommendation,
+          eligibilityScore: eligibility.score,
+          dsrPercent: eligibility.dtiRatio,
+          riskRating: data.riskRating || 'MEDIUM',
+        },
+      });
+    }
+
+    await writeAudit(officerUser.id, 'LOAN_ASSESSED', 'loan_applications', appId, null, {
+      officerId: officerUser.id,
+      recommendation: data.recommendation,
+      score: eligibility.score,
+      dsrPercent: eligibility.dtiRatio,
+    });
+
+    return { appraisalId: apprId, eligibility, recommendation: data.recommendation, status: normStatus(newStatus) };
+  }
+
+  async getAssessmentReport(id, organizationId) {
+    const detail = await this.getById(id, organizationId);
+    const appId = detail.applicationId || detail.id;
+    const [appraisal] = await safeQuery(`SELECT * FROM loan_appraisals WHERE loan_id = ? ORDER BY updated_at DESC LIMIT 1`, [appId]);
+    const eligibility = await LoanEligibilityEngine.evaluateEligibility({
+      memberId: detail.memberId,
+      organizationId,
+      requestedAmount: detail.principalAmount,
+      loanProductId: detail.loanProductId,
+      monthlyIncome: appraisal ? parseFloat(appraisal.monthly_income) : undefined,
+    });
+
+    return {
+      loan: detail,
+      appraisal: appraisal || null,
+      eligibility,
+      collateralCount: detail.collateral.length,
+      guarantorsCount: detail.guarantors.length,
+      generatedAt: new Date().toISOString(),
+    };
+  }
+
+  async approve(id, organizationId, approverUser, notes) {
+    await ensureGovernanceTables();
+    const approverId = typeof approverUser === 'string' ? approverUser : approverUser?.id;
+    const approverRole = typeof approverUser === 'object' ? approverUser?.role : null;
+
+    const { application, loan } = await resolveLoanOrApp(id, organizationId);
+    if (!application) throw new AppError('Loan application not found.', 404);
+    if (!['SUBMITTED', 'VERIFIED'].includes(application.status)) {
+      throw new AppError(`Cannot approve loan with status: ${application.status}.`, 400);
+    }
+
+    const actors = await getWorkflowActors(application.id, loan?.id);
+    assertMakerChecker(actors.appliedBy, approverId, 'approve a loan application you submitted');
+    assertMakerChecker(actors.recommendedBy, approverId, 'approve a loan application you appraised or recommended');
+
+    const amount = parseFloat(application.applied_amount || 0);
+    if (approverRole === 'manager') {
+      const limit = await approvalService.getThreshold(organizationId, 'manager_loan_approval_limit', 2000000);
+      if (amount > limit) {
+        throw new ForbiddenError(
+          `Loan amount KES ${amount.toLocaleString()} exceeds Manager approval limit (KES ${limit.toLocaleString()}). Requires Administrator co-signoff.`
+        );
+      }
+    }
+
+    await sequelize.query(
+      `UPDATE loan_applications SET status = 'APPROVED', approved_at = NOW(), approved_by = ? WHERE id = ?`,
+      { replacements: [approverId, application.id] }
+    );
+
+    // Sync any pending approval_request row
+    await sequelize.query(
+      `UPDATE approval_requests SET decision = 'APPROVED', checker_id = ?, checker_role = ?, decision_notes = ?, decided_at = NOW()
+       WHERE entity_id = ? AND request_type = 'LOAN_APPROVAL' AND decision = 'PENDING'`,
+      { replacements: [approverId, approverRole || 'manager', notes || 'Approved', application.id] }
+    );
+
+    await writeAudit(approverId, 'LOAN_APPROVED', 'loan_applications', application.id, null, {
+      approvedBy: approverId,
+      notes: notes || null,
+      amount,
+    });
+
+    const updated = await resolveLoanOrApp(application.id, organizationId);
+    return formatUnifiedRecord(updated.application, updated.loan, actors.latestAppraisal);
+  }
+
+  async reject(id, organizationId, rejectorUser, reason) {
+    const rejectorId = typeof rejectorUser === 'string' ? rejectorUser : rejectorUser?.id;
+    const rejectorRole = typeof rejectorUser === 'object' ? rejectorUser?.role : null;
+    const { application, loan } = await resolveLoanOrApp(id, organizationId);
+    if (!application) throw new AppError('Loan application not found.', 404);
+    if (!['DRAFT', 'SUBMITTED', 'VERIFIED', 'APPROVED'].includes(application.status)) {
+      throw new AppError(`Cannot reject loan with status: ${application.status}.`, 400);
+    }
+
+    const actors = await getWorkflowActors(application.id, loan?.id);
+    if (actors.recommendedBy && actors.recommendedBy === rejectorId) {
+      assertMakerChecker(actors.recommendedBy, rejectorId, 'make final rejection on your own appraisal recommendation');
+    }
+
+    await sequelize.query(
+      `UPDATE loan_applications SET status = 'REJECTED', approved_by = ? WHERE id = ?`,
+      { replacements: [rejectorId, application.id] }
+    );
+
+    await sequelize.query(
+      `UPDATE approval_requests SET decision = 'REJECTED', checker_id = ?, checker_role = ?, decision_notes = ?, decided_at = NOW()
+       WHERE entity_id = ? AND request_type = 'LOAN_APPROVAL' AND decision = 'PENDING'`,
+      { replacements: [rejectorId, rejectorRole || 'manager', reason, application.id] }
+    );
+
+    await writeAudit(rejectorId, 'LOAN_REJECTED', 'loan_applications', application.id, null, { rejectedBy: rejectorId, reason });
+    const updated = await resolveLoanOrApp(application.id, organizationId);
+    return formatUnifiedRecord(updated.application, updated.loan, actors.latestAppraisal);
+  }
+
+  async disburse(id, organizationId, disburserUser, { disbursementMethod, disbursementReference, notes }) {
+    const disburserId = typeof disburserUser === 'string' ? disburserUser : disburserUser?.id;
+    const { application, loan } = await resolveLoanOrApp(id, organizationId);
+    if (!application) throw new AppError('Loan application not found.', 404);
+    if (loan || application.status !== 'APPROVED') {
+      throw new AppError(`Only approved loans can be disbursed. Current status: ${application.status}.`, 400);
+    }
+
+    const actors = await getWorkflowActors(application.id, null);
+    assertMakerChecker(application.approved_by || actors.approvedBy, disburserId, 'disburse a loan that you approved');
+    assertMakerChecker(actors.appliedBy, disburserId, 'disburse a loan application you submitted');
+
+    const [product] = await safeQuery(`SELECT * FROM loan_products WHERE id = ? LIMIT 1`, [application.product_id]);
+    const rate = parseFloat(product?.interest_rate || 12);
+    const term = parseInt(application.duration_months, 10);
+    const principal = parseFloat(application.applied_amount);
+    const method = product?.interest_type || 'REDUCING_BALANCE';
+    const figs = calcFigures(principal, rate, method, term);
+
+    const t = await sequelize.transaction();
+    try {
+      const loanCount = await safeScalar(`SELECT COUNT(*) AS total FROM loans`, []);
+      const loanSuffix = `${loanCount + 1}-${Date.now().toString().slice(-5)}`;
+      const loanNo = `LN-${new Date().getFullYear()}-${loanSuffix}`;
+      const newLoanId = crypto.randomUUID();
+      const maturityDate = new Date();
+      maturityDate.setMonth(maturityDate.getMonth() + term);
+
+      await sequelize.query(
+        `INSERT INTO loans (id, application_id, member_id, product_id, loan_number, principal_amount, interest_rate,
+          duration_months, total_interest, total_repayable, balance_amount, status, disbursed_at, maturity_date, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', NOW(), ?, NOW(), NOW())`,
+        {
+          replacements: [
+            newLoanId,
+            application.id,
+            application.member_id,
+            application.product_id,
+            loanNo,
+            principal,
+            rate,
+            term,
+            figs.interestAmount,
+            figs.totalRepayable,
+            figs.totalRepayable,
+            maturityDate.toISOString().split('T')[0],
+          ],
+          transaction: t,
+        }
+      );
+
+      await sequelize.query(`UPDATE loan_applications SET status = 'DISBURSED' WHERE id = ?`, {
+        replacements: [application.id],
+        transaction: t,
+      });
+
+      // Generate schedule installments
+      let remainingPrincipal = principal;
+      for (let i = 1; i <= term; i++) {
+        const dueDate = new Date();
+        dueDate.setMonth(dueDate.getMonth() + i);
+        let interestDue, principalDue;
+        if (figs.interestMethod === 'reducing_balance') {
+          interestDue = formatAmount(remainingPrincipal * (rate / 100 / 12));
+          principalDue = formatAmount(Math.min(figs.monthlyInstallment - interestDue, remainingPrincipal));
+        } else {
+          interestDue = formatAmount(figs.interestAmount / term);
+          principalDue = formatAmount(principal / term);
+        }
+        remainingPrincipal = formatAmount(Math.max(0, remainingPrincipal - principalDue));
+        await sequelize.query(
+          `INSERT INTO loan_schedules (id, loan_id, installment_number, due_date, principal_due, interest_due, total_due, status, paid_amount)
+           VALUES (UUID(), ?, ?, ?, ?, ?, ?, 'PENDING', 0.00)`,
+          {
+            replacements: [
+              newLoanId,
+              i,
+              dueDate.toISOString().split('T')[0],
+              principalDue,
+              interestDue,
+              formatAmount(principalDue + interestDue),
+            ],
+            transaction: t,
+          }
+        );
+      }
+
+      // Copy staged guarantors & collateral to live loan tables
+      const stagedGuar = await safeQuery(`SELECT * FROM staged_loan_guarantors WHERE application_id = ?`, [application.id]);
+      for (const g of stagedGuar) {
+        const mappedStatus = g.status === 'REJECTED' ? 'REJECTED' : g.status === 'ACCEPTED' ? 'ACCEPTED' : 'PENDING';
+        await sequelize.query(
+          `INSERT INTO loan_guarantors (id, loan_id, guarantor_member_id, guaranteed_amount, status, created_at)
+           VALUES (UUID(), ?, ?, ?, ?, NOW())`,
+          { replacements: [newLoanId, g.guarantor_member_id, g.guaranteed_amount, mappedStatus], transaction: t }
+        );
+      }
+
+      const stagedColl = await safeQuery(`SELECT * FROM staged_loan_collateral WHERE application_id = ?`, [application.id]);
+      for (const c of stagedColl) {
+        await sequelize.query(
+          `INSERT INTO loan_collateral (id, loan_id, asset_type, asset_name, estimated_value, document_reference, status, created_at)
+           VALUES (UUID(), ?, ?, ?, ?, ?, ?, NOW())`,
+          { replacements: [newLoanId, c.asset_type, c.asset_name, c.estimated_value, c.document_reference, c.status], transaction: t }
+        );
+      }
+
+      // Credit savings account if account_credit
+      if (disbursementMethod === 'account_credit') {
+        const [savAcc] = await sequelize.query(
+          `SELECT id, balance FROM savings_accounts WHERE member_id = ? AND status = 'ACTIVE' ORDER BY created_at ASC LIMIT 1`,
+          { replacements: [application.member_id], transaction: t }
+        );
+        if (savAcc?.length > 0) {
+          await sequelize.query(`UPDATE savings_accounts SET balance = balance + ?, updated_at = NOW() WHERE id = ?`, {
+            replacements: [principal, savAcc[0].id],
+            transaction: t,
+          });
+        }
+      }
+
+      // Record platform financial transaction
+      await sequelize.query(
+        `INSERT INTO transactions (id, organization_id, branch_id, transaction_number, module, amount, type, status, narrative, created_at)
+         VALUES (UUID(), ?, ?, ?, 'LOANS', ?, 'DEBIT', 'POSTED', ?, NOW())`,
+        {
+          replacements: [
+            organizationId,
+            application.branch_id || null,
+            disbursementReference || generateTransactionRef(),
+            principal,
+            `Loan disbursement ${loanNo} (${disbursementMethod || 'account_credit'})`,
+          ],
+          transaction: t,
+        }
+      );
+
+      await t.commit();
+
+      await writeAudit(disburserId, 'LOAN_DISBURSED', 'loans', newLoanId, null, {
+        disbursedBy: disburserId,
+        applicationId: application.id,
+        loanNumber: loanNo,
+        disbursementMethod,
+        disbursementReference,
+        notes,
+        amount: principal,
+      });
+
+      const updated = await resolveLoanOrApp(newLoanId, organizationId);
+      return formatUnifiedRecord(updated.application, updated.loan, actors.latestAppraisal);
+    } catch (err) {
+      await t.rollback();
+      throw err;
+    }
+  }
+
+  async repay(id, organizationId, { amount, paymentMethod, externalReference, processedBy }) {
+    const { loan, application } = await resolveLoanOrApp(id, organizationId);
+    if (!loan || !['ACTIVE', 'RESTRUCTURED'].includes(loan.status)) {
+      throw new AppError('Only active/disbursed loans can receive repayments.', 400);
+    }
+    const parsedAmount = formatAmount(amount);
+    if (parsedAmount <= 0) throw new AppError('Repayment amount must be positive.', 400);
+
+    const t = await sequelize.transaction();
+    try {
+      const [nextDueRows] = await sequelize.query(
+        `SELECT * FROM loan_schedules WHERE loan_id = ? AND status IN ('PENDING','PARTIAL','OVERDUE') ORDER BY installment_number ASC LIMIT 1`,
+        { replacements: [loan.id], transaction: t }
+      );
+      const nextDue = nextDueRows?.[0];
+      let principalPaid = parsedAmount;
+      let interestPaid = 0;
+
+      if (nextDue) {
+        const remainingDue = formatAmount(parseFloat(nextDue.total_due) - parseFloat(nextDue.paid_amount));
+        const applied = Math.min(parsedAmount, Math.max(remainingDue, 0));
+        const ratio = parseFloat(nextDue.total_due) > 0 ? parseFloat(nextDue.interest_due) / parseFloat(nextDue.total_due) : 0;
+        interestPaid = formatAmount(applied * ratio);
+        principalPaid = formatAmount(parsedAmount - interestPaid);
+        const newPaid = formatAmount(parseFloat(nextDue.paid_amount) + applied);
+        const newInstStatus = newPaid >= parseFloat(nextDue.total_due) ? 'PAID' : 'PARTIAL';
+
+        await sequelize.query(`UPDATE loan_schedules SET paid_amount = ?, status = ? WHERE id = ?`, {
+          replacements: [newPaid, newInstStatus, nextDue.id],
+          transaction: t,
+        });
+      }
+
+      const methodMap = {
+        cash: 'CASH',
+        mpesa: 'MPESA',
+        bank_transfer: 'CHECK',
+        account_debit: 'SAVINGS_DEDUCTION',
+      };
+      const dbMethod = methodMap[String(paymentMethod || 'cash').toLowerCase()] || 'CASH';
+      const receiptNo = externalReference || generateTransactionRef();
+
+      await sequelize.query(
+        `INSERT INTO loan_repayments (id, loan_id, receipt_number, amount_paid, principal_paid, interest_paid, penalty_paid, payment_method, payment_date)
+         VALUES (UUID(), ?, ?, ?, ?, ?, 0.00, ?, NOW())`,
+        { replacements: [loan.id, receiptNo, parsedAmount, principalPaid, interestPaid, dbMethod], transaction: t }
+      );
+
+      const newBalance = Math.max(0, formatAmount(parseFloat(loan.balance_amount) - parsedAmount));
+      const newStatus = newBalance === 0 ? 'PAID_OFF' : loan.status;
+      await sequelize.query(`UPDATE loans SET balance_amount = ?, status = ?, updated_at = NOW() WHERE id = ?`, {
+        replacements: [newBalance, newStatus, loan.id],
+        transaction: t,
+      });
+
+      await sequelize.query(
+        `INSERT INTO transactions (id, organization_id, branch_id, transaction_number, module, amount, type, status, narrative, created_at)
+         VALUES (UUID(), ?, ?, ?, 'LOANS', ?, 'CREDIT', 'POSTED', ?, NOW())`,
+        {
+          replacements: [organizationId, loan.branch_id || null, receiptNo, parsedAmount, `Loan repayment for ${loan.loan_number}`],
+          transaction: t,
+        }
+      );
+
+      await t.commit();
+      await writeAudit(processedBy, 'LOAN_REPAYMENT', 'loans', loan.id, null, { receiptNo, amount: parsedAmount, paymentMethod: dbMethod });
+
+      const updated = await resolveLoanOrApp(loan.id, organizationId);
+      return formatUnifiedRecord(updated.application, updated.loan, null);
+    } catch (err) {
+      await t.rollback();
+      throw err;
+    }
+  }
+
+  async getSchedule(id, organizationId) {
+    const { loan, application } = await resolveLoanOrApp(id, organizationId);
+    const record = formatUnifiedRecord(application, loan, null);
+    if (!loan) {
+      // Return projected schedule for pending/approved application
+      const schedule = [];
+      let rem = record.principalAmount;
+      for (let i = 1; i <= record.termMonths; i++) {
+        const d = new Date();
+        d.setMonth(d.getMonth() + i);
+        const intDue = record.interestMethod === 'reducing_balance'
+          ? formatAmount(rem * (record.interestRate / 100 / 12))
+          : formatAmount(record.totalInterest / record.termMonths);
+        const prinDue = record.interestMethod === 'reducing_balance'
+          ? formatAmount(Math.min(record.monthlyInstallment - intDue, rem))
+          : formatAmount(record.principalAmount / record.termMonths);
+        rem = Math.max(0, formatAmount(rem - prinDue));
+        schedule.push({
+          installmentNumber: i,
+          dueDate: d.toISOString().split('T')[0],
+          dueAmount: formatAmount(prinDue + intDue),
+          principalDue: prinDue,
+          interestDue: intDue,
+          amountPaid: 0,
+          status: 'projected',
+        });
+      }
+      return { loan: record, schedule };
+    }
+
+    const rows = await safeQuery(`SELECT * FROM loan_schedules WHERE loan_id = ? ORDER BY installment_number ASC`, [loan.id]);
+    return {
+      loan: record,
+      schedule: rows.map((r) => ({
+        id: r.id,
+        installmentNumber: r.installment_number,
+        dueDate: r.due_date,
+        dueAmount: parseFloat(r.total_due),
+        principalDue: parseFloat(r.principal_due),
+        interestDue: parseFloat(r.interest_due),
+        amountPaid: parseFloat(r.paid_amount),
+        status: String(r.status || 'PENDING').toLowerCase(),
+      })),
+    };
+  }
+
+  async addGuarantor(id, organizationId, { memberId, amountGuaranteed }) {
+    await ensureGovernanceTables();
+    const { loan, application } = await resolveLoanOrApp(id, organizationId);
+    const borrowerMemberId = loan?.member_id || application?.member_id;
+    if (memberId === borrowerMemberId) throw new AppError('Borrower cannot guarantee their own loan.', 400);
+
+    const [guarMember] = await safeQuery(
+      `SELECT id, first_name, last_name, member_number FROM members WHERE id = ? AND organization_id = ? AND status = 'ACTIVE' LIMIT 1`,
+      [memberId, organizationId]
+    );
+    if (!guarMember) throw new NotFoundError('Active guarantor member not found.');
+
+    const targetLoanId = loan?.id || application?.id;
+    const gId = crypto.randomUUID();
+    if (loan) {
+      await sequelize.query(
+        `INSERT INTO loan_guarantors (id, loan_id, guarantor_member_id, guaranteed_amount, status, created_at)
+         VALUES (?, ?, ?, ?, 'PENDING', NOW())`,
+        { replacements: [gId, targetLoanId, memberId, parseFloat(amountGuaranteed)] }
+      );
+    } else {
+      await sequelize.query(
+        `INSERT INTO staged_loan_guarantors (id, organization_id, application_id, guarantor_member_id, guaranteed_amount, status, created_at)
+         VALUES (?, ?, ?, ?, ?, 'PENDING', NOW())`,
+        { replacements: [gId, organizationId, targetLoanId, memberId, parseFloat(amountGuaranteed)] }
+      );
+    }
+
+    return {
+      id: gId,
+      loanId: targetLoanId,
+      memberId,
+      amountGuaranteed: parseFloat(amountGuaranteed),
+      status: 'pending',
+      guarantor: { id: guarMember.id, firstName: guarMember.first_name, lastName: guarMember.last_name, memberNumber: guarMember.member_number },
+    };
+  }
+
+  async listGuarantors(organizationId, query = {}) {
+    const { page, limit } = getPagination(query);
+    const liveRows = await safeQuery(
+      `SELECT g.id, g.loan_id AS loanId, g.guarantor_member_id AS memberId, g.guaranteed_amount AS amountGuaranteed,
+              g.status, g.created_at,
+              gm.first_name AS gf, gm.last_name AS gl, gm.member_number AS gnum, gm.email AS gemail,
+              l.loan_number AS loanNumber, l.principal_amount AS principalAmount, l.status AS loanStatus,
+              bm.first_name AS bf, bm.last_name AS bl, bm.member_number AS bnum,
+              'LIVE' AS sourceTable
+       FROM loan_guarantors g
+       JOIN loans l ON l.id = g.loan_id
+       JOIN members gm ON gm.id = g.guarantor_member_id
+       JOIN members bm ON bm.id = l.member_id
+       WHERE bm.organization_id = ?
+       ORDER BY g.created_at DESC`,
+      [organizationId]
+    );
+
+    const stagedRows = await safeQuery(
+      `SELECT g.id, g.application_id AS loanId, g.guarantor_member_id AS memberId, g.guaranteed_amount AS amountGuaranteed,
+              g.status, g.created_at,
+              gm.first_name AS gf, gm.last_name AS gl, gm.member_number AS gnum,
+              a.application_number AS loanNumber, a.applied_amount AS principalAmount, a.status AS loanStatus,
+              bm.first_name AS bf, bm.last_name AS bl, bm.member_number AS bnum,
+              'STAGED' AS sourceTable
+       FROM staged_loan_guarantors g
+       JOIN loan_applications a ON a.id = g.application_id
+       JOIN members gm ON gm.id = g.guarantor_member_id
+       JOIN members bm ON bm.id = a.member_id
+       WHERE g.organization_id = ? AND a.status != 'DISBURSED'
+       ORDER BY g.created_at DESC`,
+      [organizationId]
+    );
+
+    let combined = [...stagedRows, ...liveRows].map((r) => ({
+      id: r.id,
+      loanId: r.loanId,
+      memberId: r.memberId,
+      amountGuaranteed: parseFloat(r.amountGuaranteed || 0),
+      remainingLiability: parseFloat(r.amountGuaranteed || 0),
+      status: String(r.status || 'PENDING').toLowerCase() === 'rejected' ? 'declined' : String(r.status || 'PENDING').toLowerCase(),
+      createdAt: r.created_at,
+      guarantor: { id: r.memberId, firstName: r.gf, lastName: r.gl, memberNumber: r.gnum },
+      loan: {
+        id: r.loanId,
+        loanNumber: r.loanNumber,
+        principalAmount: parseFloat(r.principalAmount || 0),
+        status: normStatus(r.loanStatus),
+        member: { firstName: r.bf, lastName: r.bl, memberNumber: r.bnum },
+      },
+    }));
+
+    if (query.memberId) combined = combined.filter((x) => x.memberId === query.memberId);
+    if (query.loanId) combined = combined.filter((x) => x.loanId === query.loanId);
+    if (query.status) combined = combined.filter((x) => x.status === String(query.status).toLowerCase());
+
+    const total = combined.length;
+    const paged = combined.slice((page - 1) * limit, page * limit);
+    return { guarantors: paged, total, page, limit };
+  }
+
+  async respondGuarantor(guarantorId, organizationId, memberId, decision) {
+    const newDbStatus = decision === 'ACCEPTED' ? 'ACCEPTED' : 'REJECTED';
+    const [live] = await safeQuery(`SELECT * FROM loan_guarantors WHERE id = ? LIMIT 1`, [guarantorId]);
+    if (live) {
+      if (live.guarantor_member_id !== memberId) throw new ForbiddenError('You may only respond to your own guarantor invitations.');
+      await sequelize.query(`UPDATE loan_guarantors SET status = ? WHERE id = ?`, { replacements: [newDbStatus, guarantorId] });
+      return { id: guarantorId, status: decision === 'ACCEPTED' ? 'accepted' : 'declined' };
+    }
+    const [staged] = await safeQuery(`SELECT * FROM staged_loan_guarantors WHERE id = ? AND organization_id = ? LIMIT 1`, [guarantorId, organizationId]);
+    if (!staged) throw new NotFoundError('Guarantor invitation not found.');
+    if (staged.guarantor_member_id !== memberId) throw new ForbiddenError('You may only respond to your own guarantor invitations.');
+    await sequelize.query(`UPDATE staged_loan_guarantors SET status = ? WHERE id = ?`, { replacements: [newDbStatus, guarantorId] });
+    return { id: guarantorId, status: decision === 'ACCEPTED' ? 'accepted' : 'declined' };
+  }
+
+  async releaseGuarantor(guarantorId, organizationId) {
+    await sequelize.query(`UPDATE loan_guarantors SET status = 'RELEASED' WHERE id = ?`, { replacements: [guarantorId] });
+    await sequelize.query(`UPDATE staged_loan_guarantors SET status = 'RELEASED' WHERE id = ? AND organization_id = ?`, { replacements: [guarantorId, organizationId] });
+    return { id: guarantorId, status: 'released' };
+  }
+
+  async getGuarantorLiability(memberId, organizationId) {
+    const { guarantors } = await this.listGuarantors(organizationId, { memberId, limit: 100 });
+    const active = guarantors.filter((g) => ['pending', 'accepted'].includes(g.status));
+    const totalAmountGuaranteed = active.reduce((s, g) => s + g.amountGuaranteed, 0);
+    return {
+      guarantors: active,
+      summary: {
+        totalLoansGuaranteed: active.length,
+        totalAmountGuaranteed: formatAmount(totalAmountGuaranteed),
+        totalRemainingLiability: formatAmount(totalAmountGuaranteed),
+      },
+    };
+  }
+
+  async listCollateral(id, organizationId) {
+    await ensureGovernanceTables();
+    const { loan, application } = await resolveLoanOrApp(id, organizationId);
+    const live = loan ? await safeQuery(`SELECT * FROM loan_collateral WHERE loan_id = ? ORDER BY created_at DESC`, [loan.id]) : [];
+    const staged = application ? await safeQuery(`SELECT * FROM staged_loan_collateral WHERE application_id = ? ORDER BY created_at DESC`, [application.id]) : [];
+    const rows = live.length > 0 ? live : staged;
+    return rows.map((c) => ({
+      id: c.id,
+      assetType: c.asset_type,
+      assetName: c.asset_name,
+      estimatedValue: parseFloat(c.estimated_value || 0),
+      documentReference: c.document_reference || '',
+      status: c.status,
+      createdAt: c.created_at,
+    }));
+  }
+
+  async addCollateral(id, organizationId, userId, data) {
+    await ensureGovernanceTables();
+    const { loan, application } = await resolveLoanOrApp(id, organizationId);
+    const colId = crypto.randomUUID();
+    if (loan) {
+      await sequelize.query(
+        `INSERT INTO loan_collateral (id, loan_id, asset_type, asset_name, estimated_value, document_reference, status, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, 'PLEDGED', NOW())`,
+        { replacements: [colId, loan.id, data.assetType, data.assetName, parseFloat(data.estimatedValue), data.documentReference || null] }
+      );
+    } else if (application) {
+      await sequelize.query(
+        `INSERT INTO staged_loan_collateral (id, organization_id, application_id, asset_type, asset_name, estimated_value, document_reference, status, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'PLEDGED', NOW())`,
+        { replacements: [colId, organizationId, application.id, data.assetType, data.assetName, parseFloat(data.estimatedValue), data.documentReference || null] }
+      );
+    }
+    await writeAudit(userId, 'COLLATERAL_ADDED', 'loan_collateral', colId, null, { loanId: loan?.id || application?.id, assetName: data.assetName });
+    return { id: colId, ...data, status: 'PLEDGED' };
+  }
+
+  async listFollowups(id, organizationId) {
+    await ensureGovernanceTables();
+    const { loan, application } = await resolveLoanOrApp(id, organizationId);
+    const ids = [loan?.id, application?.id].filter(Boolean);
+    if (!ids.length) return [];
+    const placeholders = ids.map(() => '?').join(',');
+    return safeQuery(
+      `SELECT * FROM loan_followups WHERE loan_id IN (${placeholders}) AND organization_id = ? ORDER BY created_at DESC`,
+      [...ids, organizationId]
+    );
+  }
+
+  async addFollowup(id, organizationId, officerUser, data) {
+    await ensureGovernanceTables();
+    const { loan, application } = await resolveLoanOrApp(id, organizationId);
+    const targetId = loan?.id || application?.id;
+    const memberId = loan?.member_id || application?.member_id;
+    const fId = crypto.randomUUID();
+    const officerName = `${officerUser.firstName || ''} ${officerUser.lastName || ''}`.trim() || officerUser.email;
+
+    await sequelize.query(
+      `INSERT INTO loan_followups (id, organization_id, loan_id, member_id, officer_id, officer_name, activity_type, outcome, next_follow_up_date, notes, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())`,
+      {
+        replacements: [
+          fId,
+          organizationId,
+          targetId,
+          memberId,
+          officerUser.id,
+          officerName,
+          data.activityType || 'CALL',
+          data.outcome || null,
+          data.nextFollowUpDate || null,
+          data.notes,
+        ],
+      }
+    );
+    await writeAudit(officerUser.id, 'LOAN_FOLLOWUP', 'loan_followups', fId, null, { loanId: targetId, activityType: data.activityType });
+    return { id: fId, loanId: targetId, ...data, officerName };
+  }
+
+  async recommendRestructure(id, organizationId, officerUser, { newTermMonths, newInterestRate, reason }) {
+    await ensureGovernanceTables();
+    const { loan } = await resolveLoanOrApp(id, organizationId);
+    if (!loan || !['ACTIVE', 'DEFAULTED', 'RESTRUCTURED'].includes(loan.status)) {
+      throw new AppError('Only active or defaulted disbursed loans can be recommended for restructuring.', 400);
+    }
+
+    const req = await approvalService.createRequest({
+      organizationId,
+      branchId: loan.branch_id || null,
+      requestType: REQUEST_TYPES.LOAN_RESTRUCTURE,
+      entityId: loan.id,
+      referenceNo: loan.loan_number,
+      amount: parseFloat(loan.balance_amount || 0),
+      title: `Loan Restructure Request: ${loan.loan_number}`,
+      reason,
+      maker: officerUser,
+      metadata: {
+        previousDurationMonths: loan.duration_months,
+        newDurationMonths: parseInt(newTermMonths, 10),
+        previousInterestRate: parseFloat(loan.interest_rate),
+        newInterestRate: newInterestRate !== undefined ? parseFloat(newInterestRate) : parseFloat(loan.interest_rate),
+      },
+    });
+    await writeAudit(officerUser.id, 'LOAN_RESTRUCTURE_RECOMMENDED', 'loans', loan.id, null, { approvalRequestId: req.id, newTermMonths });
+    return { approvalRequest: req, requiresApproval: true };
+  }
+
+  async getStats(organizationId) {
+    const [pending, underReview, approved, active, paidOff, defaulted] = await Promise.all([
+      safeScalar(`SELECT COUNT(*) AS total FROM loan_applications a JOIN members m ON m.id = a.member_id WHERE m.organization_id = ? AND a.status IN ('DRAFT','SUBMITTED')`, [organizationId]),
+      safeScalar(`SELECT COUNT(*) AS total FROM loan_applications a JOIN members m ON m.id = a.member_id WHERE m.organization_id = ? AND a.status = 'VERIFIED'`, [organizationId]),
+      safeScalar(`SELECT COUNT(*) AS total FROM loan_applications a JOIN members m ON m.id = a.member_id WHERE m.organization_id = ? AND a.status = 'APPROVED'`, [organizationId]),
+      safeScalar(`SELECT COUNT(*) AS total FROM loans l JOIN members m ON m.id = l.member_id WHERE m.organization_id = ? AND l.status IN ('ACTIVE','RESTRUCTURED')`, [organizationId]),
+      safeScalar(`SELECT COUNT(*) AS total FROM loans l JOIN members m ON m.id = l.member_id WHERE m.organization_id = ? AND l.status = 'PAID_OFF'`, [organizationId]),
+      safeScalar(`SELECT COUNT(*) AS total FROM loans l JOIN members m ON m.id = l.member_id WHERE m.organization_id = ? AND l.status = 'DEFAULTED'`, [organizationId]),
+    ]);
+    const totalOutstanding = await safeScalar(
+      `SELECT COALESCE(SUM(l.balance_amount), 0) AS total FROM loans l JOIN members m ON m.id = l.member_id WHERE m.organization_id = ? AND l.status IN ('ACTIVE','DEFAULTED','RESTRUCTURED')`,
+      [organizationId]
+    );
+    return {
+      total: pending + underReview + approved + active + paidOff + defaulted,
+      pending: pending + underReview,
+      approved,
+      disbursed: active,
+      completed: paidOff,
+      defaulted,
+      totalOutstanding,
+    };
+  }
+
+  async getLoanSummary(id, organizationId) {
+    const detail = await this.getById(id, organizationId);
+    const { schedule } = await this.getSchedule(id, organizationId);
+    const unpaid = schedule.filter((s) => s.status !== 'paid');
+    return {
+      loan: detail,
+      member: { id: detail.memberId, name: `${detail.member.firstName} ${detail.member.lastName}`, memberNumber: detail.member.memberNumber },
+      nextPayment: unpaid[0] || null,
+      unpaidInstallments: unpaid,
+      recentPayments: detail.repayments.slice(0, 5),
+    };
+  }
+}
+
+export default new LoanSnakeService();
