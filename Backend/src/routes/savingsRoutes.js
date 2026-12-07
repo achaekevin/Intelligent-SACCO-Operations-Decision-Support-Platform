@@ -1,6 +1,6 @@
 import { Router } from 'express';
 import savingsController from '../controllers/savingsController.js';
-import { authenticate, authorize, tenantIsolation } from '../middlewares/auth.js';
+import { authenticate, authorize, tenantIsolation, requireSelfOrRoles } from '../middlewares/auth.js';
 import validate from '../middlewares/validate.js';
 import { auditLog } from '../middlewares/auditLog.js';
 import {
@@ -13,6 +13,10 @@ const router = Router();
 router.use(authenticate, tenantIsolation);
 
 const financeOperators = [ROLES.SACCO_ADMIN, ROLES.ACCOUNTANT];
+const transactionOperators = [ROLES.ACCOUNTANT];
+const staffSavingsReaders = [ROLES.SACCO_ADMIN, ROLES.MANAGER, ROLES.ACCOUNTANT, ROLES.LOAN_OFFICER];
+const staffTxReaders = [ROLES.SACCO_ADMIN, ROLES.MANAGER, ROLES.ACCOUNTANT];
+const reversalInitiators = [ROLES.SACCO_ADMIN, ROLES.ACCOUNTANT];
 
 /**
  * @swagger
@@ -36,7 +40,7 @@ const financeOperators = [ROLES.SACCO_ADMIN, ROLES.ACCOUNTANT];
  *       - { in: query, name: status, schema: { type: string, enum: [active, dormant, closed, frozen] } }
  *       - { in: query, name: search, schema: { type: string } }
  */
-router.get('/accounts', savingsController.listAccounts);
+router.get('/accounts', authorize(...staffSavingsReaders), savingsController.listAccounts);
 
 /**
  * @swagger
@@ -84,7 +88,7 @@ router.get('/accounts/:id/transactions',
  *     tags: [Savings]
  *     security: [{ bearerAuth: [] }]
  */
-router.get('/members/:memberId/accounts', savingsController.getMemberAccounts);
+router.get('/members/:memberId/accounts', requireSelfOrRoles(staffSavingsReaders, 'memberId'), savingsController.getMemberAccounts);
 
 // ─── Transactions ──────────────────────────────────────────────
 /**
@@ -109,7 +113,7 @@ router.get('/members/:memberId/accounts', savingsController.getMemberAccounts);
  *               description: { type: string }
  */
 router.post('/deposit',
-  authorize(...financeOperators),
+  authorize(...transactionOperators),
   validate(depositSchema),
   auditLog('deposit', 'savings'),
   savingsController.deposit,
@@ -124,7 +128,7 @@ router.post('/deposit',
  *     security: [{ bearerAuth: [] }]
  */
 router.post('/withdraw',
-  authorize(...financeOperators),
+  authorize(...transactionOperators),
   validate(withdrawalSchema),
   auditLog('withdraw', 'savings'),
   savingsController.withdraw,
@@ -139,7 +143,7 @@ router.post('/withdraw',
  *     security: [{ bearerAuth: [] }]
  */
 router.post('/transfer',
-  authorize(...financeOperators),
+  authorize(...transactionOperators),
   validate(transferSchema),
   auditLog('transfer', 'savings'),
   savingsController.transfer,
@@ -154,6 +158,7 @@ router.post('/transfer',
  *     security: [{ bearerAuth: [] }]
  */
 router.get('/transactions',
+  authorize(...staffTxReaders),
   validate(transactionQuerySchema, 'query'),
   savingsController.listTransactions,
 );
@@ -167,7 +172,7 @@ router.get('/transactions',
  *     security: [{ bearerAuth: [] }]
  */
 router.post('/transactions/:transactionId/reverse',
-  authorize(ROLES.SACCO_ADMIN),
+  authorize(...reversalInitiators),
   validate(reversalSchema),
   auditLog('update', 'savings'),
   savingsController.reverseTransaction,
@@ -181,6 +186,6 @@ router.post('/transactions/:transactionId/reverse',
  *     tags: [Savings]
  *     security: [{ bearerAuth: [] }]
  */
-router.get('/transactions/:transactionId/receipt', savingsController.getReceipt);
+router.get('/transactions/:transactionId/receipt', authorize(...staffTxReaders, ROLES.MEMBER), savingsController.getReceipt);
 
 export default router;

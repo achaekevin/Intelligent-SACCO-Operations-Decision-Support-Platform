@@ -1,50 +1,42 @@
 import { Router } from 'express';
 import { authenticate, authorize, tenantIsolation } from '../middlewares/auth.js';
+import { auditLog } from '../middlewares/auditLog.js';
 import { ROLES } from '../constants/index.js';
 import { Account, JournalEntry, JournalLine } from '../models/index.js';
+import { getDbSchema } from '../utils/schemaHelper.js';
+import accountingService from '../services/accountingService.js';
+import accountingSnakeService from '../services/accountingSnakeService.js';
 import { successResponse, createdResponse, paginatedResponse, notFoundResponse } from '../utils/response.js';
 
 const router = Router();
 router.use(authenticate, tenantIsolation);
 
-const accountants = [ROLES.SACCO_ADMIN, ROLES.ACCOUNTANT];
-
-/**
- * @swagger
- * tags:
- *   name: Accounting
- *   description: Double-entry bookkeeping — chart of accounts, journals, financial statements
- */
+const accountants = [ROLES.ACCOUNTANT, ROLES.SACCO_ADMIN];
+const accountantsOnly = [ROLES.ACCOUNTANT, ROLES.SACCO_ADMIN];
 
 // ─── Chart of Accounts ────────────────────────────────────────────────────────
-/**
- * @swagger
- * /accounting/accounts:
- *   get:
- *     summary: List chart of accounts
- *     tags: [Accounting]
- *     security: [{ bearerAuth: [] }]
- */
 router.get('/accounts', authorize(...accountants), async (req, res, next) => {
   try {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      const accounts = await accountingSnakeService.listAccounts(req.user.organizationId, req.query);
+      return successResponse(res, { data: accounts, message: `${accounts.length} accounts retrieved.` });
+    }
     const where = { organizationId: req.user.organizationId };
-    if (req.query.type)     where.type     = req.query.type;
+    if (req.query.type) where.type = req.query.type;
     if (req.query.isActive) where.isActive = req.query.isActive === 'true';
     const accounts = await Account.findAll({ where, order: [['code', 'ASC']] });
     return successResponse(res, { data: accounts, message: `${accounts.length} accounts retrieved.` });
   } catch (err) { next(err); }
 });
 
-/**
- * @swagger
- * /accounting/accounts:
- *   post:
- *     summary: Create a new account in the chart of accounts
- *     tags: [Accounting]
- *     security: [{ bearerAuth: [] }]
- */
-router.post('/accounts', authorize(ROLES.SACCO_ADMIN), async (req, res, next) => {
+router.post('/accounts', authorize(...accountantsOnly), auditLog('create', 'account'), async (req, res, next) => {
   try {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      const created = await accountingSnakeService.createAccount(req.user.organizationId, req.body);
+      return createdResponse(res, { message: 'Account created.', data: created });
+    }
     const { code, name, type, category, normalBalance, parentId, description } = req.body;
     const existing = await Account.findOne({ where: { organizationId: req.user.organizationId, code } });
     if (existing) return res.status(409).json({ success: false, message: 'Account code already exists.', errors: [] });
@@ -59,16 +51,15 @@ router.post('/accounts', authorize(ROLES.SACCO_ADMIN), async (req, res, next) =>
   } catch (err) { next(err); }
 });
 
-/**
- * @swagger
- * /accounting/accounts/{id}:
- *   get:
- *     summary: Get account details with balance
- *     tags: [Accounting]
- *     security: [{ bearerAuth: [] }]
- */
 router.get('/accounts/:id', authorize(...accountants), async (req, res, next) => {
   try {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      const list = await accountingSnakeService.listAccounts(req.user.organizationId, {});
+      const acc = list.find((a) => a.id === req.params.id);
+      if (!acc) return notFoundResponse(res, 'Account not found.');
+      return successResponse(res, { data: acc });
+    }
     const account = await Account.findOne({ where: { id: req.params.id, organizationId: req.user.organizationId } });
     if (!account) return notFoundResponse(res, 'Account not found.');
     return successResponse(res, { data: account });
@@ -76,31 +67,22 @@ router.get('/accounts/:id', authorize(...accountants), async (req, res, next) =>
 });
 
 // ─── Journal Entries ──────────────────────────────────────────────────────────
-/**
- * @swagger
- * /accounting/journal-entries:
- *   get:
- *     summary: List journal entries
- *     tags: [Accounting]
- *     security: [{ bearerAuth: [] }]
- *     parameters:
- *       - { in: query, name: page, schema: { type: integer } }
- *       - { in: query, name: limit, schema: { type: integer } }
- *       - { in: query, name: module, schema: { type: string } }
- *       - { in: query, name: startDate, schema: { type: string, format: date } }
- *       - { in: query, name: endDate, schema: { type: string, format: date } }
- */
 router.get('/journal-entries', authorize(...accountants), async (req, res, next) => {
   try {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      const result = await accountingSnakeService.listJournalEntries(req.user.organizationId, req.query);
+      return paginatedResponse(res, { data: result.entries, total: result.total, page: result.page, limit: result.limit });
+    }
     const { Op } = await import('sequelize');
-    const page  = parseInt(req.query.page)  || 1;
-    const limit = parseInt(req.query.limit) || 20;
+    const page = parseInt(req.query.page, 10) || 1;
+    const limit = parseInt(req.query.limit, 10) || 20;
     const where = { organizationId: req.user.organizationId };
     if (req.query.module) where.module = req.query.module;
     if (req.query.startDate || req.query.endDate) {
       where.date = {};
       if (req.query.startDate) where.date[Op.gte] = req.query.startDate;
-      if (req.query.endDate)   where.date[Op.lte] = req.query.endDate;
+      if (req.query.endDate) where.date[Op.lte] = req.query.endDate;
     }
     const { count, rows } = await JournalEntry.findAndCountAll({
       where, limit, offset: (page - 1) * limit,
@@ -111,56 +93,53 @@ router.get('/journal-entries', authorize(...accountants), async (req, res, next)
   } catch (err) { next(err); }
 });
 
-/**
- * @swagger
- * /accounting/journal-entries:
- *   post:
- *     summary: Create a manual journal entry (must be balanced)
- *     tags: [Accounting]
- *     security: [{ bearerAuth: [] }]
- *     requestBody:
- *       required: true
- *       content:
- *         application/json:
- *           schema:
- *             type: object
- *             required: [description, date, lines]
- *             properties:
- *               description: { type: string }
- *               date: { type: string, format: date }
- *               lines:
- *                 type: array
- *                 items:
- *                   type: object
- *                   properties:
- *                     accountCode: { type: string }
- *                     type: { type: string, enum: [debit, credit] }
- *                     amount: { type: number }
- */
-router.post('/journal-entries', authorize(...accountants), async (req, res, next) => {
+router.post('/journal-entries', authorize(...accountants), auditLog('create', 'journal_entry'), async (req, res, next) => {
   try {
-    const accountingService = (await import('../services/accountingService.js')).default;
     const entry = await accountingService.post({
       organizationId: req.user.organizationId,
       description: req.body.description,
+      date: req.body.date,
       module: req.body.module || 'manual',
       sourceId: req.body.sourceId || null,
       lines: req.body.lines,
+      postedBy: req.user.id,
     });
     return createdResponse(res, { message: 'Journal entry posted.', data: entry });
   } catch (err) { next(err); }
 });
 
-/**
- * @swagger
- * /accounting/journal-entries/{id}:
- *   get:
- *     summary: Get a journal entry with all lines
- *     tags: [Accounting]
- *     security: [{ bearerAuth: [] }]
- */
+// Immutability protection: Posted financial records cannot be edited or deleted directly
+const blockMutation = (req, res) =>
+  res.status(403).json({
+    success: false,
+    message: 'Posted financial records cannot be edited or deleted. Use controlled reversal instead.',
+  });
+
+router.put('/journal-entries/:id', authorize(...accountants), blockMutation);
+router.patch('/journal-entries/:id', authorize(...accountants), blockMutation);
+router.delete('/journal-entries/:id', authorize(...accountants), blockMutation);
+
+router.post('/journal-entries/:id/reverse', authorize(...accountants), auditLog('reverse', 'journal_entry'), async (req, res, next) => {
+  try {
+    const reversal = await accountingSnakeService.reverseJournal(
+      req.params.id,
+      req.user.organizationId,
+      req.user,
+      req.body.reason
+    );
+    return createdResponse(res, { message: 'Controlled reversal journal entry posted.', data: reversal });
+  } catch (err) { next(err); }
+});
+
 router.get('/journal-entries/:id', authorize(...accountants), async (req, res, next) => {
   try {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      const { entries } = await accountingSnakeService.listJournalEntries(req.user.organizationId, { limit: 100 });
+      const found = entries.find((e) => e.id === req.params.id);
+      if (!found) return notFoundResponse(res, 'Journal entry not found.');
+      return successResponse(res, { data: found });
+    }
     const entry = await JournalEntry.findOne({
       where: { id: req.params.id, organizationId: req.user.organizationId },
       include: [{ model: JournalLine, as: 'lines', include: [{ model: Account, as: 'account' }] }],
@@ -170,62 +149,112 @@ router.get('/journal-entries/:id', authorize(...accountants), async (req, res, n
   } catch (err) { next(err); }
 });
 
-// ─── Financial Statements ─────────────────────────────────────────────────────
-/**
- * @swagger
- * /accounting/trial-balance:
- *   get:
- *     summary: Get trial balance
- *     tags: [Accounting]
- *     security: [{ bearerAuth: [] }]
- */
-router.get('/trial-balance', authorize(...accountants), async (req, res, next) => {
+// ─── General Ledger, Income & Expenses, Reconciliations, Periods, Interest ───
+router.get('/general-ledger', authorize(...accountants), async (req, res, next) => {
   try {
-    const accountingService = (await import('../services/accountingService.js')).default;
-    const data = await accountingService.getTrialBalance(req.user.organizationId);
-    return successResponse(res, { data, message: `Trial balance — ${data.isBalanced ? '✓ Balanced' : '✗ OUT OF BALANCE'}` });
+    const data = await accountingSnakeService.getGeneralLedger(req.user.organizationId, req.query);
+    return successResponse(res, { data });
   } catch (err) { next(err); }
 });
 
-/**
- * @swagger
- * /accounting/profit-loss:
- *   get:
- *     summary: Get income statement (profit and loss)
- *     tags: [Accounting]
- *     security: [{ bearerAuth: [] }]
- */
+router.get('/income-expenses', authorize(...accountants), async (req, res, next) => {
+  try {
+    const data = await accountingSnakeService.listIncomeAndExpenses(req.user.organizationId);
+    return successResponse(res, { data });
+  } catch (err) { next(err); }
+});
+
+router.post('/income-expenses', authorize(...accountants), auditLog('create', 'income_expense'), async (req, res, next) => {
+  try {
+    const record = await accountingSnakeService.recordIncomeOrExpense(req.user.organizationId, req.user, req.body);
+    return createdResponse(res, { message: `${req.body.kind || 'Record'} posted successfully.`, data: record });
+  } catch (err) { next(err); }
+});
+
+router.get('/reconciliations', authorize(...accountants), async (req, res, next) => {
+  try {
+    const data = await accountingSnakeService.listReconciliations(req.user.organizationId);
+    return successResponse(res, { data });
+  } catch (err) { next(err); }
+});
+
+router.post('/reconciliations', authorize(...accountants), auditLog('create', 'reconciliation'), async (req, res, next) => {
+  try {
+    const data = await accountingSnakeService.createReconciliation(req.user.organizationId, req.user, req.body);
+    return createdResponse(res, { message: 'Reconciliation recorded.', data });
+  } catch (err) { next(err); }
+});
+
+router.patch('/reconciliations/:id/approve', authorize(ROLES.SACCO_ADMIN, ROLES.MANAGER, ROLES.ACCOUNTANT), auditLog('approve', 'reconciliation'), async (req, res, next) => {
+  try {
+    const data = await accountingSnakeService.approveReconciliation(req.params.id, req.user.organizationId, req.user);
+    return successResponse(res, { message: 'Reconciliation approved.', data });
+  } catch (err) { next(err); }
+});
+
+router.get('/periods', authorize(...accountants), async (req, res, next) => {
+  try {
+    const data = await accountingSnakeService.listPeriods(req.user.organizationId);
+    return successResponse(res, { data });
+  } catch (err) { next(err); }
+});
+
+router.post('/periods', authorize(...accountants), auditLog('create', 'financial_period'), async (req, res, next) => {
+  try {
+    const data = await accountingSnakeService.createPeriod(req.user.organizationId, req.body);
+    return createdResponse(res, { message: 'Financial period opened.', data });
+  } catch (err) { next(err); }
+});
+
+router.post('/periods/:id/close', authorize(...accountants), auditLog('close', 'financial_period'), async (req, res, next) => {
+  try {
+    const data = await accountingSnakeService.closePeriod(req.params.id, req.user.organizationId, req.user, req.body.closingNotes);
+    return successResponse(res, { message: 'Financial period closed.', data });
+  } catch (err) { next(err); }
+});
+
+router.get('/interest-verification', authorize(...accountants), async (req, res, next) => {
+  try {
+    const data = await accountingSnakeService.getInterestVerification(req.user.organizationId);
+    return successResponse(res, { data });
+  } catch (err) { next(err); }
+});
+
+// ─── Financial Statements ─────────────────────────────────────────────────────
+router.get('/trial-balance', authorize(...accountants), async (req, res, next) => {
+  try {
+    const data = await accountingService.getTrialBalance(req.user.organizationId);
+    return successResponse(res, { data, message: `Trial balance — ${data.isBalanced ? 'Balanced' : 'Out of Balance'}` });
+  } catch (err) { next(err); }
+});
+
 router.get('/profit-loss', authorize(...accountants), async (req, res, next) => {
   try {
-    const accountingService = (await import('../services/accountingService.js')).default;
     const data = await accountingService.getIncomeStatement(req.user.organizationId, req.query);
     return successResponse(res, { data, message: 'Income statement generated.' });
   } catch (err) { next(err); }
 });
 
-/**
- * @swagger
- * /accounting/balance-sheet:
- *   get:
- *     summary: Get balance sheet (assets, liabilities, equity)
- *     tags: [Accounting]
- *     security: [{ bearerAuth: [] }]
- */
 router.get('/balance-sheet', authorize(...accountants), async (req, res, next) => {
   try {
-    const assets      = await Account.findAll({ where: { organizationId: req.user.organizationId, type: 'asset',     isActive: true }, order: [['code', 'ASC']] });
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      const data = await accountingSnakeService.getBalanceSheet(req.user.organizationId);
+      return successResponse(res, { data, message: 'Balance sheet generated.' });
+    }
+    const assets = await Account.findAll({ where: { organizationId: req.user.organizationId, type: 'asset', isActive: true }, order: [['code', 'ASC']] });
     const liabilities = await Account.findAll({ where: { organizationId: req.user.organizationId, type: 'liability', isActive: true }, order: [['code', 'ASC']] });
-    const equity      = await Account.findAll({ where: { organizationId: req.user.organizationId, type: 'equity',    isActive: true }, order: [['code', 'ASC']] });
+    const equity = await Account.findAll({ where: { organizationId: req.user.organizationId, type: 'equity', isActive: true }, order: [['code', 'ASC']] });
 
-    const totalAssets      = assets.reduce((s, a)      => s + parseFloat(a.balance || 0), 0);
+    const totalAssets = assets.reduce((s, a) => s + parseFloat(a.balance || 0), 0);
     const totalLiabilities = liabilities.reduce((s, a) => s + parseFloat(a.balance || 0), 0);
-    const totalEquity      = equity.reduce((s, a)      => s + parseFloat(a.balance || 0), 0);
+    const totalEquity = equity.reduce((s, a) => s + parseFloat(a.balance || 0), 0);
 
     return successResponse(res, {
       data: {
-        assets,      totalAssets,
+        assets, totalAssets,
         liabilities, totalLiabilities,
-        equity,      totalEquity,
+        equity, totalEquity,
         isBalanced: Math.abs(totalAssets - (totalLiabilities + totalEquity)) < 0.01,
       },
       message: 'Balance sheet generated.',
@@ -233,24 +262,21 @@ router.get('/balance-sheet', authorize(...accountants), async (req, res, next) =
   } catch (err) { next(err); }
 });
 
-/**
- * @swagger
- * /accounting/cash-flow:
- *   get:
- *     summary: Get simplified cash flow statement
- *     tags: [Accounting]
- *     security: [{ bearerAuth: [] }]
- */
 router.get('/cash-flow', authorize(...accountants), async (req, res, next) => {
   try {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      const data = await accountingSnakeService.getCashFlow(req.user.organizationId, req.query);
+      return successResponse(res, { data, message: 'Cash flow statement generated.' });
+    }
     const { Op } = await import('sequelize');
     const { SavingsTransaction } = await import('../models/index.js');
     const where = { organizationId: req.user.organizationId, status: 'completed' };
     if (req.query.startDate) where.createdAt = { [Op.gte]: new Date(req.query.startDate) };
-    if (req.query.endDate)   where.createdAt = { ...(where.createdAt || {}), [Op.lte]: new Date(req.query.endDate) };
+    if (req.query.endDate) where.createdAt = { ...(where.createdAt || {}), [Op.lte]: new Date(req.query.endDate) };
 
     const txns = await SavingsTransaction.findAll({ where });
-    const inflow  = txns.filter((t) => t.type === 'deposit').reduce((s, t) => s + parseFloat(t.amount), 0);
+    const inflow = txns.filter((t) => t.type === 'deposit').reduce((s, t) => s + parseFloat(t.amount), 0);
     const outflow = txns.filter((t) => t.type === 'withdrawal').reduce((s, t) => s + parseFloat(t.amount), 0);
 
     return successResponse(res, {

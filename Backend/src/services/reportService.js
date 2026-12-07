@@ -2,6 +2,10 @@ import ExcelJS from 'exceljs';
 import PDFDocument from 'pdfkit';
 import { Op } from 'sequelize';
 import { Member, SavingsAccount, SavingsTransaction, Loan, LoanRepayment } from '../models/index.js';
+import { getDbSchema, safeScalar } from '../utils/schemaHelper.js';
+import memberSnakeService from './memberSnakeService.js';
+import savingsSnakeService from './savingsSnakeService.js';
+import loanSnakeService from './loanSnakeService.js';
 import logger from '../utils/logger.js';
 
 class ReportService {
@@ -19,6 +23,15 @@ class ReportService {
 
   // ─── Members Report ───────────────────────────────────────────────
   async getMembersData(organizationId, query = {}) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      const { members } = await memberSnakeService.list(organizationId, {
+        limit: 1000,
+        status: query.status,
+        branchId: query.branchId,
+      });
+      return members;
+    }
     const where = { organizationId, ...this._dateRange(query) };
     if (query.status)   where.status   = query.status;
     if (query.branchId) where.branchId = query.branchId;
@@ -32,6 +45,18 @@ class ReportService {
 
   // ─── Savings Report ────────────────────────────────────────────────
   async getSavingsData(organizationId, query = {}) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      const { accounts } = await savingsSnakeService.getAccounts(organizationId, {
+        limit: 1000,
+        status: query.status,
+        branchId: query.branchId,
+      });
+      return accounts.map((a) => ({
+        ...a,
+        interestRate: a.interestRate ?? 5,
+      }));
+    }
     const where = { organizationId };
     if (query.accountType) where.accountType = query.accountType;
     if (query.status)      where.status      = query.status;
@@ -46,6 +71,15 @@ class ReportService {
 
   // ─── Loans Report ──────────────────────────────────────────────────
   async getLoansData(organizationId, query = {}) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      const { loans } = await loanSnakeService.list(organizationId, {
+        limit: 1000,
+        status: query.status,
+        branchId: query.branchId,
+      });
+      return loans;
+    }
     const where = { organizationId, ...this._dateRange(query) };
     if (query.status)   where.status   = query.status;
     if (query.branchId) where.branchId = query.branchId;
@@ -144,7 +178,7 @@ class ReportService {
     });
     ws.getRow(1).height = 22;
 
-    members.forEach((m) => ws.addRow(m.toJSON()));
+    members.forEach((m) => ws.addRow(typeof m.toJSON === 'function' ? m.toJSON() : m));
 
     // Alternate row colors
     ws.eachRow((row, rowNumber) => {
@@ -153,6 +187,40 @@ class ReportService {
         cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: rowNumber % 2 === 0 ? 'FFF0FDF4' : 'FFFFFFFF' } };
       });
     });
+
+    return wb.xlsx.writeBuffer();
+  }
+
+  async savingsExcel(organizationId, query) {
+    const accounts = await this.getSavingsData(organizationId, query);
+    const wb = new ExcelJS.Workbook();
+    wb.creator = 'SACCO Management System';
+    const ws = wb.addWorksheet('Savings Accounts');
+
+    ws.columns = [
+      { header: 'Account No', key: 'accountNumber', width: 18 },
+      { header: 'Member No', key: 'memberNumber', width: 16 },
+      { header: 'Member Name', key: 'memberName', width: 24 },
+      { header: 'Type', key: 'accountType', width: 16 },
+      { header: 'Balance', key: 'balance', width: 16, style: { numFmt: '#,##0.00' } },
+      { header: 'Interest Rate %', key: 'interestRate', width: 14 },
+      { header: 'Status', key: 'status', width: 12 },
+    ];
+
+    ws.getRow(1).eachCell((cell) => {
+      cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: 'FF493326' } };
+      cell.font = { bold: true, color: { argb: 'FFFFFFFF' } };
+    });
+
+    accounts.forEach((a) => ws.addRow({
+      accountNumber: a.accountNumber,
+      memberNumber: a.member?.memberNumber || '',
+      memberName: `${a.member?.firstName || ''} ${a.member?.lastName || ''}`.trim(),
+      accountType: a.accountType,
+      balance: parseFloat(a.balance || 0),
+      interestRate: parseFloat(a.interestRate || 0),
+      status: a.status,
+    }));
 
     return wb.xlsx.writeBuffer();
   }
@@ -295,6 +363,22 @@ class ReportService {
 
   // ─── Member Statement ─────────────────────────────────────────────
   async getMemberStatement(memberId, organizationId, query = {}) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      const profile = await memberSnakeService.getFullProfile(memberId, organizationId);
+      return {
+        member: profile.member,
+        savingsAccounts: profile.accounts.map((a) => ({
+          ...a,
+          accountType: a.product?.name || a.accountType || 'Savings',
+        })),
+        transactions: profile.recentTransactions,
+        loans: profile.loans.map((l) => ({
+          ...l,
+          principalBalance: l.outstandingBalance,
+        })),
+      };
+    }
     const member = await Member.findOne({ where: { id: memberId, organizationId } });
     if (!member) throw new Error('Member not found');
 
@@ -389,6 +473,14 @@ class ReportService {
 
   // ─── Transaction Reports ──────────────────────────────────────────
   async getTransactionsData(organizationId, query = {}) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      const { transactions } = await savingsSnakeService.getTransactions(organizationId, {
+        limit: query.limit || 1000,
+        type: query.type,
+      });
+      return transactions;
+    }
     const where = { organizationId };
     if (query.type) where.type = query.type;
     if (query.startDate) where.createdAt = { [Op.gte]: new Date(query.startDate) };
@@ -425,6 +517,33 @@ class ReportService {
   async getFinancialReport(organizationId, query = {}) {
     const startDate = query.startDate ? new Date(query.startDate) : new Date(new Date().getFullYear(), 0, 1);
     const endDate = query.endDate ? new Date(query.endDate) : new Date();
+    const schema = await getDbSchema();
+
+    if (schema.isSnakeCase) {
+      const [depositsTotal, withdrawalsTotal, loansDisbTotal, loansDisbCount, repaymentsTotal, activeMembersCount, savingsBalTotal, outstandingTotal, outstandingCount] = await Promise.all([
+        safeScalar(`SELECT COALESCE(SUM(d.amount), 0) AS total FROM deposits d JOIN savings_accounts sa ON sa.id = d.savings_account_id JOIN members m ON m.id = sa.member_id WHERE m.organization_id = ? AND d.status = 'COMPLETED' AND d.created_at BETWEEN ? AND ?`, [organizationId, startDate, endDate]),
+        safeScalar(`SELECT COALESCE(SUM(w.amount), 0) AS total FROM withdrawals w JOIN savings_accounts sa ON sa.id = w.savings_account_id JOIN members m ON m.id = sa.member_id WHERE m.organization_id = ? AND w.status = 'COMPLETED' AND w.created_at BETWEEN ? AND ?`, [organizationId, startDate, endDate]),
+        safeScalar(`SELECT COALESCE(SUM(l.principal_amount), 0) AS total FROM loans l JOIN members m ON m.id = l.member_id WHERE m.organization_id = ? AND l.disbursed_at BETWEEN ? AND ?`, [organizationId, startDate, endDate]),
+        safeScalar(`SELECT COUNT(*) AS total FROM loans l JOIN members m ON m.id = l.member_id WHERE m.organization_id = ? AND l.disbursed_at BETWEEN ? AND ?`, [organizationId, startDate, endDate]),
+        safeScalar(`SELECT COALESCE(SUM(lr.amount_paid), 0) AS total FROM loan_repayments lr JOIN loans l ON l.id = lr.loan_id JOIN members m ON m.id = l.member_id WHERE m.organization_id = ? AND lr.payment_date BETWEEN ? AND ?`, [organizationId, startDate, endDate]),
+        safeScalar(`SELECT COUNT(*) AS total FROM members WHERE organization_id = ? AND status = 'ACTIVE'`, [organizationId]),
+        safeScalar(`SELECT COALESCE(SUM(sa.balance), 0) AS total FROM savings_accounts sa JOIN members m ON m.id = sa.member_id WHERE m.organization_id = ? AND sa.status = 'ACTIVE'`, [organizationId]),
+        safeScalar(`SELECT COALESCE(SUM(l.balance_amount), 0) AS total FROM loans l JOIN members m ON m.id = l.member_id WHERE m.organization_id = ? AND l.status IN ('ACTIVE','DEFAULTED','RESTRUCTURED')`, [organizationId]),
+        safeScalar(`SELECT COUNT(*) AS total FROM loans l JOIN members m ON m.id = l.member_id WHERE m.organization_id = ? AND l.status IN ('ACTIVE','DEFAULTED','RESTRUCTURED')`, [organizationId]),
+      ]);
+      return {
+        period: { startDate, endDate },
+        deposits: { total: depositsTotal, description: 'Total deposits received' },
+        withdrawals: { total: withdrawalsTotal, description: 'Total withdrawals processed' },
+        netSavingsFlow: { total: depositsTotal - withdrawalsTotal, description: 'Net savings flow (deposits - withdrawals)' },
+        loansDisbursed: { total: loansDisbTotal, count: loansDisbCount, description: 'Loans disbursed in period' },
+        loanRepayments: { total: repaymentsTotal, description: 'Loan repayments received' },
+        activeMembersCount,
+        totalSavingsBalance: savingsBalTotal,
+        outstandingLoans: { total: outstandingTotal, count: outstandingCount, description: 'Total outstanding loan principal' },
+        generatedAt: new Date(),
+      };
+    }
 
     const dateFilter = { createdAt: { [Op.between]: [startDate, endDate] } };
 

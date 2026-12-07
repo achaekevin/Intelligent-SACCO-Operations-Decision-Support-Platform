@@ -50,6 +50,21 @@ class MemberController {
     } catch (err) { next(err); }
   }
 
+  async updateMyProfile(req, res, next) {
+    try {
+      const { resolveMemberIdForUser } = await import('../utils/schemaHelper.js');
+      const memberId = await resolveMemberIdForUser({
+        organizationId: req.user.organizationId,
+        userId: req.user.id,
+        email: req.user.email,
+        memberId: req.user.memberId,
+      });
+      if (!memberId) return res.status(404).json({ success: false, message: 'Member profile not found.' });
+      const member = await memberService.updatePermittedProfile(memberId, req.user.organizationId, req.body);
+      return successResponse(res, { message: 'Personal contact details updated.', data: member });
+    } catch (err) { next(err); }
+  }
+
   async activate(req, res, next) {
     try {
       const member = await memberService.activate(req.params.id, req.user.organizationId, req.user.id);

@@ -1,5 +1,7 @@
 import { sequelize, Account, JournalEntry, JournalLine } from '../models/index.js';
 import { generateTransactionRef } from '../utils/helpers.js';
+import { getDbSchema } from '../utils/schemaHelper.js';
+import accountingSnakeService from './accountingSnakeService.js';
 import logger from '../utils/logger.js';
 
 /**
@@ -27,7 +29,12 @@ class AccountingService {
    * @param {Array}  options.lines         - [{ accountCode, type: 'debit'|'credit', amount, description }]
    * @param {Object} options.transaction   - Sequelize transaction instance
    */
-  async post({ organizationId, description, module, sourceId, lines, transaction: t }) {
+  async post(payload) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      return accountingSnakeService.post(payload);
+    }
+    const { organizationId, description, module, sourceId, lines, transaction: t } = payload;
     const totalDebit  = lines.filter((l) => l.type === 'debit').reduce((s, l) => s + parseFloat(l.amount), 0);
     const totalCredit = lines.filter((l) => l.type === 'credit').reduce((s, l) => s + parseFloat(l.amount), 0);
 
@@ -137,6 +144,10 @@ class AccountingService {
   }
 
   async getTrialBalance(organizationId) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      return accountingSnakeService.getTrialBalance(organizationId);
+    }
     const accounts = await Account.findAll({
       where: { organizationId, isActive: true },
       order: [['code', 'ASC']],
@@ -146,7 +157,11 @@ class AccountingService {
     return { accounts, totalDebits: debits, totalCredits: credits, isBalanced: Math.abs(debits - credits) < 0.01 };
   }
 
-  async getIncomeStatement(organizationId, { startDate, endDate } = {}) {
+  async getIncomeStatement(organizationId, query = {}) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      return accountingSnakeService.getIncomeStatement(organizationId, query);
+    }
     const income   = await Account.findAll({ where: { organizationId, type: 'income', isActive: true } });
     const expenses = await Account.findAll({ where: { organizationId, type: 'expense', isActive: true } });
     const totalIncome   = income.reduce((s, a) => s + parseFloat(a.balance || 0), 0);

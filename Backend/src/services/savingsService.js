@@ -4,6 +4,8 @@ import { memberRepository } from '../repositories/index.js';
 import { NotFoundError, AppError, ConflictError } from '../utils/errors.js';
 import { generateTransactionRef, generateAccountNumber, formatAmount, getPagination } from '../utils/helpers.js';
 import { TRANSACTION_TYPES, TRANSACTION_STATUSES, SAVINGS_ACCOUNT_TYPES } from '../constants/index.js';
+import { getDbSchema } from '../utils/schemaHelper.js';
+import savingsSnakeService from './savingsSnakeService.js';
 import emailService from './emailService.js';
 import logger from '../utils/logger.js';
 
@@ -11,6 +13,8 @@ class SavingsService {
   // ─── Account Management ─────────────────────────────────────
 
   async createAccount(organizationId, branchId, memberId, data) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) return savingsSnakeService.createAccount(organizationId, branchId, memberId, data);
     const member = await memberRepository.findOne({ where: { id: memberId, organizationId } });
     if (!member) throw new NotFoundError('Member not found.');
     if (member.status !== 'active') throw new AppError('Only active members can open savings accounts.', 400);
@@ -40,6 +44,8 @@ class SavingsService {
   }
 
   async getAccounts(organizationId, query = {}) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) return savingsSnakeService.getAccounts(organizationId, query);
     const { page, limit, offset } = getPagination(query);
     const result = await savingsAccountRepository.findByOrganizationPaginated(organizationId, {
       limit, offset,
@@ -52,18 +58,25 @@ class SavingsService {
   }
 
   async getAccountById(id, organizationId) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) return savingsSnakeService.getAccountById(id, organizationId);
     const account = await savingsAccountRepository.findByIdWithMember(id, organizationId);
     if (!account) throw new NotFoundError('Savings account not found.');
     return account;
   }
 
   async getAccountsByMember(memberId, organizationId) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) return savingsSnakeService.getAccountsByMember(memberId, organizationId);
     return savingsAccountRepository.findByMember(memberId, organizationId);
   }
 
   // ─── Deposit ────────────────────────────────────────────────
 
-  async deposit(organizationId, branchId, { accountId, amount, paymentMethod, externalReference, description, processedBy }) {
+  async deposit(organizationId, branchId, payload) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) return savingsSnakeService.deposit(organizationId, branchId, payload);
+    const { accountId, amount, paymentMethod, externalReference, description, processedBy } = payload;
     if (amount <= 0) throw new AppError('Deposit amount must be greater than zero.', 400);
 
     const t = await sequelize.transaction();
@@ -124,7 +137,10 @@ class SavingsService {
 
   // ─── Withdrawal ─────────────────────────────────────────────
 
-  async withdraw(organizationId, branchId, { accountId, amount, paymentMethod, externalReference, description, processedBy }) {
+  async withdraw(organizationId, branchId, payload) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) return savingsSnakeService.withdraw(organizationId, branchId, payload);
+    const { accountId, amount, paymentMethod, externalReference, description, processedBy } = payload;
     if (amount <= 0) throw new AppError('Withdrawal amount must be greater than zero.', 400);
 
     const t = await sequelize.transaction();
@@ -188,7 +204,10 @@ class SavingsService {
 
   // ─── Transfer ───────────────────────────────────────────────
 
-  async transfer(organizationId, { fromAccountId, toAccountId, amount, description, processedBy }) {
+  async transfer(organizationId, payload) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) return savingsSnakeService.transfer(organizationId, payload);
+    const { fromAccountId, toAccountId, amount, description, processedBy } = payload;
     if (fromAccountId === toAccountId) throw new AppError('Cannot transfer to the same account.', 400);
     if (amount <= 0) throw new AppError('Transfer amount must be greater than zero.', 400);
 
@@ -306,6 +325,8 @@ class SavingsService {
   // ─── Transactions ────────────────────────────────────────────
 
   async getTransactions(organizationId, query = {}) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) return savingsSnakeService.getTransactions(organizationId, query);
     const { page, limit, offset } = getPagination(query);
     const result = await savingsTransactionRepository.findByOrganization(organizationId, {
       limit, offset,
@@ -318,6 +339,8 @@ class SavingsService {
   }
 
   async getAccountTransactions(accountId, organizationId, query = {}) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) return savingsSnakeService.getAccountTransactions(accountId, organizationId, query);
     const account = await savingsAccountRepository.findOne({ where: { id: accountId, organizationId } });
     if (!account) throw new NotFoundError('Savings account not found.');
 

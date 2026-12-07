@@ -3,7 +3,7 @@ import multer from 'multer';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import memberController from '../controllers/memberController.js';
-import { authenticate, authorize, tenantIsolation } from '../middlewares/auth.js';
+import { authenticate, authorize, tenantIsolation, requireSelfOrRoles } from '../middlewares/auth.js';
 import validate from '../middlewares/validate.js';
 import { auditLog } from '../middlewares/auditLog.js';
 import {
@@ -37,6 +37,7 @@ const router = Router();
 router.use(authenticate, tenantIsolation);
 
 const staffRoles = [ROLES.SACCO_ADMIN, ROLES.MANAGER, ROLES.LOAN_OFFICER];
+const staffReadRoles = [ROLES.SACCO_ADMIN, ROLES.MANAGER, ROLES.LOAN_OFFICER, ROLES.ACCOUNTANT];
 
 /**
  * @swagger
@@ -94,7 +95,7 @@ router.post('/self-register', memberController.selfRegister);
  *         name: branchId
  *         schema: { type: string, format: uuid }
  */
-router.get('/', validate(memberListQuerySchema, 'query'), memberController.list);
+router.get('/', authorize(...staffReadRoles), validate(memberListQuerySchema, 'query'), memberController.list);
 
 /** @swagger
  * /members/stats:
@@ -103,7 +104,7 @@ router.get('/', validate(memberListQuerySchema, 'query'), memberController.list)
  *     tags: [Members]
  *     security: [{ bearerAuth: [] }]
  */
-router.get('/stats', memberController.getStats);
+router.get('/stats', authorize(...staffReadRoles), memberController.getStats);
 
 /**
  * @swagger
@@ -119,7 +120,7 @@ router.get('/stats', memberController.getStats);
  *         schema: { type: string }
  *         description: Search query (member number, national ID, phone, name, or account number)
  */
-router.get('/search', memberController.search);
+router.get('/search', authorize(...staffReadRoles), memberController.search);
 
 /**
  * @swagger
@@ -129,7 +130,7 @@ router.get('/search', memberController.search);
  *     tags: [Members]
  *     security: [{ bearerAuth: [] }]
  */
-router.get('/:id/profile', memberController.getProfile);
+router.get('/:id/profile', requireSelfOrRoles(staffReadRoles, 'id'), memberController.getProfile);
 
 /**
  * @swagger
@@ -154,7 +155,7 @@ router.post('/',
  *     tags: [Members]
  *     security: [{ bearerAuth: [] }]
  */
-router.get('/:id', memberController.getById);
+router.get('/:id', requireSelfOrRoles(staffReadRoles, 'id'), memberController.getById);
 
 /**
  * @swagger
@@ -164,6 +165,11 @@ router.get('/:id', memberController.getById);
  *     tags: [Members]
  *     security: [{ bearerAuth: [] }]
  */
+router.put('/me/profile',
+  auditLog('update', 'member_profile'),
+  memberController.updateMyProfile,
+);
+
 router.put('/:id',
   authorize(...staffRoles),
   validate(updateMemberSchema),
@@ -194,7 +200,7 @@ router.patch('/:id/activate',
  *     security: [{ bearerAuth: [] }]
  */
 router.patch('/:id/suspend',
-  authorize(ROLES.SACCO_ADMIN),
+  authorize(ROLES.SACCO_ADMIN, ROLES.MANAGER),
   validate(suspendMemberSchema),
   auditLog('update', 'member'),
   memberController.suspend,
@@ -243,6 +249,6 @@ router.post('/:id/documents',
  *         name: endDate
  *         schema: { type: string, format: date }
  */
-router.get('/:id/statement', memberController.getStatement);
+router.get('/:id/statement', requireSelfOrRoles(staffReadRoles, 'id'), memberController.getStatement);
 
 export default router;

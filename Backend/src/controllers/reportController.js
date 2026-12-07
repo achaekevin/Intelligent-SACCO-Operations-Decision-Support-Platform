@@ -38,7 +38,7 @@ class ReportsController {
         return res.send(csv);
       }
       if (format === 'excel') {
-        const buffer = await reportService.membersExcel(req.user.organizationId, req.query);
+        const buffer = await reportService.savingsExcel(req.user.organizationId, req.query);
         res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
         res.setHeader('Content-Disposition', `attachment; filename="savings-report-${Date.now()}.xlsx"`);
         return res.send(buffer);
@@ -77,7 +77,7 @@ class ReportsController {
   async memberStatement(req, res, next) {
     try {
       const { format = 'json' } = req.query;
-      const memberId = req.params.memberId || req.user.memberId;
+      const memberId = req.params.memberId || req.ownedMemberId || req.user.memberId;
       
       if (format === 'pdf') {
         const buffer = await reportService.memberStatementPDF(memberId, req.user.organizationId, req.query);

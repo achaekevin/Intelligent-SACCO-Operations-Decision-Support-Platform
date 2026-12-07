@@ -1,5 +1,6 @@
 import { Router } from 'express';
-import { authenticate, tenantIsolation } from '../middlewares/auth.js';
+import { authenticate, authorize, tenantIsolation } from '../middlewares/auth.js';
+import { ensureGovernanceTables, resolveOrganizationId, safeQuery } from '../utils/schemaHelper.js';
 import { MpesaTransaction } from '../models/index.js';
 import { successResponse, createdResponse, notFoundResponse } from '../utils/response.js';
 import { ROLES } from '../constants/index.js';
@@ -33,7 +34,7 @@ const router = Router();
  *               accountRef: { type: string, example: "MBR-20240001" }
  *               description: { type: string, example: "Savings deposit" }
  */
-router.post('/stk-push', authenticate, tenantIsolation, async (req, res, next) => {
+router.post('/stk-push', authenticate, tenantIsolation, authorize(ROLES.SACCO_ADMIN, ROLES.MANAGER, ROLES.ACCOUNTANT, ROLES.MEMBER), async (req, res, next) => {
   try {
     const mpesaService = (await import('../services/mpesaService.js')).default;
     const { phoneNumber, amount, accountRef, description } = req.body;
@@ -109,7 +110,7 @@ router.get('/status/:checkoutRequestId', authenticate, tenantIsolation, async (r
  *     tags: [MpeSa]
  *     security: [{ bearerAuth: [] }]
  */
-router.get('/transactions', authenticate, tenantIsolation, async (req, res, next) => {
+router.get('/transactions', authenticate, tenantIsolation, authorize(ROLES.SACCO_ADMIN, ROLES.MANAGER, ROLES.ACCOUNTANT), async (req, res, next) => {
   try {
     const page  = parseInt(req.query.page) || 1;
     const limit = parseInt(req.query.limit) || 20;
@@ -133,12 +134,28 @@ router.get('/transactions', authenticate, tenantIsolation, async (req, res, next
  *     tags: [MpeSa]
  *     security: [{ bearerAuth: [] }]
  */
-router.post('/b2c', authenticate, tenantIsolation, async (req, res, next) => {
+router.post('/b2c', authenticate, tenantIsolation, authorize(ROLES.SACCO_ADMIN, ROLES.ACCOUNTANT), async (req, res, next) => {
   try {
     const mpesaService = (await import('../services/mpesaService.js')).default;
     const { phoneNumber, amount, remarks, occasion } = req.body;
     const result = await mpesaService.b2cPayment({ phoneNumber, amount, remarks, occasion });
     return createdResponse(res, { message: 'B2C payment initiated.', data: result });
+  } catch (err) { next(err); }
+});
+
+router.patch('/transactions/:id/reconcile', authenticate, tenantIsolation, authorize(ROLES.SACCO_ADMIN, ROLES.ACCOUNTANT), async (req, res, next) => {
+  try {
+    await ensureGovernanceTables();
+    const orgId = await resolveOrganizationId(req.user.organizationId);
+    await safeQuery(
+      `UPDATE mpesa_transactions SET reconciled_at = NOW(), reconciled_by = ? WHERE id = ? AND organization_id = ?`,
+      [req.user.id, req.params.id, orgId]
+    );
+    await safeQuery(
+      `UPDATE mpesa_transactions SET reconciledAt = NOW(), reconciledBy = ? WHERE id = ? AND organizationId = ?`,
+      [req.user.id, req.params.id, orgId]
+    );
+    return successResponse(res, { message: 'M-Pesa transaction marked reconciled.' });
   } catch (err) { next(err); }
 });
 

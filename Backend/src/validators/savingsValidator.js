@@ -34,6 +34,7 @@ export const withdrawalSchema = Joi.object({
   paymentMethod: Joi.string().valid('cash', 'mpesa', 'bank_transfer', 'cheque').default('cash'),
   externalReference: Joi.string().max(100).optional().allow('', null),
   description: Joi.string().max(255).optional().allow('', null),
+  approvalRequestId: Joi.string().uuid().optional().allow('', null),
 });
 
 export const transferSchema = Joi.object({
@@ -45,6 +46,7 @@ export const transferSchema = Joi.object({
 
 export const reversalSchema = Joi.object({
   reason: Joi.string().min(10).max(500).required().label('Reversal reason'),
+  approvalRequestId: Joi.string().uuid().optional().allow('', null),
 });
 
 export const transactionQuerySchema = Joi.object({

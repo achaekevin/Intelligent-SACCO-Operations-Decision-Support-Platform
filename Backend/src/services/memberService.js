@@ -3,6 +3,8 @@ import { memberRepository, savingsAccountRepository } from '../repositories/inde
 import { NotFoundError, ConflictError, AppError } from '../utils/errors.js';
 import { generateMemberNumber, generateAccountNumber, getPagination, getOrderClause } from '../utils/helpers.js';
 import { SAVINGS_ACCOUNT_TYPES, MEMBER_STATUSES, ROLES } from '../constants/index.js';
+import { getDbSchema } from '../utils/schemaHelper.js';
+import memberSnakeService from './memberSnakeService.js';
 import emailService from './emailService.js';
 import logger from '../utils/logger.js';
 
@@ -286,6 +288,8 @@ class MemberService {
   }
 
   async list(organizationId, query = {}) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) return memberSnakeService.list(organizationId, query);
     const { page, limit, offset } = getPagination(query);
     const { rows: members, count: total } = await memberRepository.findByOrganizationPaginated(
       organizationId, { limit, offset, search: query.search, status: query.status, branchId: query.branchId }
@@ -294,9 +298,21 @@ class MemberService {
   }
 
   async getById(id, organizationId) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) return memberSnakeService.getById(id, organizationId);
     const member = await memberRepository.findWithDetails(id);
     if (!member || member.organizationId !== organizationId) throw new NotFoundError('Member not found.');
     return member;
+  }
+
+  async updatePermittedProfile(id, organizationId, data) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) return memberSnakeService.updatePermittedProfile(id, organizationId, data);
+    const allowed = {};
+    for (const k of ['phone', 'address', 'city', 'county', 'occupation']) {
+      if (data[k] !== undefined) allowed[k] = data[k];
+    }
+    return this.update(id, organizationId, allowed);
   }
 
   async update(id, organizationId, data, updatedBy) {
@@ -444,7 +460,10 @@ class MemberService {
     });
   }
 
-  async getStatement(memberId, organizationId, { startDate, endDate } = {}) {
+  async getStatement(memberId, organizationId, query = {}) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) return memberSnakeService.getStatement(memberId, organizationId, query);
+    const { startDate, endDate } = query;
     const member = await this.getById(memberId, organizationId);
     const accounts = await savingsAccountRepository.findByMember(memberId, organizationId);
 
@@ -466,10 +485,14 @@ class MemberService {
   }
 
   async getStats(organizationId) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) return memberSnakeService.getStats(organizationId);
     return memberRepository.getStats(organizationId);
   }
 
   async search(organizationId, query) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) return memberSnakeService.search(organizationId, query);
     if (!query || query.trim().length === 0) {
       return [];
     }
@@ -594,6 +617,8 @@ class MemberService {
   }
 
   async getFullProfile(memberId, organizationId) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) return memberSnakeService.getFullProfile(memberId, organizationId);
     const { SavingsTransaction } = await import('../models/index.js');
     const { Op } = await import('sequelize');
 
