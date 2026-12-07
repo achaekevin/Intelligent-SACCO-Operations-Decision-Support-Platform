@@ -1,3 +1,5 @@
+import { getDbSchema, safeQuery, safeScalar, resolveOrganizationId } from '../utils/schemaHelper.js';
+
 // Rule Engine & Business Policy Configurator
 export class RuleEngine {
   static rules = [
@@ -43,24 +45,7 @@ export class RuleEngine {
     },
   ];
 
-  static complianceLogs = [
-    {
-      id: 'log_01',
-      ruleId: 'rule_ceo_approval_tier',
-      ruleName: 'High Value Loan CEO Escroment Rule',
-      status: 'VIOLATION_PREVENTED',
-      details: 'Loan application #L-9042 (KES 3,500,000) automatically routed to CEO queue.',
-      timestamp: new Date(Date.now() - 3600000 * 4).toISOString(),
-    },
-    {
-      id: 'log_02',
-      ruleId: 'rule_guarantor_exposure',
-      ruleName: 'Guarantor Exposure Limit Rule',
-      status: 'WARNING_TRIGGERED',
-      details: 'Guarantor John Doe exposed to KES 1,800,000 against KES 400,000 savings.',
-      timestamp: new Date(Date.now() - 3600000 * 18).toISOString(),
-    },
-  ];
+  static complianceLogs = [];
 
   static getRules() {
     return this.rules;
@@ -115,12 +100,56 @@ export class RuleEngine {
     return { executed, violations };
   }
 
-  static getComplianceSummary() {
+  static async getComplianceSummary(organizationId = null) {
+    const schema = await getDbSchema();
+    const orgId = await resolveOrganizationId(organizationId);
+    let preventedViolationsCount = this.complianceLogs.length;
+    let logs = [...this.complianceLogs];
+    let complianceRate = 0;
+
+    if (schema.isSnakeCase && orgId) {
+      const [totalTx, deniedRows] = await Promise.all([
+        Number(
+          await safeScalar(`SELECT COUNT(*) AS val FROM transactions WHERE organization_id = ?`, [orgId])
+        ),
+        schema.tables.has('audit_logs')
+          ? safeQuery(
+              `SELECT al.id, al.action, al.entity_name, al.new_values, al.created_at
+               FROM audit_logs al
+               LEFT JOIN users u ON u.id = al.user_id
+               WHERE (u.organization_id = ? OR al.user_id IS NULL)
+                 AND al.action IN ('access_denied', 'SELF_APPROVAL_BLOCKED')
+               ORDER BY al.created_at DESC
+               LIMIT 10`,
+              [orgId]
+            )
+          : [],
+      ]);
+
+      const realLogs = deniedRows.map((d) => ({
+        id: d.id,
+        ruleId: d.action,
+        ruleName: d.entity_name || 'Policy Enforcement',
+        status: 'VIOLATION_PREVENTED',
+        details: typeof d.new_values === 'object' && d.new_values !== null ? JSON.stringify(d.new_values) : String(d.new_values || d.action),
+        timestamp: d.created_at,
+      }));
+      logs = [...realLogs, ...this.complianceLogs];
+      preventedViolationsCount = logs.length;
+
+      const denominator = Number(totalTx || 0) + deniedRows.length;
+      complianceRate =
+        denominator > 0
+          ? parseFloat((((denominator - deniedRows.length) / denominator) * 100).toFixed(1))
+          : 0;
+    }
+
     return {
       activeRulesCount: this.rules.filter((r) => r.isActive).length,
       totalRulesCount: this.rules.length,
-      recentViolationsCount: this.complianceLogs.length,
-      logs: this.complianceLogs,
+      recentViolationsCount: preventedViolationsCount,
+      complianceRate,
+      logs,
     };
   }
 }

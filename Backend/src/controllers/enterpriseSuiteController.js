@@ -57,8 +57,13 @@ export const toggleRule = (req, res) => {
   res.json({ success: true, data: rule });
 };
 
-export const getComplianceSummary = (req, res) => {
-  res.json({ success: true, data: RuleEngine.getComplianceSummary() });
+export const getComplianceSummary = async (req, res, next) => {
+  try {
+    const data = await RuleEngine.getComplianceSummary(req.user?.organizationId);
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
 };
 
 export const getMemberDocuments = (req, res) => {
@@ -90,9 +95,18 @@ export const getFinancialHealth = async (req, res, next) => {
   }
 };
 
-export const getSmartAlerts = (req, res) => {
-  const { severity, status } = req.query;
-  res.json({ success: true, data: SmartAlertService.getAlerts({ severity, status }) });
+export const getSmartAlerts = async (req, res, next) => {
+  try {
+    const { severity, status } = req.query;
+    const data = await SmartAlertService.getAlerts({
+      severity,
+      status,
+      organizationId: req.user?.organizationId,
+    });
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
 };
 
 export const resolveSmartAlert = (req, res) => {
@@ -101,25 +115,43 @@ export const resolveSmartAlert = (req, res) => {
   res.json({ success: true, data: alert });
 };
 
-export const getFraudFlags = (req, res) => {
-  res.json({ success: true, data: FraudDetectionEngine.getFraudFlags() });
+export const getFraudFlags = async (req, res, next) => {
+  try {
+    const data = await FraudDetectionEngine.getFraudFlags(req.user?.organizationId);
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
 };
 
-export const getCentralApprovals = (req, res) => {
-  const { category } = req.query;
-  res.json({ success: true, data: CentralApprovalService.getPendingApprovals(category) });
+export const getCentralApprovals = async (req, res, next) => {
+  try {
+    const { category } = req.query;
+    const data = await CentralApprovalService.getPendingApprovals(req.user?.organizationId, category);
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
 };
 
-export const processCentralApproval = (req, res) => {
-  const { approvalId, action, notes } = req.body;
-  const result = CentralApprovalService.processAction(approvalId, action, notes, req.user?.name);
-  res.json({ success: true, data: result });
+export const processCentralApproval = async (req, res, next) => {
+  try {
+    const { approvalId, action, notes } = req.body;
+    const result = await CentralApprovalService.processAction(approvalId, action, notes, req.user);
+    res.json({ success: true, data: result });
+  } catch (err) {
+    next(err);
+  }
 };
 
-export const processBatchApprovals = (req, res) => {
-  const { approvalIds, action, notes } = req.body;
-  const result = CentralApprovalService.processBatch(approvalIds, action, notes, req.user?.name);
-  res.json({ success: true, data: result });
+export const processBatchApprovals = async (req, res, next) => {
+  try {
+    const { approvalIds, action, notes } = req.body;
+    const result = await CentralApprovalService.processBatch(approvalIds, action, notes, req.user);
+    res.json({ success: true, data: result });
+  } catch (err) {
+    next(err);
+  }
 };
 
 export const getProducts = (req, res) => {
@@ -136,9 +168,13 @@ export const getAutomationJobs = (req, res) => {
   res.json({ success: true, data: ProcessAutomationEngine.getJobs(), logs: ProcessAutomationEngine.getLogs() });
 };
 
-export const triggerAutomationJob = (req, res) => {
-  const result = ProcessAutomationEngine.runJob(req.params.jobId);
-  res.json({ success: true, data: result });
+export const triggerAutomationJob = async (req, res, next) => {
+  try {
+    const result = await ProcessAutomationEngine.runJob(req.params.jobId, req.user?.organizationId);
+    res.json({ success: true, data: result });
+  } catch (err) {
+    next(err);
+  }
 };
 
 export const getAnalyticsOverview = async (req, res, next) => {

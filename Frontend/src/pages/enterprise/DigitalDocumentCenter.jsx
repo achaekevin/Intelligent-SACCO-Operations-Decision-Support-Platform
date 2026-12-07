@@ -1,14 +1,16 @@
 import React, { useState, useEffect } from 'react';
+import { useSelector } from 'react-redux';
 import { FileCheck, Shield, Clock, CheckCircle2, FileText, Lock, Key, Eye } from 'lucide-react';
 import { fetchMemberDocuments, signDocument } from '../../services/enterpriseApi';
 
 export default function DigitalDocumentCenter() {
+  const { user } = useSelector((state) => state.auth || {});
   const [documents, setDocuments] = useState([]);
   const [selectedDoc, setSelectedDoc] = useState(null);
   const [signing, setSigning] = useState(false);
 
   const loadDocs = () => {
-    fetchMemberDocuments(1).then((data) => {
+    fetchMemberDocuments(user?.memberId || user?.id).then((data) => {
       setDocuments(data || []);
       if (data && data.length > 0) setSelectedDoc(data[0]);
     });
@@ -22,11 +24,12 @@ export default function DigitalDocumentCenter() {
     if (!selectedDoc) return;
     setSigning(true);
     try {
-      const updated = await signDocument(selectedDoc.id, 'John Kamau (Member)');
+      const signerName = `${user?.firstName || ''} ${user?.lastName || ''}`.trim() || user?.email || 'Authenticated User';
+      const updated = await signDocument(selectedDoc.id, signerName);
       setSelectedDoc(updated);
       loadDocs();
     } catch (err) {
-      console.error(err);
+      window.console.error(err);
     } finally {
       setSigning(false);
     }
@@ -55,27 +58,31 @@ export default function DigitalDocumentCenter() {
           </h2>
 
           <div className="space-y-3">
-            {documents.map((doc) => (
-              <button
-                key={doc.id}
-                onClick={() => setSelectedDoc(doc)}
-                className={`w-full text-left p-4 rounded-xl border transition duration-150 ${
-                  selectedDoc?.id === doc.id
-                    ? 'border-[#493326] bg-[#FAF7F1] shadow-sm'
-                    : 'border-[#E8E1D8] hover:bg-[#FAF7F1]/60'
-                }`}
-              >
-                <div className="flex justify-between items-center">
-                  <span className="text-xs font-extrabold px-2 py-0.5 rounded bg-[#F1ECE4] text-[#493326]">
-                    {doc.version}
-                  </span>
-                  <span className="text-xs font-extrabold px-2 py-0.5 rounded bg-success-light text-success">
-                    {doc.approvalStatus}
-                  </span>
-                </div>
-                <p className="font-bold text-[#292521] mt-2 text-sm">{doc.title}</p>
-              </button>
-            ))}
+            {documents.length === 0 ? (
+              <p className="text-xs text-[#746C64] py-4 text-center">No documents uploaded yet.</p>
+            ) : (
+              documents.map((doc) => (
+                <button
+                  key={doc.id}
+                  onClick={() => setSelectedDoc(doc)}
+                  className={`w-full text-left p-4 rounded-xl border transition duration-150 ${
+                    selectedDoc?.id === doc.id
+                      ? 'border-[#493326] bg-[#FAF7F1] shadow-sm'
+                      : 'border-[#E8E1D8] hover:bg-[#FAF7F1]/60'
+                  }`}
+                >
+                  <div className="flex justify-between items-center">
+                    <span className="text-xs font-extrabold px-2 py-0.5 rounded bg-[#F1ECE4] text-[#493326]">
+                      {doc.version}
+                    </span>
+                    <span className="text-xs font-extrabold px-2 py-0.5 rounded bg-success-light text-success">
+                      {doc.approvalStatus}
+                    </span>
+                  </div>
+                  <p className="font-bold text-[#292521] mt-2 text-sm">{doc.title}</p>
+                </button>
+              ))
+            )}
           </div>
         </div>
 

@@ -45,7 +45,7 @@ export default function RuleEngineManager() {
             </div>
             <div>
               <p className="text-xs text-[#746C64] font-semibold uppercase">Policy Compliance Rate</p>
-              <p className="text-2xl font-black text-[#292521]">99.8%</p>
+              <p className="text-2xl font-black text-[#292521]">{Number(summary.complianceRate ?? 0).toFixed(1)}%</p>
             </div>
           </div>
 

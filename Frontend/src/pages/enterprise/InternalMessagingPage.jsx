@@ -1,8 +1,10 @@
 import React, { useState, useEffect } from 'react';
+import { useSelector } from 'react-redux';
 import { MessageSquare, Send, Paperclip, User, ShieldCheck } from 'lucide-react';
 import { fetchInternalMessages, sendInternalMessage } from '../../services/enterpriseApi';
 
-export default function InternalMessagingPage({ entityType = 'LOAN', entityId = 'LN-2026-0891' }) {
+export default function InternalMessagingPage({ entityType = 'GENERAL', entityId = 'WORKSPACE' }) {
+  const { user } = useSelector((state) => state.auth || {});
   const [messages, setMessages] = useState([]);
   const [text, setText] = useState('');
 
@@ -17,11 +19,12 @@ export default function InternalMessagingPage({ entityType = 'LOAN', entityId = 
   const handleSend = async (e) => {
     e.preventDefault();
     if (!text.trim()) return;
+    const senderName = `${user?.firstName || ''} ${user?.lastName || ''}`.trim() || user?.email || 'Staff User';
     await sendInternalMessage({
       entityType,
       entityId,
-      senderRole: 'LOAN_OFFICER',
-      senderName: 'Mary Wambui (Loan Officer)',
+      senderRole: String(user?.role || 'STAFF').toUpperCase(),
+      senderName,
       text,
     });
     setText('');
@@ -50,15 +53,19 @@ export default function InternalMessagingPage({ entityType = 'LOAN', entityId = 
       <div className="bg-white p-6 rounded-2xl border border-[#E8E1D8] shadow-card space-y-4">
         {/* Chat Feed */}
         <div className="space-y-4 min-h-[350px] max-h-[500px] overflow-y-auto p-4 bg-[#FAF7F1] rounded-xl border border-[#E8E1D8]">
-          {messages.map((m) => (
-            <div key={m.id} className="p-4 rounded-xl bg-white border border-[#E8E1D8] shadow-xs space-y-1">
-              <div className="flex justify-between items-center text-xs">
-                <span className="font-extrabold text-[#493326]">{m.senderName}</span>
-                <span className="text-[#746C64]">{new Date(m.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+          {messages.length === 0 ? (
+            <p className="text-xs text-[#746C64] text-center py-8">No messages recorded in this thread yet.</p>
+          ) : (
+            messages.map((m) => (
+              <div key={m.id} className="p-4 rounded-xl bg-white border border-[#E8E1D8] shadow-xs space-y-1">
+                <div className="flex justify-between items-center text-xs">
+                  <span className="font-extrabold text-[#493326]">{m.senderName}</span>
+                  <span className="text-[#746C64]">{new Date(m.timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+                </div>
+                <p className="text-sm font-medium text-[#292521]">{m.text}</p>
               </div>
-              <p className="text-sm font-medium text-[#292521]">{m.text}</p>
-            </div>
-          ))}
+            ))
+          )}
         </div>
 
         {/* Input */}

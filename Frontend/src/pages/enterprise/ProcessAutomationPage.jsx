@@ -24,7 +24,7 @@ export default function ProcessAutomationPage() {
       await runAutomationJob(jobId);
       loadData();
     } catch (err) {
-      console.error(err);
+      window.console.error(err);
     } finally {
       setRunningId(null);
     }
@@ -81,15 +81,19 @@ export default function ProcessAutomationPage() {
           </h3>
 
           <div className="space-y-3 max-h-[400px] overflow-y-auto pr-2">
-            {logs.map((l) => (
-              <div key={l.id} className="p-3 rounded bg-[#1E1B18] border border-[#79563F]/30 space-y-1">
-                <div className="flex justify-between text-[#D7BE9D]/80 text-[10px]">
-                  <span>{l.timestamp}</span>
-                  <span className="text-[#6EE7B7] font-bold">{l.status}</span>
+            {logs.length === 0 ? (
+              <p className="text-[#D7BE9D]/70 py-4 text-center">No automation executions recorded yet.</p>
+            ) : (
+              logs.map((l) => (
+                <div key={l.id} className="p-3 rounded bg-[#1E1B18] border border-[#79563F]/30 space-y-1">
+                  <div className="flex justify-between text-[#D7BE9D]/80 text-[10px]">
+                    <span>{l.timestamp}</span>
+                    <span className="text-[#6EE7B7] font-bold">{l.status}</span>
+                  </div>
+                  <p className="text-[#FAF7F1]">{l.details}</p>
                 </div>
-                <p className="text-[#FAF7F1]">{l.details}</p>
-              </div>
-            ))}
+              ))
+            )}
           </div>
         </div>
       </div>

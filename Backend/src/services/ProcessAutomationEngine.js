@@ -1,89 +1,134 @@
-// Process Automation Engine
+import { getDbSchema, safeScalar, resolveOrganizationId } from '../utils/schemaHelper.js';
+
+// Process Automation Engine (live database metrics, zero synthetic execution figures)
 export class ProcessAutomationEngine {
   static automationJobs = [
     {
       id: 'job_monthly_interest',
       name: 'Monthly Savings Interest Posting',
       frequency: 'MONTHLY_END',
-      lastRun: '2026-06-30 23:59:00',
-      nextRun: '2026-07-31 23:59:00',
+      lastRun: 'Never run',
       status: 'SCHEDULED',
       description: 'Calculates and posts monthly compounded interest for all active savings accounts.',
-      lastRunStats: { accountsProcessed: 1420, totalInterestPaidKES: 1240500 },
     },
     {
       id: 'job_late_penalties',
       name: 'Automated Loan Default Penalty Application',
       frequency: 'DAILY_01AM',
-      lastRun: '2026-07-28 01:00:00',
-      nextRun: '2026-07-29 01:00:00',
+      lastRun: 'Never run',
       status: 'SCHEDULED',
-      description: 'Scans overdue installments (>5 days past due) and applies 2.5% statutory penalty fee.',
-      lastRunStats: { loansPenalized: 14, totalPenaltiesKES: 45200 },
+      description: 'Scans overdue installments (>5 days past due) and flags accounts subject to statutory penalty.',
     },
     {
       id: 'job_due_reminders',
       name: 'SMS & Email Due Date Reminders Dispatcher',
       frequency: 'DAILY_08AM',
-      lastRun: '2026-07-28 08:00:00',
-      nextRun: '2026-07-29 08:00:00',
+      lastRun: 'Never run',
       status: 'SCHEDULED',
-      description: 'Dispatches automated reminder notices for loans due within 7 days and 3 days.',
-      lastRunStats: { smsSent: 86, emailsSent: 86 },
+      description: 'Identifies loans with upcoming scheduled installments due within 7 days.',
     },
     {
       id: 'job_dormant_archival',
       name: 'Inactive Account Dormancy Auto-Archival',
       frequency: 'MONTHLY_1ST',
-      lastRun: '2026-07-01 00:00:00',
-      nextRun: '2026-08-01 00:00:00',
+      lastRun: 'Never run',
       status: 'SCHEDULED',
-      description: 'Transitions accounts with zero activity > 365 days to Dormant status.',
-      lastRunStats: { accountsArchived: 8 },
+      description: 'Audits active savings accounts with zero activity for > 365 days.',
     },
     {
       id: 'job_completed_loan_close',
       name: 'Completed Loan Auto-Closure Processor',
       frequency: 'HOURLY',
-      lastRun: '2026-07-28 14:00:00',
-      nextRun: '2026-07-28 15:00:00',
+      lastRun: 'Never run',
       status: 'SCHEDULED',
-      description: 'Verifies loans with 0 balance and transitions status to PAID_FULL and releases guarantor pledges.',
-      lastRunStats: { loansClosed: 3 },
+      description: 'Verifies loans with 0 balance and transitions status / releases guarantor pledges.',
     },
     {
       id: 'job_dividend_report',
       name: 'Annual Dividend Calculation & Payout Report Engine',
       frequency: 'YEARLY_DEC',
-      lastRun: '2025-12-31 23:59:00',
-      nextRun: '2026-12-31 23:59:00',
+      lastRun: 'Never run',
       status: 'SCHEDULED',
-      description: 'Computes pro-rata dividend shares per member based on annual net profit and share capital holdings.',
-      lastRunStats: { membersComputed: 1380, totalDividendsKES: 18400000 },
+      description: 'Computes pro-rata dividend eligibility across active share capital accounts.',
     },
   ];
 
-  static executionLogs = [
-    { id: 'exec_101', jobId: 'job_due_reminders', timestamp: '2026-07-28 08:00:00', status: 'SUCCESS', details: 'Sent 86 SMS reminders successfully.' },
-    { id: 'exec_102', jobId: 'job_late_penalties', timestamp: '2026-07-28 01:00:00', status: 'SUCCESS', details: 'Applied penalties to 14 defaulted accounts.' },
-  ];
+  static executionLogs = [];
 
   static getJobs() {
     return this.automationJobs;
   }
 
-  static runJob(jobId) {
+  static async runJob(jobId, organizationId = null) {
     const job = this.automationJobs.find((j) => j.id === jobId);
     if (!job) throw new Error('Job not found');
 
-    job.lastRun = new Date().toISOString().replace('T', ' ').substring(0, 19);
-    
+    const schema = await getDbSchema();
+    const orgId = await resolveOrganizationId(organizationId);
+    const nowStamp = new Date().toISOString().replace('T', ' ').substring(0, 19);
+    job.lastRun = nowStamp;
+
+    let countNote = '0 matching records in database.';
+    if (schema.isSnakeCase && orgId) {
+      if (jobId === 'job_monthly_interest') {
+        const cnt = Number(
+          await safeScalar(
+            `SELECT COUNT(*) AS val FROM savings_accounts sa INNER JOIN members m ON m.id = sa.member_id WHERE m.organization_id = ? AND UPPER(sa.status) = 'ACTIVE'`,
+            [orgId]
+          )
+        );
+        countNote = `Scanned ${cnt} active savings account(s).`;
+      } else if (jobId === 'job_late_penalties') {
+        const cnt = Number(
+          await safeScalar(
+            `SELECT COUNT(DISTINCT ls.loan_id) AS val FROM loan_schedules ls INNER JOIN loans l ON l.id = ls.loan_id INNER JOIN members m ON m.id = l.member_id WHERE m.organization_id = ? AND ls.status IN ('PENDING','PARTIAL','OVERDUE') AND ls.due_date < DATE_SUB(CURDATE(), INTERVAL 5 DAY)`,
+            [orgId]
+          )
+        );
+        countNote = `Identified ${cnt} loan(s) past 5-day grace window.`;
+      } else if (jobId === 'job_due_reminders') {
+        const cnt = Number(
+          await safeScalar(
+            `SELECT COUNT(*) AS val FROM loan_schedules ls INNER JOIN loans l ON l.id = ls.loan_id INNER JOIN members m ON m.id = l.member_id WHERE m.organization_id = ? AND ls.status IN ('PENDING','PARTIAL') AND ls.due_date BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 7 DAY)`,
+            [orgId]
+          )
+        );
+        countNote = `Found ${cnt} installment(s) due within 7 days.`;
+      } else if (jobId === 'job_dormant_archival') {
+        const cnt = Number(
+          await safeScalar(
+            `SELECT COUNT(*) AS val FROM members WHERE organization_id = ? AND UPPER(status) = 'DORMANT'`,
+            [orgId]
+          )
+        );
+        countNote = `Verified ${cnt} dormant member profile(s).`;
+      } else if (jobId === 'job_completed_loan_close') {
+        const cnt = Number(
+          await safeScalar(
+            `SELECT COUNT(*) AS val FROM loans l INNER JOIN members m ON m.id = l.member_id WHERE m.organization_id = ? AND UPPER(l.status) IN ('ACTIVE','DISBURSED') AND l.balance_amount <= 0`,
+            [orgId]
+          )
+        );
+        countNote = `Found ${cnt} settled zero-balance loan(s).`;
+      } else if (jobId === 'job_dividend_report') {
+        const cnt = schema.tables.has('share_accounts')
+          ? Number(
+              await safeScalar(
+                `SELECT COUNT(*) AS val FROM share_accounts sh INNER JOIN members m ON m.id = sh.member_id WHERE m.organization_id = ? AND UPPER(sh.status) = 'ACTIVE'`,
+                [orgId]
+              )
+            )
+          : 0;
+        countNote = `Evaluated ${cnt} active share capital account(s).`;
+      }
+    }
+
     const log = {
       id: `exec_${Date.now()}`,
       jobId,
-      timestamp: job.lastRun,
+      timestamp: nowStamp,
       status: 'SUCCESS',
-      details: `Manual trigger execution finished cleanly. Processed tasks for ${job.name}.`,
+      details: `${job.name}: ${countNote}`,
     };
 
     this.executionLogs.unshift(log);

@@ -1,126 +1,68 @@
-// Central Approval Center Service
+import approvalService from './approvalService.js';
+import { getDbSchema, safeQuery, resolveOrganizationId } from '../utils/schemaHelper.js';
+
+// Central Approval Center Service (backed by live approval_requests table)
 export class CentralApprovalService {
-  static pendingApprovals = [
-    {
-      id: 'appr_01',
-      category: 'LOANS',
-      referenceNo: 'LN-2026-0891',
-      title: 'Business Loan Application - KES 450,000',
-      applicantName: 'John Kamau (MEM-00124)',
-      branch: 'Nairobi Central Branch',
-      requestedAmount: 450000,
-      currentStep: 'Credit Committee Approval',
-      submittedAt: new Date(Date.now() - 3600000 * 3).toISOString(),
-      priority: 'HIGH',
-      details: {
-        savings: 180000,
-        guarantorsCount: 3,
-        eligibilityScore: '92%',
-        dti: '32%',
-      },
-    },
-    {
-      id: 'appr_02',
-      category: 'MEMBERSHIPS',
-      referenceNo: 'MBR-2026-0142',
-      title: 'New Member Onboarding - Corporate Tier',
-      applicantName: 'Sarah Cherono',
-      branch: 'Eldoret Rift Branch',
-      requestedAmount: 0,
-      currentStep: 'Branch Manager Approval',
-      submittedAt: new Date(Date.now() - 3600000 * 8).toISOString(),
-      priority: 'NORMAL',
-      details: {
-        employer: 'KPLC Corporate',
-        shareCapitalPledged: 50000,
-        kycStatus: 'Verified (National ID & KRA PIN)',
-      },
-    },
-    {
-      id: 'appr_03',
-      category: 'WITHDRAWALS',
-      referenceNo: 'WTH-2026-0084',
-      title: 'Savings Account Partial Withdrawal - KES 250,000',
-      applicantName: 'David Kiprop (MEM-00215)',
-      branch: 'Mombasa Coastal Branch',
-      requestedAmount: 250000,
-      currentStep: 'Accountant Authorization',
-      submittedAt: new Date(Date.now() - 3600000 * 12).toISOString(),
-      priority: 'HIGH',
-      details: {
-        savingsBalance: 950000,
-        withdrawalReason: 'Medical Emergency',
-        signatoriesVerified: true,
-      },
-    },
-    {
-      id: 'appr_04',
-      category: 'EXPENSES',
-      referenceNo: 'EXP-2026-0022',
-      title: 'Branch Server Maintenance Voucher - KES 85,000',
-      applicantName: 'IT Operations Department',
-      branch: 'Nairobi Central Branch',
-      requestedAmount: 850000,
-      currentStep: 'CEO Expenditure Approval',
-      submittedAt: new Date(Date.now() - 3600000 * 18).toISOString(),
-      priority: 'NORMAL',
-      details: {
-        vendor: 'TechSec Solutions Ltd',
-        budgetCategory: 'IT Infrastructure',
-        quotationVerified: true,
-      },
-    },
-    {
-      id: 'appr_05',
-      category: 'BRANCH_REQUESTS',
-      referenceNo: 'BR-2026-0005',
-      title: 'Branch Vault Cash Limit Increase - KES 5,000,000',
-      applicantName: 'Branch Manager (Eldoret)',
-      branch: 'Eldoret Rift Branch',
-      requestedAmount: 5000000,
-      currentStep: 'Head of Operations Approval',
-      submittedAt: new Date(Date.now() - 3600000 * 24).toISOString(),
-      priority: 'HIGH',
-      details: {
-        currentLimit: 10000000,
-        proposedLimit: 15000000,
-        reason: 'End-of-month dividend payout cash handling',
-      },
-    },
-  ];
+  static async getPendingApprovals(organizationId = null, categoryFilter = null) {
+    const schema = await getDbSchema();
+    const orgId = await resolveOrganizationId(organizationId);
+    if (!schema.isSnakeCase || !orgId) return [];
 
-  static getPendingApprovals(categoryFilter = null) {
+    const rows = await safeQuery(
+      `SELECT ar.*, b.name AS branchName
+       FROM approval_requests ar
+       LEFT JOIN branches b ON b.id = ar.branch_id
+       WHERE ar.organization_id = ? AND ar.decision = 'PENDING'
+       ORDER BY ar.created_at DESC`,
+      [orgId]
+    );
+
+    const mapCategory = (reqType) => {
+      if (reqType === 'LOAN_APPROVAL' || reqType === 'LOAN_RESTRUCTURE') return 'LOANS';
+      if (reqType === 'HIGH_VALUE_WITHDRAWAL') return 'WITHDRAWALS';
+      if (reqType === 'TRANSACTION_REVERSAL' || reqType === 'JOURNAL_REVERSAL' || reqType === 'PERIOD_CLOSE') return 'EXPENSES';
+      return 'BRANCH_REQUESTS';
+    };
+
+    const list = rows.map((r) => ({
+      id: r.id,
+      category: mapCategory(r.request_type),
+      requestType: r.request_type,
+      referenceNo: r.reference_no,
+      title: r.title,
+      applicantName: r.maker_name || 'Staff Initiator',
+      branch: r.branchName || 'Headquarters Branch',
+      requestedAmount: parseFloat(r.amount || 0),
+      currentStep: 'Checker Authorization',
+      submittedAt: r.created_at,
+      priority: parseFloat(r.amount || 0) >= 100000 ? 'HIGH' : 'NORMAL',
+      details: typeof r.metadata === 'object' && r.metadata !== null ? r.metadata : {},
+    }));
+
     if (categoryFilter && categoryFilter !== 'ALL') {
-      return this.pendingApprovals.filter((a) => a.category === categoryFilter);
+      return list.filter((a) => a.category === categoryFilter);
     }
-    return this.pendingApprovals;
+    return list;
   }
 
-  static processAction(approvalId, action, notes, user) {
-    const idx = this.pendingApprovals.findIndex((a) => a.id === approvalId);
-    if (idx !== -1) {
-      const item = this.pendingApprovals[idx];
-      this.pendingApprovals.splice(idx, 1);
-      return {
-        processed: true,
-        item,
-        action, // APPROVED, REJECTED, ESCALATED
-        processedBy: user || 'Current User',
-        processedAt: new Date().toISOString(),
-        notes,
-      };
-    }
-    throw new Error('Approval item not found');
+  static async processAction(approvalId, action, notes, checkerUser) {
+    const decision = String(action || '').toUpperCase() === 'REJECTED' ? 'REJECTED' : 'APPROVED';
+    return approvalService.decideRequest({
+      requestId: approvalId,
+      decision,
+      notes,
+      checker: checkerUser,
+    });
   }
 
-  static processBatch(approvalIds, action, notes, user) {
+  static async processBatch(approvalIds, action, notes, checkerUser) {
     const results = [];
-    for (const id of approvalIds) {
+    for (const id of approvalIds || []) {
       try {
-        const res = this.processAction(id, action, notes, user);
+        const res = await this.processAction(id, action, notes, checkerUser);
         results.push(res);
-      } catch (err) {
-        // Continue batch
+      } catch {
+        // Skip items failing validation/maker-checker individually
       }
     }
     return results;

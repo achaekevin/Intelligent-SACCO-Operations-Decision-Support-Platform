@@ -55,7 +55,12 @@ export default function SmartAlertsCenter() {
 
       {/* Alerts Feed */}
       <div className="space-y-4">
-        {filtered.map((alt) => (
+        {filtered.length === 0 ? (
+          <div className="p-8 rounded-2xl border border-[#E8E1D8] bg-white text-center text-sm text-[#746C64]">
+            No active risk alerts detected.
+          </div>
+        ) : (
+          filtered.map((alt) => (
           <div
             key={alt.id}
             className={`p-5 rounded-2xl border bg-white shadow-sm flex flex-col md:flex-row justify-between items-start md:items-center gap-4 ${
@@ -103,7 +108,8 @@ export default function SmartAlertsCenter() {
               )}
             </div>
           </div>
-        ))}
+          ))
+        )}
       </div>
     </div>
   );

@@ -30,7 +30,12 @@ export default function FraudMonitoringPage() {
         </h2>
 
         <div className="space-y-4">
-          {flags.map((f) => (
+          {flags.length === 0 ? (
+            <p className="text-sm text-[#746C64] py-6 text-center">
+              No fraud or security anomaly events detected.
+            </p>
+          ) : (
+            flags.map((f) => (
             <div key={f.id} className="p-4 rounded-xl border border-[#B42318]/25 bg-danger-light/40 space-y-2">
               <div className="flex justify-between items-start">
                 <div className="flex items-center gap-2">
@@ -51,7 +56,8 @@ export default function FraudMonitoringPage() {
                 <span>{new Date(f.timestamp).toLocaleString()}</span>
               </div>
             </div>
-          ))}
+            ))
+          )}
         </div>
       </div>
     </div>

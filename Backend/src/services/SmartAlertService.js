@@ -1,96 +1,124 @@
-// Smart Alerts & Risk Detection Service
-export class SmartAlertService {
-  static alerts = [
-    {
-      id: 'alt_01',
-      memberId: 104,
-      memberName: 'Peter Ochieng',
-      type: 'SAVINGS_DECLINE',
-      severity: 'WARNING', // CRITICAL, WARNING, INFO
-      title: 'Savings declined for 3 consecutive months',
-      details: 'Monthly contributions dropped from KES 15,000 to KES 2,000. Risk of default.',
-      createdAt: new Date(Date.now() - 3600000 * 2).toISOString(),
-      status: 'UNRESOLVED',
-      suggestedAction: 'Contact member to discuss flexible repayment structure.',
-    },
-    {
-      id: 'alt_02',
-      memberId: 88,
-      memberName: 'Mary Muthoni',
-      type: 'IMPENDING_DEFAULT',
-      severity: 'CRITICAL',
-      title: 'Member likely to default on Loan #L-4091',
-      details: 'Missed 2 consecutive installments. Repayment score dropped to 42%.',
-      createdAt: new Date(Date.now() - 3600000 * 5).toISOString(),
-      status: 'UNRESOLVED',
-      suggestedAction: 'Issue formal 14-day demand letter & notify guarantors.',
-    },
-    {
-      id: 'alt_03',
-      memberId: 215,
-      memberName: 'David Kiprop',
-      type: 'LARGE_WITHDRAWAL',
-      severity: 'WARNING',
-      title: 'Large withdrawal detected (KES 850,000)',
-      details: 'Requested withdrawal exceeds 60% of total member savings balance.',
-      createdAt: new Date(Date.now() - 3600000 * 12).toISOString(),
-      status: 'UNDER_REVIEW',
-      suggestedAction: 'Require double-signature approval from Branch Manager.',
-    },
-    {
-      id: 'alt_04',
-      memberId: 302,
-      memberName: 'Grace Wambui',
-      type: 'GUARANTOR_EXPOSURE',
-      severity: 'WARNING',
-      title: 'Guarantor exposure exceeds policy limit',
-      details: 'Member guaranteeing 5 active loans totaling KES 2,400,000 against KES 450,000 shares.',
-      createdAt: new Date(Date.now() - 3600000 * 24).toISOString(),
-      status: 'UNRESOLVED',
-      suggestedAction: 'Block further guarantor pledges until balance is reduced.',
-    },
-    {
-      id: 'alt_05',
-      memberId: 410,
-      memberName: 'Samuel Ndung\'u',
-      type: 'UPCOMING_DUE',
-      severity: 'INFO',
-      title: 'Loan installment due in 7 days (KES 34,500)',
-      details: 'Development Loan installment due on 2026-08-05.',
-      createdAt: new Date(Date.now() - 3600000 * 30).toISOString(),
-      status: 'UNRESOLVED',
-      suggestedAction: 'Send automated SMS reminder.',
-    },
-    {
-      id: 'alt_06',
-      memberId: 512,
-      memberName: 'Alice Chebet',
-      type: 'DORMANT_ACCOUNT',
-      severity: 'INFO',
-      title: 'Dormant account detected (No activity > 12 months)',
-      details: 'Account #SAV-9012 has had zero transactions for 380 days.',
-      createdAt: new Date(Date.now() - 3600000 * 48).toISOString(),
-      status: 'UNRESOLVED',
-      suggestedAction: 'Archive account & send re-activation notice.',
-    },
-  ];
+import { getDbSchema, safeQuery, resolveOrganizationId } from '../utils/schemaHelper.js';
 
-  static getAlerts({ severity, status } = {}) {
-    let list = this.alerts;
-    if (severity) list = list.filter((a) => a.severity === severity);
-    if (status) list = list.filter((a) => a.status === status);
-    return list;
+// Smart Alerts & Risk Detection Service (backed by live database queries)
+export class SmartAlertService {
+  static resolvedMap = new Map();
+
+  static async getAlerts({ severity, status, organizationId = null } = {}) {
+    const schema = await getDbSchema();
+    const orgId = await resolveOrganizationId(organizationId);
+    const list = [];
+
+    if (schema.isSnakeCase && orgId) {
+      const [overdueLoans, pendingHighWithdrawals, dormantMembers] = await Promise.all([
+        safeQuery(
+          `SELECT l.id, l.loan_number, l.balance_amount, l.member_id,
+                  CONCAT(m.first_name, ' ', m.last_name) AS memberName,
+                  MIN(ls.due_date) AS oldestDue
+           FROM loan_schedules ls
+           INNER JOIN loans l ON l.id = ls.loan_id
+           INNER JOIN members m ON m.id = l.member_id
+           WHERE m.organization_id = ?
+             AND UPPER(l.status) IN ('ACTIVE', 'DISBURSED', 'DEFAULTED', 'RESTRUCTURED')
+             AND UPPER(ls.status) IN ('PENDING', 'PARTIAL', 'OVERDUE')
+             AND ls.due_date < CURDATE()
+           GROUP BY l.id, l.loan_number, l.balance_amount, l.member_id, m.first_name, m.last_name
+           ORDER BY oldestDue ASC
+           LIMIT 20`,
+          [orgId]
+        ),
+        safeQuery(
+          `SELECT ar.id, ar.reference_no, ar.amount, ar.title, ar.reason, ar.created_at
+           FROM approval_requests ar
+           WHERE ar.organization_id = ? AND ar.decision = 'PENDING'
+             AND ar.request_type IN ('HIGH_VALUE_WITHDRAWAL', 'TRANSACTION_REVERSAL')
+           ORDER BY ar.created_at DESC
+           LIMIT 20`,
+          [orgId]
+        ),
+        safeQuery(
+          `SELECT m.id, m.member_number, CONCAT(m.first_name, ' ', m.last_name) AS memberName, m.updated_at
+           FROM members m
+           WHERE m.organization_id = ? AND UPPER(m.status) = 'DORMANT'
+           ORDER BY m.updated_at DESC
+           LIMIT 15`,
+          [orgId]
+        ),
+      ]);
+
+      overdueLoans.forEach((row) => {
+        const id = `alt_loan_${row.id}`;
+        const resolution = this.resolvedMap.get(id);
+        list.push({
+          id,
+          memberId: row.member_id,
+          memberName: row.memberName,
+          type: 'OVERDUE_INSTALLMENT',
+          severity: 'CRITICAL',
+          title: `Overdue installments on Loan ${row.loan_number}`,
+          details: `Outstanding balance KES ${Number(row.balance_amount || 0).toLocaleString()} (due since ${new Date(row.oldestDue).toISOString().split('T')[0]}).`,
+          createdAt: row.oldestDue,
+          status: resolution ? 'RESOLVED' : 'UNRESOLVED',
+          resolutionNote: resolution?.note || null,
+          resolvedAt: resolution?.resolvedAt || null,
+          suggestedAction: 'Follow up with member and review guarantor coverage.',
+        });
+      });
+
+      pendingHighWithdrawals.forEach((row) => {
+        const id = `alt_appr_${row.id}`;
+        const resolution = this.resolvedMap.get(id);
+        list.push({
+          id,
+          memberId: null,
+          memberName: null,
+          type: 'LARGE_WITHDRAWAL',
+          severity: 'WARNING',
+          title: row.title || `Pending authorization (${row.reference_no})`,
+          details: `KES ${Number(row.amount || 0).toLocaleString()} awaiting checker approval. ${row.reason || ''}`.trim(),
+          createdAt: row.created_at,
+          status: resolution ? 'RESOLVED' : 'UNDER_REVIEW',
+          resolutionNote: resolution?.note || null,
+          resolvedAt: resolution?.resolvedAt || null,
+          suggestedAction: 'Review and authorize in Manager Approvals Desk.',
+        });
+      });
+
+      dormantMembers.forEach((row) => {
+        const id = `alt_dormant_${row.id}`;
+        const resolution = this.resolvedMap.get(id);
+        list.push({
+          id,
+          memberId: row.id,
+          memberName: row.memberName,
+          type: 'DORMANT_ACCOUNT',
+          severity: 'INFO',
+          title: `Dormant member profile (${row.member_number})`,
+          details: `Member ${row.memberName} is marked DORMANT and may require re-activation outreach.`,
+          createdAt: row.updated_at,
+          status: resolution ? 'RESOLVED' : 'UNRESOLVED',
+          resolutionNote: resolution?.note || null,
+          resolvedAt: resolution?.resolvedAt || null,
+          suggestedAction: 'Contact member regarding account reactivation.',
+        });
+      });
+    }
+
+    let filtered = list;
+    if (severity) filtered = filtered.filter((a) => a.severity === severity);
+    if (status) filtered = filtered.filter((a) => a.status === status);
+    return filtered;
   }
 
   static resolveAlert(alertId, resolutionNote) {
-    const alert = this.alerts.find((a) => a.id === alertId);
-    if (alert) {
-      alert.status = 'RESOLVED';
-      alert.resolutionNote = resolutionNote;
-      alert.resolvedAt = new Date().toISOString();
-      return alert;
-    }
-    return null;
+    const resolvedAt = new Date().toISOString();
+    this.resolvedMap.set(alertId, { note: resolutionNote, resolvedAt });
+    return {
+      id: alertId,
+      status: 'RESOLVED',
+      resolutionNote,
+      resolvedAt,
+    };
   }
 }
 
