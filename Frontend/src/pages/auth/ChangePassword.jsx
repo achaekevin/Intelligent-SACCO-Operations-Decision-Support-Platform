@@ -32,20 +32,20 @@ const ChangePassword = () => {
   const onSubmit = async (data) => {
     try {
       const token = localStorage.getItem('accessToken')
-      
-      if (token) {
-        await axios.post(
-          `${API_URL}/auth/change-password`,
-          {
-            currentPassword: data.currentPassword,
-            newPassword: data.newPassword,
-          },
-          { headers: { Authorization: `Bearer ${token}` } }
-        )
-      } else {
-        // Mock fallback if running without live token session
-        await new Promise((r) => setTimeout(r, 600))
+      if (!token) {
+        toast.error('Your session has expired. Please sign in again.')
+        navigate('/login')
+        return
       }
+
+      await axios.post(
+        `${API_URL}/auth/change-password`,
+        {
+          currentPassword: data.currentPassword,
+          newPassword: data.newPassword,
+        },
+        { headers: { Authorization: `Bearer ${token}` } }
+      )
 
       toast.success('Your password has been changed successfully!')
       reset()

@@ -50,6 +50,7 @@ const Register = () => {
         adminEmail: data.email,
         adminPhone: data.phone,
         adminPassword: data.password,
+        companyWebsite: data.companyWebsite || '',
       }
 
       const response = await axios.post(`${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/v1/organizations/register`, payload)
@@ -268,6 +269,16 @@ const Register = () => {
                 </div>
               </div>
             </div>
+
+            {/* Honeypot anti-bot field (hidden from real users) */}
+            <input
+              {...register('companyWebsite')}
+              type="text"
+              tabIndex={-1}
+              autoComplete="off"
+              aria-hidden="true"
+              className="sr-only"
+            />
 
             {/* Submit Button */}
             <Button

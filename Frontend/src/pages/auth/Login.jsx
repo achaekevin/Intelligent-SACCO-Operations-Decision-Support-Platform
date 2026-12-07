@@ -303,6 +303,16 @@ const Login = () => {
                 </label>
               </div>
 
+              {/* Honeypot anti-bot field (hidden from real users) */}
+              <input
+                {...register('companyWebsite')}
+                type="text"
+                tabIndex={-1}
+                autoComplete="off"
+                aria-hidden="true"
+                className="sr-only"
+              />
+
               {/* Submit Button */}
               <Button
                 type="submit"
