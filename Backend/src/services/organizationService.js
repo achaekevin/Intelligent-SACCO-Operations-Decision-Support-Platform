@@ -1,4 +1,5 @@
 import { sequelize, Organization, Branch, User, Role } from '../models/index.js';
+import crypto from 'crypto';
 import { organizationRepository } from '../repositories/index.js';
 import { NotFoundError, ConflictError } from '../utils/errors.js';
 import { redisSet, redisGet, redisDel } from '../config/redis.js';
@@ -26,15 +27,15 @@ class OrganizationService {
       throw new ConflictError('A user with this email already exists.');
     }
 
-    // Generate organization code (first 3 letters of name + random 3 digits)
+    // Generate organization code (first 3 letters of name + cryptographically random 3 digits)
     const codePrefix = name.substring(0, 3).toUpperCase().replace(/[^A-Z]/g, '');
-    const codeNumber = Math.floor(100 + Math.random() * 900);
+    const codeNumber = crypto.randomInt(100, 1000);
     let code = `${codePrefix}${codeNumber}`;
 
     // Ensure code is unique
     let codeExists = await Organization.findOne({ where: { code } });
     while (codeExists) {
-      const newNumber = Math.floor(100 + Math.random() * 900);
+      const newNumber = crypto.randomInt(100, 1000);
       code = `${codePrefix}${newNumber}`;
       codeExists = await Organization.findOne({ where: { code } });
     }

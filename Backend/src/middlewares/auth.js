@@ -2,6 +2,7 @@ import jwt from 'jsonwebtoken';
 import { UnauthorizedError, ForbiddenError } from '../utils/errors.js';
 import { redisGet } from '../config/redis.js';
 import { resolveMemberIdForUser } from '../utils/schemaHelper.js';
+import { getJwtAccessSecret } from '../utils/security.js';
 import { ROLES } from '../constants/index.js';
 
 /**
@@ -16,7 +17,7 @@ export const authenticate = async (req, res, next) => {
     }
 
     const token = authHeader.split(' ')[1];
-    const secret = process.env.JWT_ACCESS_SECRET || process.env.JWT_SECRET || 'sacco_jwt_secret_key_2026_super_secure';
+    const secret = getJwtAccessSecret();
     const decoded = jwt.verify(token, secret);
 
     // Check if token has been blacklisted (e.g. after logout)

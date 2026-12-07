@@ -15,15 +15,6 @@ Production-ready REST API for a multi-tenant SACCO management system supporting:
 - M-Pesa Daraja integration
 - Real-time Socket.IO notifications
 - Background job processing with BullMQ
-
-**Demo Credentials**
-| Role | Email | Password |
-|---|---|---|
-| SACCO Admin | admin@sacco.co.ke | admin123 |
-| Manager | manager@sacco.co.ke | manager123 |
-| Loan Officer | loans@sacco.co.ke | loans123 |
-| Accountant | accountant@sacco.co.ke | accountant123 |
-| Member | member@sacco.co.ke | member123 |
     `,
     contact: {
       name: 'SACCO System Support',
@@ -126,6 +117,9 @@ Production-ready REST API for a multi-tenant SACCO management system supporting:
 };
 
 export const setupSwagger = (app) => {
+  if (process.env.NODE_ENV === 'production' && process.env.ENABLE_SWAGGER !== 'true') {
+    return;
+  }
   const options = {
     customCss: `
       .swagger-ui .topbar { background-color: #16a34a; }

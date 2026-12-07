@@ -9,6 +9,7 @@ import { createdResponse, successResponse, paginatedResponse, notFoundResponse }
 import { ConflictError } from '../utils/errors.js';
 import { ROLES } from '../constants/index.js';
 import { getDbSchema, safeQuery, safeScalar, ensureGovernanceTables } from '../utils/schemaHelper.js';
+import { generateSecureTempPassword } from '../utils/security.js';
 import tokenService from '../services/tokenService.js';
 import emailService from '../services/emailService.js';
 import logger from '../utils/logger.js';
@@ -138,8 +139,9 @@ router.post('/', authorize(...admins), validate(createUserSchema), auditLog('cre
       const existingRows = await safeQuery(`SELECT id FROM users WHERE LOWER(email) = ? LIMIT 1`, [email.toLowerCase()]);
       if (existingRows.length > 0) throw new ConflictError('A user with this email already exists.');
 
-      const tempPassword = password || `Temp@${Math.random().toString(36).slice(-8)}`;
-      const hash = await bcrypt.hash(tempPassword, 10);
+      const tempPassword = password || generateSecureTempPassword(12);
+      const bcryptRounds = parseInt(process.env.BCRYPT_ROUNDS, 10) || 12;
+      const hash = await bcrypt.hash(tempPassword, bcryptRounds);
       const id = crypto.randomUUID();
       const userType = role === ROLES.SACCO_ADMIN ? 'ADMIN' : role === ROLES.MEMBER ? 'MEMBER' : 'STAFF';
 
@@ -164,7 +166,7 @@ router.post('/', authorize(...admins), validate(createUserSchema), auditLog('cre
     const existing = await User.findOne({ where: { email: email.toLowerCase() } });
     if (existing) throw new ConflictError('A user with this email already exists.');
 
-    const tempPassword = password || `Temp@${Math.random().toString(36).slice(-8)}`;
+    const tempPassword = password || generateSecureTempPassword(12);
 
     // Find or create the role record
     const [roleRecord] = await Role.findOrCreate({

@@ -19,7 +19,7 @@ export const generateTransactionRef = () =>
  * Generate a unique account number e.g. SAV-1718000000000
  */
 export const generateAccountNumber = (prefix = 'ACC') =>
-  `${prefix}-${Date.now()}-${Math.floor(Math.random() * 1000)}`;
+  `${prefix}-${Date.now()}-${String(crypto.randomInt(0, 1000)).padStart(3, '0')}`;
 
 /**
  * Generate a secure random token (hex string)
@@ -31,7 +31,7 @@ export const generateSecureToken = (bytes = 32) =>
  * Generate a numeric OTP of given length
  */
 export const generateOTP = (length = 6) =>
-  Array.from({ length }, () => Math.floor(Math.random() * 10)).join('');
+  Array.from({ length }, () => String(crypto.randomInt(0, 10))).join('');
 
 /**
  * Paginate helper – returns offset and limit from query params

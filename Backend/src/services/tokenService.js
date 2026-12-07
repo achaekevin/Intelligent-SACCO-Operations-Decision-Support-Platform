@@ -1,6 +1,7 @@
 import jwt from 'jsonwebtoken';
 import { redisSet, redisGet, redisDel } from '../config/redis.js';
 import { generateSecureToken } from '../utils/helpers.js';
+import { getJwtAccessSecret } from '../utils/security.js';
 import { CACHE_TTL } from '../constants/index.js';
 
 class TokenService {
@@ -8,7 +9,7 @@ class TokenService {
    * Generate JWT access token carrying user claims
    */
   generateAccessToken(user, permissions = []) {
-    const secret = process.env.JWT_ACCESS_SECRET || process.env.JWT_SECRET || 'sacco_jwt_secret_key_2026_super_secure';
+    const secret = getJwtAccessSecret();
     return jwt.sign(
       {
         id: user.id,

@@ -1,4 +1,5 @@
 import { AppError } from '../utils/errors.js';
+import { sanitizeLogData } from '../utils/security.js';
 import logger from '../utils/logger.js';
 
 // eslint-disable-next-line no-unused-vars
@@ -61,7 +62,7 @@ const errorHandler = (err, req, res, next) => {
   if (statusCode >= 500) {
     logger.error(`[${req.method}] ${req.path} - ${statusCode}: ${message}`, {
       stack: err.stack,
-      body: req.body,
+      body: sanitizeLogData(req.body),
       user: req.user?.id,
     });
   }
