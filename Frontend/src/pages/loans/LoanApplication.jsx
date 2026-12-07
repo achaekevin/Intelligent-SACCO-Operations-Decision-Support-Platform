@@ -3,56 +3,45 @@ import { useForm } from 'react-hook-form'
 import { yupResolver } from '@hookform/resolvers/yup'
 import * as yup from 'yup'
 import { useNavigate } from 'react-router-dom'
-import { useDispatch, useSelector } from 'react-redux'
 import axios from 'axios'
 import { toast } from 'react-toastify'
 import { Check } from 'lucide-react'
 import PageHeader from '../../components/common/PageHeader'
 import { FormField, TextInput, SelectInput } from '../../components/forms/FormField'
 import Button from '../../components/common/Button'
-import { addLoan } from '../../redux/slices/loansSlice'
 import { formatKES, classNames } from '../../utils/format'
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1'
+const authHeader = () => ({ headers: { Authorization: `Bearer ${localStorage.getItem('accessToken')}` } })
 
 const STEPS = ['Loan Details', 'Guarantors', 'Review & Submit']
 
 const schema = yup.object({
-  loanType: yup.string().required('Select a loan type'),
-  amount: yup.number().typeError('Enter an amount').positive('Must be positive').required('Amount is required'),
+  memberId: yup.string().required('Select an active borrower'),
+  loanProductId: yup.string().required('Select a loan product'),
+  principalAmount: yup.number().typeError('Enter an amount').positive('Must be positive').required('Amount is required'),
   termMonths: yup.number().typeError('Enter a term').positive().integer().required('Term is required'),
-  purpose: yup.string().required('Purpose is required'),
-  guarantor1: yup.string().required('At least one guarantor is required'),
-  guarantor2: yup.string().nullable(),
+  purpose: yup.string().min(10, 'Describe the purpose (at least 10 characters)').required('Purpose is required'),
+  guarantor1: yup.string().nullable(),
+  guarantor1Amount: yup.number().nullable(),
 })
 
 const LoanApplication = () => {
   const navigate = useNavigate()
-  const dispatch = useDispatch()
-  const { list: members } = useSelector((s) => s.members)
   const [step, setStep] = useState(0)
-  const [loanTypes, setLoanTypes] = useState([])
+  const [members, setMembers] = useState([])
+  const [products, setProducts] = useState([])
 
   useEffect(() => {
-    const loadProducts = async () => {
-      try {
-        const token = localStorage.getItem('accessToken')
-        const res = await axios.get(`${API_URL}/enterprise/products?type=LOAN`, {
-          headers: { Authorization: `Bearer ${token}` },
-        })
-        const items = res.data?.data || []
-        setLoanTypes(items.map((p) => ({
-          id: p.id,
-          name: p.name,
-          interestRate: Number(p.interestRate || 0),
-          maxAmount: Number(p.maxAmount || 0),
-          maxTermMonths: Number(p.maxRepaymentMonths || p.maxTermMonths || 48),
-        })))
-      } catch {
-        setLoanTypes([])
-      }
-    }
-    loadProducts()
+    Promise.all([
+      axios.get(`${API_URL}/members?limit=200&status=active`, authHeader()),
+      axios.get(`${API_URL}/loans/products`, authHeader()),
+    ])
+      .then(([mRes, pRes]) => {
+        setMembers(mRes.data?.data || [])
+        setProducts(pRes.data?.data || [])
+      })
+      .catch(() => toast.error('Failed to load members or loan products'))
   }, [])
 
   const { register, handleSubmit, watch, trigger, formState: { errors, isSubmitting } } = useForm({
@@ -61,119 +50,147 @@ const LoanApplication = () => {
   })
 
   const watched = watch()
-  const selectedType = loanTypes.find((t) => t.name === watched.loanType)
+  const selectedProduct = products.find((p) => p.id === watched.loanProductId)
+  const selectedMember = members.find((m) => m.id === watched.memberId)
 
   const emi = useMemo(() => {
-    const principal = Number(watched.amount) || 0
-    const rate = (selectedType?.interestRate || 0) / 100 / 12
+    const principal = Number(watched.principalAmount) || 0
+    const rate = (Number(selectedProduct?.interestRate || 12)) / 100 / 12
     const n = Number(watched.termMonths) || 1
     if (!principal || !rate) return principal / (n || 1)
     return (principal * rate * Math.pow(1 + rate, n)) / (Math.pow(1 + rate, n) - 1)
-  }, [watched.amount, watched.termMonths, selectedType])
+  }, [watched.principalAmount, watched.termMonths, selectedProduct])
 
   const next = async () => {
     const fieldsByStep = [
-      ['loanType', 'amount', 'termMonths', 'purpose'],
-      ['guarantor1'],
+      ['memberId', 'loanProductId', 'principalAmount', 'termMonths', 'purpose'],
+      [],
     ]
     const valid = await trigger(fieldsByStep[step])
     if (valid) setStep((s) => s + 1)
   }
 
   const onSubmit = async (data) => {
-    await new Promise((r) => window.setTimeout(r, 800))
-    dispatch(addLoan({
-      id: `LN-${Date.now()}`,
-      member: 'You',
-      memberNo: '—',
-      branch: '—',
-      type: data.loanType,
-      principal: Number(data.amount),
-      interestRate: selectedType?.interestRate,
-      termMonths: Number(data.termMonths),
-      status: 'Pending',
-      applicationDate: new Date().toISOString().slice(0, 10),
-      guarantors: data.guarantor2 ? 2 : 1,
-      balance: Number(data.amount),
-    }))
-    toast.success('Loan application submitted for review')
-    navigate('/loans')
+    try {
+      const res = await axios.post(`${API_URL}/loans/apply`, {
+        memberId: data.memberId,
+        loanProductId: data.loanProductId,
+        principalAmount: Number(data.principalAmount),
+        termMonths: Number(data.termMonths),
+        purpose: data.purpose,
+        disbursementMethod: 'account_credit',
+      }, authHeader())
+
+      const createdLoan = res.data?.data
+      if (data.guarantor1 && createdLoan?.id) {
+        await axios.post(`${API_URL}/loans/${createdLoan.applicationId || createdLoan.id}/guarantors`, {
+          memberId: data.guarantor1,
+          amountGuaranteed: Number(data.guarantor1Amount || Math.round(Number(data.principalAmount) * 0.5)),
+        }, authHeader()).catch(() => {})
+      }
+
+      toast.success(`Loan application ${createdLoan?.loanNumber || ''} submitted`)
+      navigate(`/loans/${createdLoan?.id || ''}`)
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to submit loan application')
+    }
   }
 
   return (
-    <div>
-      <PageHeader title="New Loan Application" subtitle="Complete all steps to submit your application" />
+    <div className="max-w-3xl">
+      <PageHeader title="Register Loan Application" subtitle="Submit borrower application for appraisal and approval" />
 
-      <div className="flex items-center gap-2 mb-6 max-w-2xl">
+      <div className="flex items-center gap-2 mb-6">
         {STEPS.map((label, i) => (
-          <div key={label} className="flex items-center flex-1">
+          <div key={label} className="flex items-center gap-2 flex-1">
             <div className={classNames(
-              'w-8 h-8 rounded-full flex items-center justify-center text-xs font-semibold shrink-0',
-              i < step ? 'bg-success text-white' : i === step ? 'bg-[#493326] text-white' : 'bg-ink-100 dark:bg-ink-700 text-ink-400'
+              'w-7 h-7 rounded-full flex items-center justify-center text-xs font-bold shrink-0',
+              i < step ? 'bg-success text-white' : i === step ? 'bg-[#493326] text-white' : 'bg-ink-100 text-ink-500'
             )}>
               {i < step ? <Check size={14} /> : i + 1}
             </div>
-            <span className={classNames('text-xs ml-2 hidden sm:inline', i === step ? 'font-semibold text-ink-800 dark:text-ink-50' : 'text-ink-400')}>{label}</span>
-            {i < STEPS.length - 1 && <div className="flex-1 h-px bg-ink-200 dark:bg-ink-700 mx-3" />}
+            <span className={classNames('text-xs font-medium hidden sm:inline', i === step ? 'text-[#292521] font-bold' : 'text-ink-400')}>
+              {label}
+            </span>
+            {i < STEPS.length - 1 && <div className="h-px flex-1 bg-ink-100" />}
           </div>
         ))}
       </div>
 
-      <form onSubmit={handleSubmit(onSubmit)} noValidate className="bg-white dark:bg-ink-800 rounded-2xl p-6 shadow-card border border-ink-50 dark:border-ink-700 max-w-2xl">
+      <form onSubmit={handleSubmit(onSubmit)} className="bg-white rounded-2xl p-6 shadow-card border border-[#E8E1D8]">
         {step === 0 && (
-          <>
-            <FormField label="Loan type" error={errors.loanType} required>
-              <SelectInput register={register} name="loanType" error={errors.loanType} options={loanTypes.map((t) => t.name)} />
+          <div className="space-y-4">
+            <FormField label="Borrower Member" required error={errors.memberId?.message}>
+              <SelectInput {...register('memberId')} error={errors.memberId?.message}>
+                <option value="">Select active member...</option>
+                {members.map((m) => (
+                  <option key={m.id} value={m.id}>{m.firstName} {m.lastName} ({m.memberNumber})</option>
+                ))}
+              </SelectInput>
             </FormField>
-            {selectedType && (
-              <p className="text-xs text-ink-400 -mt-3 mb-4">
-                Interest: {selectedType.interestRate}% p.a. · Max {formatKES(selectedType.maxAmount)} · Up to {selectedType.maxTermMonths} months
-              </p>
-            )}
-            <FormField label="Loan amount (KES)" error={errors.amount} required>
-              <TextInput register={register} name="amount" type="number" placeholder="e.g. 150000" error={errors.amount} />
+            <FormField label="Loan Product" required error={errors.loanProductId?.message}>
+              <SelectInput {...register('loanProductId')} error={errors.loanProductId?.message}>
+                <option value="">Select loan product...</option>
+                {products.map((p) => (
+                  <option key={p.id} value={p.id}>{p.name} ({p.interestRate}% · Max {formatKES(p.maxAmount)})</option>
+                ))}
+              </SelectInput>
             </FormField>
-            <FormField label="Repayment term (months)" error={errors.termMonths} required>
-              <TextInput register={register} name="termMonths" type="number" error={errors.termMonths} />
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <FormField label="Principal Amount (KES)" required error={errors.principalAmount?.message}>
+                <TextInput type="number" {...register('principalAmount')} error={errors.principalAmount?.message} />
+              </FormField>
+              <FormField label="Term (months)" required error={errors.termMonths?.message}>
+                <TextInput type="number" {...register('termMonths')} error={errors.termMonths?.message} />
+              </FormField>
+            </div>
+            <FormField label="Loan Purpose" required error={errors.purpose?.message}>
+              <TextInput {...register('purpose')} placeholder="e.g. Working capital, land acquisition, school fees" error={errors.purpose?.message} />
             </FormField>
-            <FormField label="Purpose of loan" error={errors.purpose} required>
-              <TextInput register={register} name="purpose" placeholder="e.g. School fees for Q3" error={errors.purpose} />
-            </FormField>
-            {watched.amount > 0 && (
-              <div className="bg-[#FAF7F1] border border-[#E8E1D8] dark:bg-ink-700/40 rounded-lg p-4 mt-2">
-                <p className="text-xs text-ink-500 dark:text-ink-300">Estimated Monthly Installment (EMI)</p>
-                <p className="text-xl font-display font-bold text-[#493326] dark:text-[#D7BE9D]">{formatKES(emi)}</p>
+            {emi > 0 && (
+              <div className="rounded-xl bg-[#FAF7F1] border border-[#E8E1D8] p-4 flex items-center justify-between text-sm">
+                <span className="text-[#493326] font-medium">Estimated Monthly Installment</span>
+                <span className="font-bold text-[#292521]">{formatKES(emi)}</span>
               </div>
             )}
-          </>
+          </div>
         )}
 
         {step === 1 && (
-          <>
-            <p className="text-sm text-ink-500 dark:text-ink-300 mb-4">Select members to guarantee this loan.</p>
-            <FormField label="Primary guarantor" error={errors.guarantor1} required>
-              <SelectInput register={register} name="guarantor1" error={errors.guarantor1} options={members.slice(0, 20).map((m) => m.name)} />
+          <div className="space-y-4">
+            <p className="text-xs text-[#746C64]">Optionally nominate an internal SACCO guarantor (excluding borrower). You may also add collateral &amp; guarantors after registration.</p>
+            <FormField label="Primary Guarantor" error={errors.guarantor1?.message}>
+              <SelectInput {...register('guarantor1')}>
+                <option value="">Optional — assign guarantor later</option>
+                {members.filter((m) => m.id !== watched.memberId).map((m) => (
+                  <option key={m.id} value={m.id}>{m.firstName} {m.lastName} ({m.memberNumber})</option>
+                ))}
+              </SelectInput>
             </FormField>
-            <FormField label="Secondary guarantor (optional)">
-              <SelectInput register={register} name="guarantor2" options={members.slice(0, 20).map((m) => m.name)} />
+            <FormField label="Guaranteed Amount (KES)">
+              <TextInput type="number" {...register('guarantor1Amount')} placeholder="Defaults to 50% of principal" />
             </FormField>
-          </>
+          </div>
         )}
 
         {step === 2 && (
           <div className="space-y-3 text-sm">
-            <div className="flex justify-between py-2 border-b border-ink-50 dark:border-ink-700"><span className="text-ink-400">Loan type</span><span className="font-medium text-ink-700 dark:text-ink-100">{watched.loanType}</span></div>
-            <div className="flex justify-between py-2 border-b border-ink-50 dark:border-ink-700"><span className="text-ink-400">Amount</span><span className="font-medium text-ink-700 dark:text-ink-100">{formatKES(watched.amount)}</span></div>
-            <div className="flex justify-between py-2 border-b border-ink-50 dark:border-ink-700"><span className="text-ink-400">Term</span><span className="font-medium text-ink-700 dark:text-ink-100">{watched.termMonths} months</span></div>
-            <div className="flex justify-between py-2 border-b border-ink-50 dark:border-ink-700"><span className="text-ink-400">Estimated EMI</span><span className="font-medium text-ink-700 dark:text-ink-100">{formatKES(emi)}</span></div>
-            <div className="flex justify-between py-2 border-b border-ink-50 dark:border-ink-700"><span className="text-ink-400">Guarantor(s)</span><span className="font-medium text-ink-700 dark:text-ink-100">{[watched.guarantor1, watched.guarantor2].filter(Boolean).join(', ')}</span></div>
+            <h3 className="font-semibold text-[#292521]">Confirm Loan Application</h3>
+            <div className="bg-[#FAF7F1] rounded-xl p-4 space-y-2 border">
+              <div className="flex justify-between"><span className="text-[#746C64]">Borrower</span><span className="font-bold">{selectedMember ? `${selectedMember.firstName} ${selectedMember.lastName}` : '—'}</span></div>
+              <div className="flex justify-between"><span className="text-[#746C64]">Product</span><span className="font-bold">{selectedProduct?.name}</span></div>
+              <div className="flex justify-between"><span className="text-[#746C64]">Amount</span><span className="font-bold">{formatKES(watched.principalAmount)}</span></div>
+              <div className="flex justify-between"><span className="text-[#746C64]">Term</span><span className="font-bold">{watched.termMonths} months</span></div>
+              <div className="flex justify-between"><span className="text-[#746C64]">Purpose</span><span>{watched.purpose}</span></div>
+              <div className="flex justify-between"><span className="text-[#746C64]">Est. Monthly Installment</span><span className="font-bold text-[#493326]">{formatKES(emi)}</span></div>
+            </div>
           </div>
         )}
 
-        <div className="flex items-center gap-3 mt-6">
-          {step > 0 && <Button type="button" variant="outline" onClick={() => setStep((s) => s - 1)}>Back</Button>}
-          {step < STEPS.length - 1 ? (
-            <Button type="button" onClick={next}>Continue</Button>
+        <div className="flex items-center justify-between mt-6 pt-5 border-t border-[#E8E1D8]">
+          {step > 0 ? <Button type="button" variant="outline" onClick={() => setStep((s) => s - 1)}>Back</Button> : <div />}
+          {step < 2 ? (
+            <Button type="button" onClick={next}>Next Step</Button>
           ) : (
             <Button type="submit" loading={isSubmitting}>Submit Application</Button>
           )}

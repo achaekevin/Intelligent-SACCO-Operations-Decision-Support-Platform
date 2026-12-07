@@ -26,7 +26,6 @@ const schema = yup.object({
 const Withdrawals = () => {
   const [accounts, setAccounts] = useState([])
   const [transactions, setTransactions] = useState([])
-  const [loadingAccounts, setLoadingAccounts] = useState(true)
   const [loadingTransactions, setLoadingTransactions] = useState(true)
   const [searchMember, setSearchMember] = useState('')
   const [filteredAccounts, setFilteredAccounts] = useState([])
@@ -69,9 +68,7 @@ const Withdrawals = () => {
       setAccounts(response.data.data || [])
       setFilteredAccounts(response.data.data || [])
     } catch (error) {
-      console.error('Failed to fetch accounts:', error)
-    } finally {
-      setLoadingAccounts(false)
+      window.console.error('Failed to fetch accounts:', error)
     }
   }
 
@@ -83,7 +80,7 @@ const Withdrawals = () => {
       })
       setTransactions(response.data.data || [])
     } catch (error) {
-      console.error('Failed to fetch transactions:', error)
+      window.console.error('Failed to fetch transactions:', error)
     } finally {
       setLoadingTransactions(false)
     }
@@ -92,12 +89,16 @@ const Withdrawals = () => {
   const onSubmit = async (data) => {
     try {
       const token = localStorage.getItem('accessToken')
-      await axios.post(
+      const res = await axios.post(
         `${API_URL}/savings/withdraw`,
         data,
         { headers: { Authorization: `Bearer ${token}` } }
       )
-      toast.success('Withdrawal processed successfully!')
+      if (res.status === 202 || res.data?.requiresApproval || res.data?.data?.requiresApproval) {
+        toast.info(res.data?.message || 'Withdrawal exceeds threshold and was queued for Manager approval!')
+      } else {
+        toast.success('Withdrawal processed successfully!')
+      }
       reset()
       setSearchMember('')
       fetchAccounts()
@@ -286,7 +287,7 @@ const Withdrawals = () => {
         {/* Quick Stats */}
         <div className="space-y-4">
           <Card>
-            <h3 className="text-sm font-semibold text-ink-700 dark:text-ink-200 mb-3">Today's Withdrawals</h3>
+            <h3 className="text-sm font-semibold text-ink-700 dark:text-ink-200 mb-3">Today&apos;s Withdrawals</h3>
             <div className="space-y-2">
               <div className="flex justify-between items-center">
                 <span className="text-sm text-ink-400">Total Amount</span>

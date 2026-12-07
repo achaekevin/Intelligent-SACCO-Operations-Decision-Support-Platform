@@ -1,79 +1,193 @@
 import { useState, useEffect } from 'react'
-import { useSelector, useDispatch } from 'react-redux'
 import { useNavigate } from 'react-router-dom'
+import axios from 'axios'
 import { toast } from 'react-toastify'
-import { Plus, Check, X } from 'lucide-react'
+import { Plus, Check, X, Banknote, Eye } from 'lucide-react'
 import PageHeader from '../../components/common/PageHeader'
-import DataTable from '../../components/tables/DataTable'
 import Badge from '../../components/common/Badge'
 import Button from '../../components/common/Button'
 import ConfirmDialog from '../../components/modals/ConfirmDialog'
-import { fetchLoans, updateLoanStatus } from '../../redux/slices/loansSlice'
+import { useAuth } from '../../hooks/useAuth'
 import { formatKES, formatDate } from '../../utils/format'
 
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1'
+const authHeader = () => ({ headers: { Authorization: `Bearer ${localStorage.getItem('accessToken')}` } })
+
+const STATUS_TABS = [
+  { key: '', label: 'All' },
+  { key: 'pending', label: 'Submitted' },
+  { key: 'under_review', label: 'Under Review' },
+  { key: 'approved', label: 'Approved' },
+  { key: 'disbursed', label: 'Disbursed' },
+  { key: 'completed', label: 'Completed' },
+  { key: 'defaulted', label: 'Defaulted' },
+  { key: 'rejected', label: 'Rejected' },
+]
+
 const LoanList = () => {
-  const { list, loading } = useSelector((s) => s.loans)
-  const dispatch = useDispatch()
+  const { user } = useAuth()
   const navigate = useNavigate()
-  const [confirm, setConfirm] = useState(null) // { id, action }
+  const roleLower = (user?.role || '').toLowerCase()
 
-  useEffect(() => {
-    dispatch(fetchLoans())
-  }, [dispatch])
+  const canCreate = ['sacco_admin', 'manager', 'loan_officer'].includes(roleLower)
+  const canApprove = ['sacco_admin', 'manager'].includes(roleLower)
+  const canDisburse = ['accountant', 'sacco_admin'].includes(roleLower)
 
-  const handleAction = () => {
-    if (!confirm) return
-    dispatch(updateLoanStatus({ id: confirm.id, status: confirm.action === 'approve' ? 'Approved' : 'Rejected' }))
-    toast.success(`Loan ${confirm.action === 'approve' ? 'approved' : 'rejected'}`)
+  const [list, setList] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [statusFilter, setStatusFilter] = useState('')
+  const [confirm, setConfirm] = useState(null)
+
+  const loadLoans = async () => {
+    setLoading(true)
+    try {
+      const qs = statusFilter ? `?limit=100&status=${statusFilter}` : '?limit=100'
+      const res = await axios.get(`${API_URL}/loans${qs}`, authHeader())
+      setList(res.data?.data || [])
+    } catch {
+      toast.error('Failed to load loans')
+      setList([])
+    } finally {
+      setLoading(false)
+    }
   }
 
-  const columns = [
-    { key: 'id', label: 'Loan ID' },
-    { key: 'member', label: 'Member' },
-    { key: 'type', label: 'Type' },
-    { key: 'principal', label: 'Amount', render: (r) => formatKES(r.principal) },
-    { key: 'termMonths', label: 'Term', render: (r) => `${r.termMonths} mo` },
-    { key: 'applicationDate', label: 'Applied', render: (r) => formatDate(r.applicationDate) },
-    { key: 'status', label: 'Status', render: (r) => <Badge>{r.status}</Badge> },
-    {
-      key: 'actions',
-      label: '',
-      sortable: false,
-      render: (r) => (
-        <div className="flex items-center gap-2">
-          <button onClick={() => navigate(`/loans/${r.id}`)} className="text-[#493326] dark:text-[#D7BE9D] text-xs font-semibold hover:underline">
-            View
-          </button>
-          {r.status === 'Pending' && (
-            <>
-              <button onClick={() => setConfirm({ id: r.id, action: 'approve' })} className="p-1 rounded text-success hover:bg-success-light" aria-label="Approve">
-                <Check size={15} />
-              </button>
-              <button onClick={() => setConfirm({ id: r.id, action: 'reject' })} className="p-1 rounded text-danger hover:bg-danger-light" aria-label="Reject">
-                <X size={15} />
-              </button>
-            </>
-          )}
-        </div>
-      ),
-    },
-  ]
+  useEffect(() => {
+    loadLoans()
+  }, [statusFilter])
+
+  const handleAction = async () => {
+    if (!confirm) return
+    try {
+      const targetId = confirm.loan.applicationId || confirm.loan.id
+      if (confirm.action === 'approve') {
+        await axios.patch(`${API_URL}/loans/${targetId}/approve`, { notes: 'Approved via Loan Queue' }, authHeader())
+        toast.success(`Loan ${confirm.loan.loanNumber} approved`)
+      } else if (confirm.action === 'reject') {
+        await axios.patch(`${API_URL}/loans/${targetId}/reject`, { reason: 'Application declined during committee review' }, authHeader())
+        toast.success(`Loan ${confirm.loan.loanNumber} rejected`)
+      } else if (confirm.action === 'disburse') {
+        await axios.patch(`${API_URL}/loans/${targetId}/disburse`, {
+          disbursementMethod: 'account_credit',
+          disbursementReference: `DISB-${Date.now()}`,
+        }, authHeader())
+        toast.success(`Loan ${confirm.loan.loanNumber} disbursed to member account`)
+      }
+      loadLoans()
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Action blocked (verify Maker-Checker separation)')
+    } finally {
+      setConfirm(null)
+    }
+  }
 
   return (
-    <div>
+    <div className="space-y-5">
       <PageHeader
-        title="Loan Applications"
-        subtitle={`${list.length} loan records`}
-        actions={<Button icon={Plus} onClick={() => navigate('/loans/apply')}>New Application</Button>}
+        title="Loan Portfolio & Application Pipeline"
+        subtitle={`${list.length} loan facilities and applications`}
+        actions={canCreate ? <Button icon={Plus} onClick={() => navigate('/loans/apply')}>New Application</Button> : null}
       />
-      <DataTable columns={columns} data={list} loading={loading} title="loans" />
+
+      <div className="flex flex-wrap gap-2">
+        {STATUS_TABS.map((t) => (
+          <button
+            key={t.key || 'all'}
+            onClick={() => setStatusFilter(t.key)}
+            className={`px-3 py-1.5 rounded-xl text-xs font-bold ${
+              statusFilter === t.key ? 'bg-[#493326] text-white' : 'bg-white border border-[#E8E1D8] text-[#292521]'
+            }`}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
+
+      <div className="bg-white rounded-2xl border border-[#E8E1D8] shadow-card overflow-x-auto">
+        {loading ? (
+          <p className="p-6 text-sm text-[#746C64]">Loading loan portfolio...</p>
+        ) : list.length === 0 ? (
+          <p className="p-8 text-center text-sm text-[#746C64]">No loan applications match this status.</p>
+        ) : (
+          <table className="w-full text-left text-sm">
+            <thead>
+              <tr className="border-b bg-[#FAF7F1] text-xs uppercase text-[#746C64]">
+                <th className="p-3">Reference</th>
+                <th className="p-3">Member</th>
+                <th className="p-3">Product</th>
+                <th className="p-3 text-right">Amount</th>
+                <th className="p-3">Term</th>
+                <th className="p-3">Applied</th>
+                <th className="p-3">Status</th>
+                <th className="p-3">Actions</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y">
+              {list.map((r) => (
+                <tr key={r.id} className="hover:bg-[#FAF7F1]">
+                  <td className="p-3 font-mono font-bold text-xs">{r.loanNumber || r.applicationNumber}</td>
+                  <td className="p-3 font-semibold">{r.member ? `${r.member.firstName} ${r.member.lastName}` : '—'}</td>
+                  <td className="p-3 text-xs">{r.product?.name || r.type}</td>
+                  <td className="p-3 text-right font-bold">{formatKES(r.principalAmount)}</td>
+                  <td className="p-3 text-xs">{r.termMonths} mo</td>
+                  <td className="p-3 text-xs">{formatDate(r.applicationDate)}</td>
+                  <td className="p-3"><Badge>{r.status}</Badge></td>
+                  <td className="p-3">
+                    <div className="flex items-center gap-2">
+                      <button
+                        onClick={() => navigate(`/loans/${r.id}`)}
+                        className="text-[#493326] text-xs font-bold hover:underline flex items-center gap-1"
+                      >
+                        <Eye size={13} /> Open
+                      </button>
+                      {canApprove && ['pending', 'under_review'].includes(r.status) && (
+                        <>
+                          <button
+                            onClick={() => setConfirm({ loan: r, action: 'approve' })}
+                            className="p-1 rounded text-[#287A52] hover:bg-[#EAF5EF]"
+                            title="Approve Loan"
+                          >
+                            <Check size={15} />
+                          </button>
+                          <button
+                            onClick={() => setConfirm({ loan: r, action: 'reject' })}
+                            className="p-1 rounded text-[#B42318] hover:bg-[#FDECEC]"
+                            title="Reject Loan"
+                          >
+                            <X size={15} />
+                          </button>
+                        </>
+                      )}
+                      {canDisburse && r.status === 'approved' && (
+                        <button
+                          onClick={() => setConfirm({ loan: r, action: 'disburse' })}
+                          className="px-2 py-1 rounded bg-[#493326] text-white text-[11px] font-bold flex items-center gap-1"
+                        >
+                          <Banknote size={12} /> Disburse
+                        </button>
+                      )}
+                    </div>
+                  </td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+      </div>
+
       <ConfirmDialog
         open={!!confirm}
         onClose={() => setConfirm(null)}
         onConfirm={handleAction}
-        title={confirm?.action === 'approve' ? 'Approve loan?' : 'Reject loan?'}
-        description={`This will mark loan ${confirm?.id} as ${confirm?.action === 'approve' ? 'approved' : 'rejected'}.`}
-        confirmLabel={confirm?.action === 'approve' ? 'Approve' : 'Reject'}
+        title={
+          confirm?.action === 'approve'
+            ? 'Approve Loan Application?'
+            : confirm?.action === 'disburse'
+              ? 'Disburse Approved Loan?'
+              : 'Reject Loan Application?'
+        }
+        description={`Confirm ${confirm?.action} on ${confirm?.loan?.loanNumber || ''} for KES ${Number(confirm?.loan?.principalAmount || 0).toLocaleString()}.`}
+        confirmLabel={confirm?.action === 'approve' ? 'Approve' : confirm?.action === 'disburse' ? 'Disburse' : 'Reject'}
         danger={confirm?.action === 'reject'}
       />
     </div>

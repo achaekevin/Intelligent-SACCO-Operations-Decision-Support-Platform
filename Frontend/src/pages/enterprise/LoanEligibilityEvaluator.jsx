@@ -1,33 +1,48 @@
 import React, { useState, useEffect } from 'react';
-import { ShieldCheck, CheckCircle2, XCircle, AlertTriangle, Calculator, Sparkles, User, DollarSign, Award, CreditCard, Building } from 'lucide-react';
+import axios from 'axios';
+import { Calculator, Sparkles, CheckCircle2, XCircle, AlertTriangle } from 'lucide-react';
 import { evaluateLoanEligibility } from '../../services/enterpriseApi';
 
+const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1';
+
 export default function LoanEligibilityEvaluator() {
-  const [memberId, setMemberId] = useState(1);
+  const [members, setMembers] = useState([]);
+  const [memberId, setMemberId] = useState('');
   const [requestedAmount, setRequestedAmount] = useState(450000);
   const [monthlyIncome, setMonthlyIncome] = useState(80000);
   const [loading, setLoading] = useState(false);
   const [result, setResult] = useState(null);
 
-  const handleEvaluate = async (e) => {
+  const handleEvaluate = async (e, targetMemberId = memberId) => {
     if (e) e.preventDefault();
+    if (!targetMemberId) return;
     setLoading(true);
     try {
       const data = await evaluateLoanEligibility({
-        memberId,
+        memberId: targetMemberId,
         requestedAmount: parseFloat(requestedAmount),
         monthlyIncome: parseFloat(monthlyIncome),
       });
       setResult(data);
     } catch (err) {
-      console.error(err);
+      window.console.error(err);
     } finally {
       setLoading(false);
     }
   };
 
   useEffect(() => {
-    handleEvaluate();
+    const token = localStorage.getItem('accessToken');
+    axios.get(`${API_URL}/members?limit=100`, { headers: { Authorization: `Bearer ${token}` } })
+      .then((res) => {
+        const list = res.data?.data || [];
+        setMembers(list);
+        if (list.length > 0) {
+          setMemberId(list[0].id);
+          handleEvaluate(null, list[0].id);
+        }
+      })
+      .catch(() => {});
   }, []);
 
   return (
@@ -36,16 +51,16 @@ export default function LoanEligibilityEvaluator() {
       <div className="bg-[#493326] p-6 rounded-2xl text-white shadow-card flex justify-between items-center">
         <div>
           <div className="flex items-center gap-2 text-[#D7BE9D] font-semibold mb-1 text-sm tracking-wide uppercase">
-            <Sparkles className="w-4 h-4" /> AI-Powered Decision Support
+            <Sparkles className="w-4 h-4" /> Credit Decision Support
           </div>
-          <h1 className="text-3xl font-extrabold">Intelligent Loan Eligibility Engine</h1>
+          <h1 className="text-3xl font-extrabold">Loan Eligibility &amp; Affordability Engine</h1>
           <p className="text-[#FAF7F1]/85 text-sm mt-1">
-            Automated multi-factor evaluation replacement for manual officer credit calculations.
+            Automated multi-factor evaluation against live member savings, share capital, and debt-to-income ratio.
           </p>
         </div>
         <div className="bg-[#3A281E] border border-[#D7BE9D]/30 px-4 py-2 rounded-xl text-right">
           <p className="text-xs text-[#D7BE9D] uppercase font-semibold">Engine Status</p>
-          <p className="text-lg font-bold text-[#FAF7F1]">Policy v4.2 Active</p>
+          <p className="text-lg font-bold text-[#FAF7F1]">Policy Active</p>
         </div>
       </div>
 
@@ -58,15 +73,21 @@ export default function LoanEligibilityEvaluator() {
 
           <form onSubmit={handleEvaluate} className="space-y-4">
             <div>
-              <label className="block text-sm font-semibold text-[#292521] mb-1">Select Member ID</label>
+              <label className="block text-sm font-semibold text-[#292521] mb-1">Select Member</label>
               <select
                 value={memberId}
                 onChange={(e) => setMemberId(e.target.value)}
                 className="w-full px-3 py-2 border border-[#E8E1D8] rounded-xl focus:ring-2 focus:ring-[#79563F] outline-none text-[#292521]"
               >
-                <option value={1}>John Kamau (MEM-00124) - Standard</option>
-                <option value={2}>Jane Mutua (MEM-00202) - High Savings</option>
-                <option value={3}>Peter Ochieng (MEM-00104) - Irregular Savings</option>
+                {members.length === 0 ? (
+                  <option value="">Loading members...</option>
+                ) : (
+                  members.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.firstName} {m.lastName} ({m.memberNumber})
+                    </option>
+                  ))
+                )}
               </select>
             </div>
 

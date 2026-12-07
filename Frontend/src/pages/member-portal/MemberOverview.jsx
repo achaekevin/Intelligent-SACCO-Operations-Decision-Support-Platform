@@ -3,7 +3,7 @@ import { useNavigate } from 'react-router-dom'
 import axios from 'axios'
 import { toast } from 'react-hot-toast'
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip } from 'recharts'
-import { PiggyBank, Coins, HandCoins, Calendar } from 'lucide-react'
+import { PiggyBank, Coins, HandCoins, Calendar, Megaphone } from 'lucide-react'
 import StatCard from '../../components/cards/StatCard'
 import ChartCard from '../../components/charts/ChartCard'
 import DataTable from '../../components/tables/DataTable'
@@ -20,6 +20,7 @@ const MemberOverview = () => {
   const [stats, setStats] = useState(null)
   const [transactions, setTransactions] = useState([])
   const [savingsGrowth, setSavingsGrowth] = useState([])
+  const [announcements, setAnnouncements] = useState([])
 
   useEffect(() => {
     fetchMemberDashboard()
@@ -31,17 +32,19 @@ const MemberOverview = () => {
       const token = localStorage.getItem('accessToken')
       const headers = { Authorization: `Bearer ${token}` }
 
-      const [statsRes, txRes, savingsRes] = await Promise.all([
+      const [statsRes, txRes, savingsRes, annRes] = await Promise.all([
         axios.get(`${API_URL}/dashboard/member/stats`, { headers }),
         axios.get(`${API_URL}/dashboard/member/transactions?limit=5`, { headers }),
         axios.get(`${API_URL}/dashboard/charts/savings-growth?months=6`, { headers }),
+        axios.get(`${API_URL}/operations/announcements`, { headers }).catch(() => ({ data: { data: [] } })),
       ])
 
       setStats(statsRes.data.data)
       setTransactions(txRes.data.data || [])
       setSavingsGrowth(savingsRes.data.data || [])
+      setAnnouncements(annRes.data?.data || [])
     } catch (error) {
-      console.error('Failed to fetch member dashboard:', error)
+      window.console.error('Failed to fetch member dashboard:', error)
       toast.error('Failed to load dashboard data')
     } finally {
       setLoading(false)
@@ -73,7 +76,7 @@ const MemberOverview = () => {
       <h1 className="text-xl font-bold text-ink-800 dark:text-ink-50 mb-1">
         Hi, {user?.firstName || 'there'} 👋
       </h1>
-      <p className="text-sm text-ink-400 mb-6">Here's a snapshot of your SACCO account.</p>
+      <p className="text-sm text-ink-400 mb-6">Here&apos;s a snapshot of your SACCO account.</p>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
         {loading ? (
@@ -85,28 +88,28 @@ const MemberOverview = () => {
               value={formatKES(stats.savingsBalance)} 
               icon={PiggyBank} 
               accent="teal"
-              onClick={() => navigate('/member/savings')}
+              onClick={() => navigate('/portal/savings')}
             />
             <StatCard 
               label="Share Capital" 
               value={formatKES(stats.shareCapitalBalance)} 
               icon={Coins} 
               accent="gold"
-              onClick={() => navigate('/member/savings')}
+              onClick={() => navigate('/portal/products')}
             />
             <StatCard 
               label="Active Loans" 
               value={stats.activeLoans} 
               icon={HandCoins} 
               accent="info"
-              onClick={() => navigate('/member/loans')}
+              onClick={() => navigate('/portal/loans')}
             />
             <StatCard 
               label="Loan Balance" 
               value={formatKES(stats.totalLoanBalance)} 
               icon={HandCoins} 
               accent="danger"
-              onClick={() => navigate('/member/loans')}
+              onClick={() => navigate('/portal/loans')}
             />
           </>
         ) : (
@@ -122,6 +125,20 @@ const MemberOverview = () => {
               Member Since: {formatDate(stats.memberSince)}
             </span>
           </div>
+        </div>
+      )}
+
+      {!loading && announcements.length > 0 && (
+        <div className="mb-6 bg-white rounded-2xl p-5 border border-[#E8E1D8] shadow-card space-y-2">
+          <h3 className="text-sm font-bold text-[#493326] flex items-center gap-2">
+            <Megaphone size={16} /> SACCO Announcements
+          </h3>
+          {announcements.slice(0, 3).map((a) => (
+            <div key={a.id} className="p-3 rounded-xl bg-[#FAF7F1] border text-xs">
+              <p className="font-bold text-[#292521]">{a.title}</p>
+              <p className="text-[#746C64] mt-0.5">{a.message}</p>
+            </div>
+          ))}
         </div>
       )}
 

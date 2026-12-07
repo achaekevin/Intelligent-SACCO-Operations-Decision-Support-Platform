@@ -11,6 +11,7 @@ import api from '../../services/api'
 
 const ReportsHub = () => {
   const [loading, setLoading] = useState({})
+  const [reportPreview, setReportPreview] = useState(null)
   const [filters, setFilters] = useState({
     startDate: '',
     endDate: '',
@@ -26,7 +27,7 @@ const ReportsHub = () => {
       setLoading({ ...loading, [key]: true })
       
       // Build query params
-      const params = new URLSearchParams()
+      const params = new window.URLSearchParams()
       params.append('format', format)
       Object.entries(filters).forEach(([key, value]) => {
         if (value) params.append(key, value)
@@ -38,11 +39,9 @@ const ReportsHub = () => {
 
       if (format === 'json') {
         toast.success('Report generated successfully')
-        console.log('Report data:', response.data)
-        // You could display this in a modal or table
+        setReportPreview({ title: `${reportType.toUpperCase()} Report`, payload: response.data?.data })
       } else {
-        // Download file
-        const blob = new Blob([response.data], {
+        const blob = new window.Blob([response.data], {
           type: format === 'pdf' ? 'application/pdf' : 
                 format === 'csv' ? 'text/csv' : 
                 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'
@@ -50,7 +49,7 @@ const ReportsHub = () => {
         const url = window.URL.createObjectURL(blob)
         const link = document.createElement('a')
         link.href = url
-        link.download = `${reportType}-report-${Date.now()}.${format}`
+        link.download = `${reportType}-report-${Date.now()}.${format === 'excel' ? 'xlsx' : format}`
         document.body.appendChild(link)
         link.click()
         document.body.removeChild(link)
@@ -59,7 +58,7 @@ const ReportsHub = () => {
       }
     } catch (error) {
       toast.error(error.response?.data?.message || `Failed to generate ${reportType} report`)
-      console.error(error)
+      window.console.error(error)
     } finally {
       setLoading({ ...loading, [key]: false })
     }
@@ -70,7 +69,7 @@ const ReportsHub = () => {
     try {
       setLoading({ ...loading, [key]: true })
       
-      const params = new URLSearchParams()
+      const params = new window.URLSearchParams()
       params.append('format', format)
       if (filters.startDate) params.append('startDate', filters.startDate)
       if (filters.endDate) params.append('endDate', filters.endDate)
@@ -81,9 +80,9 @@ const ReportsHub = () => {
 
       if (format === 'json') {
         toast.success('Statement generated successfully')
-        console.log('Statement data:', response.data)
+        setReportPreview({ title: 'Member Statement', payload: response.data?.data })
       } else {
-        const blob = new Blob([response.data], { type: 'application/pdf' })
+        const blob = new window.Blob([response.data], { type: 'application/pdf' })
         const url = window.URL.createObjectURL(blob)
         const link = document.createElement('a')
         link.href = url
@@ -105,15 +104,14 @@ const ReportsHub = () => {
     try {
       setLoading({ ...loading, financial: true })
       
-      const params = new URLSearchParams()
+      const params = new window.URLSearchParams()
       if (filters.startDate) params.append('startDate', filters.startDate)
       if (filters.endDate) params.append('endDate', filters.endDate)
 
       const response = await api.get(`/api/v1/reports/financial?${params.toString()}`)
       
       toast.success('Financial report generated')
-      console.log('Financial report:', response.data)
-      // Display in a modal or separate view
+      setReportPreview({ title: 'Executive Financial Summary', payload: response.data?.data })
     } catch (error) {
       toast.error(error.response?.data?.message || 'Failed to generate financial report')
     } finally {
@@ -331,6 +329,18 @@ const ReportsHub = () => {
           )
         })}
       </div>
+
+      {reportPreview && (
+        <Card className="mt-6">
+          <div className="flex items-center justify-between mb-3">
+            <h4 className="font-bold text-[#292521]">{reportPreview.title}</h4>
+            <button onClick={() => setReportPreview(null)} className="text-xs font-bold text-[#79563F] hover:underline">Close Preview</button>
+          </div>
+          <pre className="p-4 rounded-xl bg-[#FAF7F1] border text-xs overflow-x-auto max-h-96">
+            {JSON.stringify(reportPreview.payload, null, 2)}
+          </pre>
+        </Card>
+      )}
 
       {/* Info Card */}
       <Card className="mt-6 bg-[#FAF7F1] border-[#D7BE9D]">

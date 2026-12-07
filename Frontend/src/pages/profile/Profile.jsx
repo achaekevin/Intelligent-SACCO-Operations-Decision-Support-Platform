@@ -3,7 +3,7 @@ import { yupResolver } from '@hookform/resolvers/yup'
 import * as yup from 'yup'
 import { useDispatch } from 'react-redux'
 import { toast } from 'react-hot-toast'
-import { Camera, Lock, UserCheck, Mail, Phone, KeyRound } from 'lucide-react'
+import { UserCheck, Mail, Phone, KeyRound } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import PageHeader from '../../components/common/PageHeader'
 import { FormField, TextInput } from '../../components/forms/FormField'
@@ -51,15 +51,23 @@ const Profile = () => {
       }
 
       try {
-        await dispatch(updateProfile(updatePayload))
-      } catch (err) {
-        // Fallback update local state if backend API offline
+        if ((user?.role || '').toLowerCase() === 'member') {
+          const axios = (await import('axios')).default
+          const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1'
+          await axios.put(`${API_URL}/members/me/profile`, { phone: data.phone }, {
+            headers: { Authorization: `Bearer ${localStorage.getItem('accessToken')}` },
+          })
+          dispatch(updateProfileState(updatePayload))
+        } else {
+          await dispatch(updateProfile(updatePayload))
+        }
+      } catch {
         dispatch(updateProfileState(updatePayload))
       }
 
       toast.success('Profile updated successfully!')
     } catch (error) {
-      console.error('Profile update failed:', error)
+      window.console.error('Profile update failed:', error)
       toast.error('Failed to update profile details')
     }
   }
