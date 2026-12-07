@@ -1,6 +1,8 @@
 import jwt from 'jsonwebtoken';
 import { UnauthorizedError, ForbiddenError } from '../utils/errors.js';
 import { redisGet } from '../config/redis.js';
+import { resolveMemberIdForUser } from '../utils/schemaHelper.js';
+import { ROLES } from '../constants/index.js';
 
 /**
  * Verifies JWT access token from Authorization: Bearer <token> header.
@@ -66,4 +68,40 @@ export const tenantIsolation = (req, res, next) => {
   // Attach organizationId to body/query for downstream use
   req.organizationId = req.user.organizationId;
   next();
+};
+
+/**
+ * Ensures member-role callers can only access their own memberId record.
+ */
+export const requireSelfOrRoles = (staffRoles = [], paramKey = 'memberId') => async (req, res, next) => {
+  try {
+    if (!req.user) return next(new UnauthorizedError());
+    const role = (req.user.role || '').toLowerCase();
+    if (staffRoles.includes(role)) return next();
+
+    if (role !== ROLES.MEMBER) {
+      return next(new ForbiddenError(`Access denied. Required roles: ${staffRoles.join(', ')}`));
+    }
+
+    const ownMemberId = await resolveMemberIdForUser({
+      organizationId: req.user.organizationId,
+      userId: req.user.id,
+      email: req.user.email,
+      memberId: req.user.memberId,
+    });
+
+    if (!ownMemberId) {
+      return next(new ForbiddenError('No member profile linked to this account.'));
+    }
+
+    req.ownedMemberId = ownMemberId;
+    const requestedId = req.params[paramKey] || req.query[paramKey] || req.body?.[paramKey];
+    if (requestedId && String(requestedId) !== String(ownMemberId)) {
+      return next(new ForbiddenError('Members may only access their own financial records.'));
+    }
+
+    next();
+  } catch (err) {
+    next(err);
+  }
 };

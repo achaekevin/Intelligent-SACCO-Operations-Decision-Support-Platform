@@ -13,9 +13,11 @@ class TokenService {
       {
         id: user.id,
         email: user.email,
+        name: user.name || `${user.firstName || ''} ${user.lastName || ''}`.trim() || user.email,
         role: user.role,
         organizationId: user.organizationId,
         branchId: user.branchId,
+        memberId: user.memberId || null,
         permissions,
       },
       secret,

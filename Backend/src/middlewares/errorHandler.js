@@ -38,6 +38,26 @@ const errorHandler = (err, req, res, next) => {
     message = `File too large. Maximum size is ${process.env.UPLOAD_MAX_SIZE_MB || 5}MB`;
   }
 
+  if (statusCode === 403 && req.user?.id) {
+    import('../utils/schemaHelper.js').then(async ({ safeQuery, getDbSchema }) => {
+      const schema = await getDbSchema();
+      const id = (await import('uuid')).v4();
+      if (schema.isSnakeCase && schema.tables.has('audit_logs')) {
+        await safeQuery(
+          `INSERT INTO audit_logs (id, user_id, action, entity_name, entity_id, new_values, ip_address, created_at)
+           VALUES (?, ?, 'access_denied', ?, ?, ?, ?, NOW())`,
+          [id, req.user.id, req.baseUrl || req.path, null, JSON.stringify({ method: req.method, path: req.originalUrl, role: req.user.role, reason: message }), req.ip || '']
+        );
+      } else if (schema.tables.has('audit_logs')) {
+        await safeQuery(
+          `INSERT INTO audit_logs (id, userId, organizationId, action, module, description, ipAddress, statusCode, createdAt)
+           VALUES (?, ?, ?, 'access_denied', ?, ?, ?, 403, NOW())`,
+          [id, req.user.id, req.user.organizationId || null, req.baseUrl || 'security', `${req.method} ${req.originalUrl}: ${message}`, req.ip || '']
+        );
+      }
+    }).catch(() => {});
+  }
+
   if (statusCode >= 500) {
     logger.error(`[${req.method}] ${req.path} - ${statusCode}: ${message}`, {
       stack: err.stack,

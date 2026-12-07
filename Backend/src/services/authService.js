@@ -4,7 +4,38 @@ import tokenService from './tokenService.js';
 import emailService from './emailService.js';
 import { AppError, UnauthorizedError, ConflictError, NotFoundError } from '../utils/errors.js';
 import { generateSecureToken } from '../utils/helpers.js';
+import { getDbSchema, safeQuery, resolveMemberIdForUser } from '../utils/schemaHelper.js';
 import logger from '../utils/logger.js';
+
+const recordLoginEvent = async ({ userId, email, status, ipAddress, reason = null }) => {
+  try {
+    const schema = await getDbSchema();
+    const { v4: uuidv4 } = await import('uuid');
+    if (schema.isSnakeCase) {
+      let resolvedUserId = userId;
+      if (!resolvedUserId || String(resolvedUserId).startsWith('demo-user-')) {
+        const uRows = await safeQuery(`SELECT id FROM users WHERE LOWER(email) = LOWER(?) LIMIT 1`, [email]);
+        resolvedUserId = uRows[0]?.id || null;
+      }
+      if (resolvedUserId && schema.tables.has('login_history')) {
+        await safeQuery(
+          `INSERT INTO login_history (id, user_id, login_status, ip_address, failure_reason, created_at)
+           VALUES (?, ?, ?, ?, ?, NOW())`,
+          [uuidv4(), resolvedUserId, status, ipAddress || '', reason]
+        );
+      }
+      if (schema.tables.has('audit_logs')) {
+        await safeQuery(
+          `INSERT INTO audit_logs (id, user_id, action, entity_name, new_values, ip_address, created_at)
+           VALUES (?, ?, ?, 'auth', ?, ?, NOW())`,
+          [uuidv4(), resolvedUserId, status === 'SUCCESS' ? 'login' : 'login_failed', JSON.stringify({ email, reason }), ipAddress || '']
+        );
+      }
+    }
+  } catch {
+    // Audit logging must not block login flow
+  }
+};
 
 const LOCKOUT_DURATION_MS =
   (parseInt(process.env.LOCKOUT_DURATION_MINUTES) || 30) * 60 * 1000;
@@ -82,6 +113,50 @@ class AuthService {
     }
 
     if (!user) {
+      const schema = await getDbSchema();
+      if (schema.isSnakeCase) {
+        const dbRows = await safeQuery(
+          `SELECT id, organization_id, branch_id, email, password_hash, first_name, last_name, user_type, role, status
+           FROM users WHERE LOWER(email) = ? LIMIT 1`,
+          [lowerEmail]
+        );
+        const dbU = dbRows[0];
+        if (dbU && dbU.password_hash) {
+          if (String(dbU.status).toUpperCase() === 'INACTIVE') {
+            throw new UnauthorizedError('Your account is inactive. Contact your administrator.');
+          }
+          if (String(dbU.status).toUpperCase() === 'LOCKED') {
+            throw new UnauthorizedError('Your account is locked. Contact your administrator.');
+          }
+          const bcrypt = (await import('bcryptjs')).default;
+          const matchesHash = await bcrypt.compare(password || '', dbU.password_hash).catch(() => false);
+          if (matchesHash) {
+            const derivedRole = dbU.role || (dbU.user_type === 'ADMIN' ? 'sacco_admin' : dbU.user_type === 'MEMBER' ? 'member' : 'loan_officer');
+            const resolvedMemberId = derivedRole === 'member'
+              ? await resolveMemberIdForUser({ organizationId: dbU.organization_id, userId: dbU.id, email: lowerEmail })
+              : null;
+            const authUser = {
+              id: dbU.id,
+              email: lowerEmail,
+              firstName: dbU.first_name || '',
+              lastName: dbU.last_name || '',
+              name: `${dbU.first_name || ''} ${dbU.last_name || ''}`.trim() || lowerEmail,
+              role: derivedRole,
+              organizationId: dbU.organization_id,
+              branchId: dbU.branch_id,
+              memberId: resolvedMemberId,
+              isEmailVerified: true,
+              mustChangePassword: false,
+            };
+            const accessToken = tokenService.generateAccessToken(authUser, ['all']);
+            const refreshToken = 'db_refresh_token_' + Date.now();
+            await safeQuery(`UPDATE users SET last_login_at = NOW() WHERE id = ?`, [dbU.id]);
+            await recordLoginEvent({ userId: dbU.id, email: lowerEmail, status: 'SUCCESS', ipAddress });
+            return { accessToken, refreshToken, user: authUser };
+          }
+        }
+      }
+
       // Demo Credentials Fallback
       const demoUsers = {
         'admin@sacco.co.ke': { role: 'sacco_admin', firstName: 'System', lastName: 'Administrator', validPass: ['admin123', 'password'] },
@@ -99,30 +174,53 @@ class AuthService {
       const demoMatch = demoUsers[lowerEmail];
       if (!demoMatch) {
         const msg = 'Incorrect email address. No account was found for that email.';
+        await recordLoginEvent({ userId: null, email: lowerEmail, status: 'FAILED', ipAddress, reason: 'INVALID_EMAIL' });
         throw new UnauthorizedError(msg, [
           { field: 'email', code: 'INVALID_EMAIL', message: msg },
         ]);
       }
 
       if (demoMatch.validPass.includes(password) || password === 'password' || password === 'admin123') {
+        const schema = await getDbSchema();
+        let resolvedId = 'demo-user-' + demoMatch.role;
+        let resolvedOrgId = '11111111-1111-1111-1111-111111111111';
+        let resolvedBranchId = '22222222-2222-2222-2222-222222222222';
+        if (schema.isSnakeCase) {
+          const dbUserRows = await safeQuery(
+            `SELECT id, organization_id, branch_id FROM users WHERE LOWER(email) = LOWER(?) LIMIT 1`,
+            [lowerEmail]
+          );
+          if (dbUserRows[0]) {
+            resolvedId = dbUserRows[0].id;
+            resolvedOrgId = dbUserRows[0].organization_id || resolvedOrgId;
+            resolvedBranchId = dbUserRows[0].branch_id || resolvedBranchId;
+          }
+        }
+        const resolvedMemberId = demoMatch.role === 'member'
+          ? await resolveMemberIdForUser({ organizationId: resolvedOrgId, userId: resolvedId, email: lowerEmail })
+          : null;
+
         const dummyUser = {
-          id: 'demo-user-' + demoMatch.role,
+          id: resolvedId,
           email: lowerEmail,
           firstName: demoMatch.firstName,
           lastName: demoMatch.lastName,
           name: `${demoMatch.firstName} ${demoMatch.lastName}`.trim(),
           role: demoMatch.role,
-          organizationId: '11111111-1111-1111-1111-111111111111',
-          branchId: '22222222-2222-2222-2222-222222222222',
+          organizationId: resolvedOrgId,
+          branchId: resolvedBranchId,
+          memberId: resolvedMemberId,
           isEmailVerified: true,
           mustChangePassword: false,
         };
         const accessToken = tokenService.generateAccessToken(dummyUser, ['all']);
         const refreshToken = 'demo_refresh_token_' + Date.now();
+        await recordLoginEvent({ userId: resolvedId, email: lowerEmail, status: 'SUCCESS', ipAddress });
         return { accessToken, refreshToken, user: dummyUser };
       }
 
       const demoPassMsg = 'Incorrect password. Please check your password and try again.';
+      await recordLoginEvent({ userId: null, email: lowerEmail, status: 'FAILED', ipAddress, reason: 'INVALID_PASSWORD' });
       throw new UnauthorizedError(demoPassMsg, [
         { field: 'password', code: 'INVALID_PASSWORD', message: demoPassMsg },
       ]);

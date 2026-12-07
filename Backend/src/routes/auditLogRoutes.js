@@ -31,8 +31,10 @@ const auditAdmins = [ROLES.SACCO_ADMIN];
  *       - { in: query, name: startDate, schema: { type: string, format: date } }
  *       - { in: query, name: endDate,   schema: { type: string, format: date } }
  */
+router.get('/financial', (req, res, next) => { req.query.financialOnly = 'true'; next(); }, authorize(ROLES.SACCO_ADMIN, ROLES.ACCOUNTANT), auditLogController.list);
+router.get('/security-events', authorize(...auditAdmins), auditLogController.listSecurityEvents);
 router.get('/',                   authorize(...auditAdmins), auditLogController.list);
-router.get('/:id',                authorize(...auditAdmins), auditLogController.getById);
 router.get('/user/:userId',       authorize(...auditAdmins), auditLogController.getByUser);
+router.get('/:id',                authorize(...auditAdmins), auditLogController.getById);
 
 export default router;

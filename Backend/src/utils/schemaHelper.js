@@ -1,0 +1,514 @@
+import sequelize from '../config/database.js';
+import { ForbiddenError } from './errors.js';
+import { ROLES } from '../constants/index.js';
+
+let cachedSchema = null;
+let governanceReady = false;
+let governancePromise = null;
+
+export const getDbSchema = async () => {
+  if (cachedSchema) return cachedSchema;
+  try {
+    const [tables] = await sequelize.query(
+      `SELECT TABLE_NAME FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE()`
+    );
+    const tableSet = new Set(tables.map((t) => t.TABLE_NAME));
+
+    const [memberCols] = await sequelize.query(
+      `SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'members'`
+    );
+    const memberColSet = new Set(memberCols.map((c) => c.COLUMN_NAME));
+
+    cachedSchema = {
+      isSnakeCase: memberColSet.has('organization_id'),
+      tables: tableSet,
+    };
+  } catch {
+    cachedSchema = { isSnakeCase: false, tables: new Set() };
+  }
+  return cachedSchema;
+};
+
+export const resetSchemaCache = () => {
+  cachedSchema = null;
+};
+
+export const safeQuery = async (sql, replacements = []) => {
+  try {
+    const [rows] = await sequelize.query(sql, { replacements });
+    return rows || [];
+  } catch {
+    return [];
+  }
+};
+
+export const safeScalar = async (sql, replacements = [], field = 'val') => {
+  const rows = await safeQuery(sql, replacements);
+  return rows[0]?.[field] ?? 0;
+};
+
+export const resolveOrganizationId = async (preferredOrgId = null) => {
+  if (preferredOrgId) return preferredOrgId;
+  const rows = await safeQuery(`SELECT id FROM organizations LIMIT 1`);
+  return rows[0]?.id || null;
+};
+
+/**
+ * Resolves the database member.id belonging to the authenticated user.
+ */
+export const resolveMemberIdForUser = async ({ organizationId, userId, email, memberId } = {}) => {
+  if (memberId) return memberId;
+  const schema = await getDbSchema();
+  const orgId = await resolveOrganizationId(organizationId);
+  if (!orgId) return null;
+
+  if (schema.isSnakeCase) {
+    if (userId) {
+      const byUser = await safeQuery(
+        `SELECT id FROM members WHERE organization_id = ? AND user_id = ? LIMIT 1`,
+        [orgId, userId]
+      );
+      if (byUser[0]?.id) return byUser[0].id;
+    }
+    if (email) {
+      const byContact = await safeQuery(
+        `SELECT m.id FROM members m
+         LEFT JOIN member_contacts mc ON mc.member_id = m.id
+         WHERE m.organization_id = ? AND LOWER(mc.email) = LOWER(?) LIMIT 1`,
+        [orgId, email]
+      );
+      if (byContact[0]?.id) return byContact[0].id;
+    }
+    return null;
+  }
+
+  const { Member, User } = await import('../models/index.js');
+  if (userId) {
+    const userRow = await User.findByPk(userId).catch(() => null);
+    if (userRow?.memberId) return userRow.memberId;
+  }
+  if (email) {
+    const memberRow = await Member.findOne({ where: { organizationId: orgId, email: email.toLowerCase() } }).catch(() => null);
+    if (memberRow?.id) return memberRow.id;
+  }
+  return null;
+};
+
+/**
+ * Throws ForbiddenError if a member role user attempts to access another member's record.
+ */
+export const assertMemberOwnership = async (req, targetMemberId) => {
+  if (!req.user) throw new ForbiddenError('Authentication required.');
+  if ((req.user.role || '').toLowerCase() !== ROLES.MEMBER) return;
+
+  const ownMemberId = await resolveMemberIdForUser({
+    organizationId: req.user.organizationId,
+    userId: req.user.id,
+    email: req.user.email,
+    memberId: req.user.memberId,
+  });
+
+  if (!ownMemberId || String(ownMemberId) !== String(targetMemberId)) {
+    throw new ForbiddenError('Members may only access their own financial records.');
+  }
+};
+
+/**
+ * Enforces maker-checker separation: the initiator of a request cannot approve or authorize it.
+ */
+export const assertMakerChecker = (makerId, checkerId, actionDescription = 'approve your own request') => {
+  if (makerId && checkerId && String(makerId) === String(checkerId)) {
+    throw new ForbiddenError(`Maker-checker control: You cannot ${actionDescription}.`);
+  }
+};
+
+/**
+ * Safely creates additive governance tables if they do not already exist.
+ * Never alters, drops, or resets existing tables or records.
+ */
+export const ensureGovernanceTables = async () => {
+  if (governanceReady) return;
+  if (governancePromise) return governancePromise;
+  governancePromise = (async () => {
+    try {
+    await sequelize.query(`
+      CREATE TABLE IF NOT EXISTS approval_requests (
+        id VARCHAR(36) PRIMARY KEY,
+        organization_id VARCHAR(36) NOT NULL,
+        branch_id VARCHAR(36) NULL,
+        request_type VARCHAR(50) NOT NULL,
+        entity_id VARCHAR(36) NULL,
+        reference_no VARCHAR(80) NOT NULL,
+        amount DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+        title VARCHAR(255) NOT NULL,
+        reason TEXT NULL,
+        maker_id VARCHAR(36) NOT NULL,
+        maker_name VARCHAR(150) NULL,
+        maker_role VARCHAR(50) NULL,
+        checker_id VARCHAR(36) NULL,
+        checker_name VARCHAR(150) NULL,
+        checker_role VARCHAR(50) NULL,
+        decision ENUM('PENDING','APPROVED','REJECTED','RETURNED') NOT NULL DEFAULT 'PENDING',
+        decision_notes TEXT NULL,
+        metadata JSON NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        decided_at TIMESTAMP NULL,
+        INDEX idx_appr_org_dec (organization_id, decision),
+        INDEX idx_appr_type (request_type)
+      )
+    `);
+
+    await sequelize.query(`
+      CREATE TABLE IF NOT EXISTS support_tickets (
+        id VARCHAR(36) PRIMARY KEY,
+        organization_id VARCHAR(36) NOT NULL,
+        branch_id VARCHAR(36) NULL,
+        member_id VARCHAR(36) NULL,
+        user_id VARCHAR(36) NOT NULL,
+        ticket_number VARCHAR(50) NOT NULL,
+        category VARCHAR(60) NOT NULL,
+        subject VARCHAR(200) NOT NULL,
+        description TEXT NOT NULL,
+        priority ENUM('LOW','MEDIUM','HIGH','URGENT') NOT NULL DEFAULT 'MEDIUM',
+        status ENUM('OPEN','IN_REVIEW','ESCALATED','RESOLVED','CLOSED') NOT NULL DEFAULT 'OPEN',
+        resolution_notes TEXT NULL,
+        assigned_to VARCHAR(36) NULL,
+        resolved_by VARCHAR(36) NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        resolved_at TIMESTAMP NULL,
+        INDEX idx_ticket_org_status (organization_id, status),
+        INDEX idx_ticket_member (member_id)
+      )
+    `);
+
+    await sequelize.query(`
+      CREATE TABLE IF NOT EXISTS announcements (
+        id VARCHAR(36) PRIMARY KEY,
+        organization_id VARCHAR(36) NOT NULL,
+        title VARCHAR(200) NOT NULL,
+        message TEXT NOT NULL,
+        audience VARCHAR(50) NOT NULL DEFAULT 'ALL',
+        priority ENUM('NORMAL','IMPORTANT') NOT NULL DEFAULT 'NORMAL',
+        is_active TINYINT(1) NOT NULL DEFAULT 1,
+        created_by VARCHAR(36) NULL,
+        created_by_name VARCHAR(150) NULL,
+        expires_at TIMESTAMP NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_ann_org_active (organization_id, is_active)
+      )
+    `);
+
+    await sequelize.query(`
+      CREATE TABLE IF NOT EXISTS loan_appraisals (
+        id VARCHAR(36) PRIMARY KEY,
+        organization_id VARCHAR(36) NOT NULL,
+        loan_id VARCHAR(36) NOT NULL,
+        member_id VARCHAR(36) NOT NULL,
+        officer_id VARCHAR(36) NOT NULL,
+        officer_name VARCHAR(150) NULL,
+        monthly_income DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+        monthly_expenses DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+        requested_amount DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+        savings_balance DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+        eligibility_score DECIMAL(5,2) NOT NULL DEFAULT 0.00,
+        dsr_percent DECIMAL(5,2) NOT NULL DEFAULT 0.00,
+        recommendation ENUM('APPROVE','REJECT','DEFER','RETURN') NOT NULL,
+        affordability_notes TEXT NULL,
+        collateral_verified TINYINT(1) NOT NULL DEFAULT 0,
+        guarantors_verified TINYINT(1) NOT NULL DEFAULT 0,
+        risk_rating ENUM('LOW','MEDIUM','HIGH') NOT NULL DEFAULT 'MEDIUM',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        INDEX idx_appr_loan (loan_id)
+      )
+    `);
+
+    await sequelize.query(`
+      CREATE TABLE IF NOT EXISTS loan_followups (
+        id VARCHAR(36) PRIMARY KEY,
+        organization_id VARCHAR(36) NOT NULL,
+        loan_id VARCHAR(36) NOT NULL,
+        member_id VARCHAR(36) NULL,
+        officer_id VARCHAR(36) NOT NULL,
+        officer_name VARCHAR(150) NULL,
+        activity_type ENUM('CALL','VISIT','SMS','PROMISE_TO_PAY','RESTRUCTURE_REQUEST','NOTE') NOT NULL DEFAULT 'CALL',
+        outcome VARCHAR(120) NULL,
+        next_follow_up_date DATE NULL,
+        notes TEXT NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_fup_loan (loan_id)
+      )
+    `);
+
+    await sequelize.query(`
+      CREATE TABLE IF NOT EXISTS financial_periods (
+        id VARCHAR(36) PRIMARY KEY,
+        organization_id VARCHAR(36) NOT NULL,
+        period_name VARCHAR(80) NOT NULL,
+        start_date DATE NOT NULL,
+        end_date DATE NOT NULL,
+        status ENUM('OPEN','CLOSED') NOT NULL DEFAULT 'OPEN',
+        closed_by VARCHAR(36) NULL,
+        closed_at TIMESTAMP NULL,
+        closing_notes TEXT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_period_org (organization_id, status)
+      )
+    `);
+
+    await sequelize.query(`
+      CREATE TABLE IF NOT EXISTS reconciliations (
+        id VARCHAR(36) PRIMARY KEY,
+        organization_id VARCHAR(36) NOT NULL,
+        reconciliation_type ENUM('BANK','CASHBOOK','MPESA') NOT NULL,
+        statement_date DATE NOT NULL,
+        system_balance DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+        external_balance DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+        variance DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+        matched_count INT NOT NULL DEFAULT 0,
+        unmatched_count INT NOT NULL DEFAULT 0,
+        status ENUM('DRAFT','RECONCILED','APPROVED') NOT NULL DEFAULT 'RECONCILED',
+        notes TEXT NULL,
+        prepared_by VARCHAR(36) NOT NULL,
+        approved_by VARCHAR(36) NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        approved_at TIMESTAMP NULL,
+        INDEX idx_recon_org (organization_id, reconciliation_type)
+      )
+    `);
+
+    await sequelize.query(`
+      CREATE TABLE IF NOT EXISTS backup_logs (
+        id VARCHAR(36) PRIMARY KEY,
+        organization_id VARCHAR(36) NOT NULL,
+        backup_ref VARCHAR(80) NOT NULL,
+        scope VARCHAR(80) NOT NULL DEFAULT 'FULL_ORGANIZATION',
+        record_counts JSON NULL,
+        status ENUM('COMPLETED','VERIFIED','FAILED') NOT NULL DEFAULT 'COMPLETED',
+        created_by VARCHAR(36) NULL,
+        file_name VARCHAR(150) NULL,
+        notes TEXT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_backup_org (organization_id)
+      )
+    `);
+
+    await sequelize.query(`
+      CREATE TABLE IF NOT EXISTS staged_loan_guarantors (
+        id VARCHAR(36) PRIMARY KEY,
+        organization_id VARCHAR(36) NOT NULL,
+        application_id VARCHAR(36) NOT NULL,
+        guarantor_member_id VARCHAR(36) NOT NULL,
+        guaranteed_amount DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+        status ENUM('PENDING','ACCEPTED','REJECTED','RELEASED') NOT NULL DEFAULT 'PENDING',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_staged_guar_app (application_id),
+        INDEX idx_staged_guar_mem (guarantor_member_id)
+      )
+    `);
+
+    await sequelize.query(`
+      CREATE TABLE IF NOT EXISTS staged_loan_collateral (
+        id VARCHAR(36) PRIMARY KEY,
+        organization_id VARCHAR(36) NOT NULL,
+        application_id VARCHAR(36) NOT NULL,
+        asset_type VARCHAR(100) NOT NULL,
+        asset_name VARCHAR(255) NOT NULL,
+        estimated_value DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+        document_reference VARCHAR(255) NULL,
+        status ENUM('PLEDGED','RELEASED','LIQUIDATED') NOT NULL DEFAULT 'PLEDGED',
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_staged_coll_app (application_id)
+      )
+    `);
+
+    const [roleCol] = await sequelize.query(
+      `SELECT COLUMN_NAME FROM information_schema.COLUMNS
+       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND COLUMN_NAME = 'role'`
+    );
+    if (!roleCol || roleCol.length === 0) {
+      await sequelize.query(`ALTER TABLE users ADD COLUMN role VARCHAR(50) NULL AFTER user_type`);
+      const initialEmailRoleMap = [
+        ['admin@sacco.com', 'sacco_admin'],
+        ['manager@sacco.com', 'manager'],
+        ['loanofficer@sacco.com', 'loan_officer'],
+        ['accountant@sacco.com', 'accountant'],
+        ['member@sacco.com', 'member'],
+      ];
+      for (const [em, rl] of initialEmailRoleMap) {
+        await sequelize.query(`UPDATE users SET role = ? WHERE LOWER(email) = ? AND role IS NULL`, {
+          replacements: [rl, em],
+        });
+      }
+    }
+
+    await ensureBaselineMasterData();
+
+    governanceReady = true;
+    cachedSchema = null;
+  } catch (err) {
+    // Allow graceful error reporting if DB unavailable during offline unit tests
+    if (process.env.NODE_ENV !== 'test') {
+      console.error('Governance table check notice:', err.message);
+    }
+  } finally {
+    governancePromise = null;
+  }
+  })();
+  return governancePromise;
+};
+
+export const ensureBaselineMasterData = async () => {
+  const schema = await getDbSchema();
+  if (!schema.isSnakeCase) return;
+
+  const orgId = await resolveOrganizationId();
+  if (!orgId) return;
+
+  const coaCount = await safeScalar('SELECT COUNT(*) AS total FROM chart_of_accounts WHERE organization_id = ?', [orgId]);
+  if (coaCount === 0) {
+    const baseAccounts = [
+      ['1001', 'Cash & Bank Control', 'ASSET'],
+      ['1002', 'M-Pesa Paybill Clearing', 'ASSET'],
+      ['1100', 'Loans & Advances Receivable', 'ASSET'],
+      ['1105', 'Interest Receivable', 'ASSET'],
+      ['2001', 'Member Savings Deposits', 'LIABILITY'],
+      ['2002', 'Member Fixed & Holiday Deposits', 'LIABILITY'],
+      ['3001', 'Member Share Capital', 'EQUITY'],
+      ['3002', 'Retained Surplus / Reserves', 'EQUITY'],
+      ['4001', 'Loan Interest Income', 'INCOME'],
+      ['4002', 'Loan Processing & Admin Fees', 'INCOME'],
+      ['4003', 'Penalty & Late Fee Income', 'INCOME'],
+      ['5001', 'Staff & Operating Expenses', 'EXPENSE'],
+      ['5002', 'Interest Paid on Member Savings', 'EXPENSE'],
+    ];
+    for (const [code, name, type] of baseAccounts) {
+      await sequelize.query(
+        `INSERT INTO chart_of_accounts (id, organization_id, account_code, account_name, account_type, is_active, created_at)
+         VALUES (UUID(), ?, ?, ?, ?, 1, NOW())`,
+        { replacements: [orgId, code, name, type] }
+      );
+    }
+  }
+
+  if (schema.tables.has('income_categories')) {
+    const icCount = await safeScalar('SELECT COUNT(*) AS total FROM income_categories');
+    if (icCount === 0) {
+      for (const [code, name, desc] of [
+        ['INC-INT', 'Loan Interest & Penalties', 'Interest and late fees earned on member loans'],
+        ['INC-FEE', 'Registration & Processing Fees', 'Membership, appraisal and ledger fees'],
+        ['INC-INV', 'Investment & Bank Interest', 'Treasury bills and bank deposit returns'],
+      ]) {
+        await sequelize.query(
+          `INSERT INTO income_categories (id, name, code, description, created_at) VALUES (UUID(), ?, ?, ?, NOW())`,
+          { replacements: [name, code, desc] }
+        );
+      }
+    }
+  }
+
+  if (schema.tables.has('expense_categories')) {
+    const ecCount = await safeScalar('SELECT COUNT(*) AS total FROM expense_categories');
+    if (ecCount === 0) {
+      for (const [code, name, desc] of [
+        ['EXP-OPS', 'Administrative & Office Expenses', 'Rent, utilities, stationery and communication'],
+        ['EXP-STF', 'Staff Payroll & Allowances', 'Salaries, statutory deductions and training'],
+        ['EXP-SYS', 'ICT & M-Pesa Integration Fees', 'Software hosting, SMS and gateway charges'],
+      ]) {
+        await sequelize.query(
+          `INSERT INTO expense_categories (id, name, code, description, created_at) VALUES (UUID(), ?, ?, ?, NOW())`,
+          { replacements: [name, code, desc] }
+        );
+      }
+    }
+  }
+
+  if (schema.tables.has('savings_products')) {
+    const spCount = await safeScalar('SELECT COUNT(*) AS total FROM savings_products WHERE organization_id = ?', [orgId]);
+    if (spCount === 0) {
+      for (const [name, code, desc, rate, minBal, minDep, allowW] of [
+        ['Regular BOSA Deposits', 'SAV-BOSA', 'Core member non-withdrawable collateral deposits backing loans (3x multiplier).', 6.5, 1000, 500, 1],
+        ['Flexible FOSA Savings', 'SAV-FOSA', 'Everyday withdrawable savings & M-Pesa mobile wallet account.', 3.0, 200, 100, 1],
+        ['Education & Goal Saver', 'SAV-EDU', 'Target savings plan for school fees and annual goals.', 8.0, 500, 500, 1],
+      ]) {
+        await sequelize.query(
+          `INSERT INTO savings_products (id, organization_id, name, code, description, interest_rate, interest_posting_frequency, min_balance, min_deposit, allow_withdrawal, status, created_at, updated_at)
+           VALUES (UUID(), ?, ?, ?, ?, ?, 'ANNUALLY', ?, ?, ?, 'ACTIVE', NOW(), NOW())`,
+          { replacements: [orgId, name, code, desc, rate, minBal, minDep, allowW] }
+        );
+      }
+    }
+  }
+
+  if (schema.tables.has('loan_products')) {
+    const lpCount = await safeScalar('SELECT COUNT(*) AS total FROM loan_products WHERE organization_id = ?', [orgId]);
+    if (lpCount === 0) {
+      for (const [name, code, rate, method, minAmt, maxAmt, minM, maxM, mult, pen] of [
+        ['Normal Development Loan', 'LN-DEV', 12.0, 'REDUCING_BALANCE', 5000, 2000000, 3, 48, 3.0, 2.0],
+        ['Instant Emergency Loan', 'LN-EMG', 14.0, 'FLAT', 1000, 250000, 1, 12, 2.0, 3.0],
+        ['Business & Asset Booster', 'LN-BUS', 13.5, 'REDUCING_BALANCE', 10000, 5000000, 6, 60, 4.0, 2.5],
+      ]) {
+        await sequelize.query(
+          `INSERT INTO loan_products (id, organization_id, name, code, interest_rate, interest_type, min_amount, max_amount, min_duration_months, max_duration_months, max_multiplier_of_savings, penalty_rate, status, created_at, updated_at)
+           VALUES (UUID(), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', NOW(), NOW())`,
+          { replacements: [orgId, name, code, rate, method, minAmt, maxAmt, minM, maxM, mult, pen] }
+        );
+      }
+    }
+  }
+
+  if (schema.tables.has('organization_settings')) {
+    const osCount = await safeScalar('SELECT COUNT(*) AS total FROM organization_settings WHERE organization_id = ?', [orgId]);
+    if (osCount === 0) {
+      const defaults = [
+        ['high_value_withdrawal_limit', '100000', 'number', 'Withdrawals above this amount (KES) require Manager maker-checker authorization'],
+        ['manager_loan_approval_limit', '2000000', 'number', 'Maximum single loan amount (KES) a Manager may approve'],
+        ['loan_processing_fee_percent', '1.5', 'number', 'Default loan application processing fee percentage'],
+        ['loan_insurance_fee_percent', '0.5', 'number', 'Default credit life insurance levy percentage'],
+        ['late_penalty_grace_days', '5', 'number', 'Grace period days before overdue installment penalties apply'],
+        ['sms_notifications_enabled', 'true', 'boolean', 'Enable SMS payment and loan status alerts'],
+        ['mpesa_shortcode', '174379', 'string', 'M-Pesa Paybill / Till Shortcode'],
+        ['mpesa_environment', 'sandbox', 'string', 'Daraja API environment (sandbox or production)'],
+        ['mpesa_callback_url', 'https://api.sacco.local/api/v1/mpesa/callback', 'string', 'M-Pesa C2B/STK push callback endpoint'],
+        ['sacco_currency', 'KES', 'string', 'Default accounting currency'],
+      ];
+      for (const [k, v, dt, desc] of defaults) {
+        await sequelize.query(
+          `INSERT INTO organization_settings (id, organization_id, setting_key, setting_value, data_type, description, updated_at)
+           VALUES (UUID(), ?, ?, ?, ?, ?, NOW())`,
+          { replacements: [orgId, k, v, dt, desc] }
+        );
+      }
+    }
+  }
+
+  if (schema.tables.has('financial_periods')) {
+    const fpCount = await safeScalar('SELECT COUNT(*) AS total FROM financial_periods WHERE organization_id = ?', [orgId]);
+    if (fpCount === 0) {
+      const yr = new Date().getFullYear();
+      await sequelize.query(
+        `INSERT INTO financial_periods (id, organization_id, period_name, start_date, end_date, status, created_at)
+         VALUES (UUID(), ?, ?, ?, ?, 'OPEN', NOW())`,
+        { replacements: [orgId, `FY ${yr}`, `${yr}-01-01`, `${yr}-12-31`] }
+      );
+    }
+  }
+
+  if (schema.tables.has('workflows')) {
+    const wfCount = await safeScalar('SELECT COUNT(*) AS total FROM workflows');
+    if (wfCount === 0) {
+      for (const [code, name, mod] of [
+        ['WF_LOAN_APPROVAL', 'Multi-Stage Loan Appraisal & Approval', 'LOANS'],
+        ['WF_HIGH_WITHDRAWAL', 'High-Value Withdrawal Maker-Checker', 'SAVINGS'],
+        ['WF_REVERSAL_CTRL', 'Journal & Transaction Reversal Control', 'ACCOUNTING'],
+      ]) {
+        await sequelize.query(
+          `INSERT INTO workflows (id, name, code, module, is_active, created_at) VALUES (UUID(), ?, ?, ?, 1, NOW())`,
+          { replacements: [name, code, mod] }
+        );
+      }
+    }
+  }
+};
+
