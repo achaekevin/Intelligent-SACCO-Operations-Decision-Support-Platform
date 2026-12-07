@@ -79,6 +79,7 @@ const LoanApplication = () => {
         termMonths: Number(data.termMonths),
         purpose: data.purpose,
         disbursementMethod: 'account_credit',
+        intakeChannel: 'STAFF_ASSISTED',
       }, authHeader())
 
       const createdLoan = res.data?.data
@@ -151,6 +152,19 @@ const LoanApplication = () => {
               <div className="rounded-xl bg-[#FAF7F1] border border-[#E8E1D8] p-4 flex items-center justify-between text-sm">
                 <span className="text-[#493326] font-medium">Estimated Monthly Installment</span>
                 <span className="font-bold text-[#292521]">{formatKES(emi)}</span>
+              </div>
+            )}
+            {selectedProduct?.requiredDocuments?.length > 0 && (
+              <div className="rounded-xl bg-[#FAF7F1] border border-[#E8E1D8] p-4 text-xs space-y-1.5">
+                <p className="font-bold text-[#493326]">Required Document Checklist ({selectedProduct.name})</p>
+                <ul className="list-disc pl-4 space-y-0.5 text-[#746C64]">
+                  {selectedProduct.requiredDocuments.map((doc) => (
+                    <li key={doc.type}>
+                      {doc.label} <span className="font-semibold">({doc.required ? 'Required' : 'Optional'})</span>
+                    </li>
+                  ))}
+                </ul>
+                <p className="text-[11px] text-[#746C64]">Attachments can be uploaded right after submitting the application.</p>
               </div>
             )}
           </div>

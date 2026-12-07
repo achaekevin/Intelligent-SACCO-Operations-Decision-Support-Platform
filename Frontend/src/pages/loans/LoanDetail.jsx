@@ -8,6 +8,7 @@ import Badge from '../../components/common/Badge'
 import Card from '../../components/common/Card'
 import Button from '../../components/common/Button'
 import EmptyState from '../../components/common/EmptyState'
+import LoanDocumentChecklist from '../../components/loans/LoanDocumentChecklist'
 import { useAuth } from '../../hooks/useAuth'
 import { formatKES, formatDate } from '../../utils/format'
 
@@ -160,7 +161,7 @@ const LoanDetail = () => {
 
       <PageHeader
         title={`Loan ${loan.loanNumber}`}
-        subtitle={`${loan.member?.firstName} ${loan.member?.lastName} (${loan.member?.memberNumber}) · ${loan.product?.name || loan.type}`}
+        subtitle={`${loan.member?.firstName} ${loan.member?.lastName} (${loan.member?.memberNumber}) · ${loan.product?.name || loan.type} · ${loan.intakeChannel === 'MEMBER_PORTAL' ? 'Member Portal Intake' : 'Staff Assisted Intake'}`}
         actions={
           <div className="flex flex-wrap gap-2">
             {canApprove && ['pending', 'under_review'].includes(loan.status) && (
@@ -190,6 +191,7 @@ const LoanDetail = () => {
       <div className="flex flex-wrap gap-2">
         {[
           { key: 'schedule', label: 'Repayment Schedule' },
+          { key: 'documents', label: 'Checklist & Documents' },
           { key: 'appraisal', label: 'Appraisal & Eligibility Report' },
           { key: 'security', label: `Collateral (${loan.collateral?.length || 0}) & Guarantors (${loan.guarantors?.length || 0})` },
           ...(canAppraise ? [{ key: 'collections', label: `Follow-ups (${loan.followups?.length || 0}) & Restructure` }] : []),
@@ -235,6 +237,15 @@ const LoanDetail = () => {
             </table>
           </div>
         </Card>
+      )}
+
+      {tab === 'documents' && (
+        <LoanDocumentChecklist
+          loanId={appTargetId}
+          canReview={canAppraise}
+          canUpload={canAppraise || roleLower === 'member'}
+          onUpdated={loadAll}
+        />
       )}
 
       {tab === 'appraisal' && (

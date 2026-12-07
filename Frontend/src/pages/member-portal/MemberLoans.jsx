@@ -1,15 +1,95 @@
 import { useState, useEffect } from 'react'
 import axios from 'axios'
 import { toast } from 'react-toastify'
-import { Plus, Eye, Check, X, ShieldCheck } from 'lucide-react'
+import { Plus, Eye, Check, X, ShieldCheck, CheckCircle2, Clock, AlertCircle, FileCheck2 } from 'lucide-react'
 import PageHeader from '../../components/common/PageHeader'
 import Card from '../../components/common/Card'
 import Badge from '../../components/common/Badge'
 import Button from '../../components/common/Button'
+import LoanDocumentChecklist from '../../components/loans/LoanDocumentChecklist'
 import { formatKES, formatDate } from '../../utils/format'
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1'
 const authHeader = () => ({ headers: { Authorization: `Bearer ${localStorage.getItem('accessToken')}` } })
+
+const buildMemberMilestones = (loan) => {
+  const m = loan?.milestones || {}
+  const raw = String(loan?.rawStatus || loan?.status || '').toUpperCase()
+  const isRejected = raw === 'REJECTED'
+  const isDisbursed = ['DISBURSED', 'ACTIVE', 'PAID_OFF', 'COMPLETED', 'DEFAULTED', 'RESTRUCTURED'].includes(raw)
+  const isPaidOff = raw === 'PAID_OFF' || raw === 'COMPLETED'
+  const isApproved = raw === 'APPROVED' || isDisbursed
+  const isVerified = raw === 'VERIFIED' || isApproved
+  const isReturned = !!m.isReturned
+
+  let stageHolder = 'Loan Officer Desk'
+  let nextAction = 'Our Loan Officer is reviewing your documents and eligibility details.'
+  if (isRejected) {
+    stageHolder = 'Closed (Declined)'
+    nextAction = m.decisionNotes
+      ? `Review decision notice: ${m.decisionNotes}`
+      : 'Contact your SACCO branch or Loan Officer for guidance before re-applying.'
+  } else if (isPaidOff) {
+    stageHolder = 'Completed'
+    nextAction = 'Your loan has been fully settled. Thank you!'
+  } else if (isDisbursed) {
+    stageHolder = 'Active Repayment'
+    nextAction = 'View your repayment schedule and keep up with due installments.'
+  } else if (isApproved) {
+    stageHolder = 'Finance / Disbursement Desk'
+    nextAction = 'Your loan is approved. Finance is preparing your disbursement.'
+  } else if (isReturned) {
+    stageHolder = 'Your Action Required (Applicant)'
+    nextAction = 'Please upload or correct the returned item(s) below so assessment can resume.'
+  } else if (isVerified) {
+    stageHolder = 'Credit Manager / Committee'
+    nextAction = 'Document review is complete. Awaiting authorization decision.'
+  } else if ((m.documentSummary?.missing || 0) > 0) {
+    stageHolder = 'Applicant / Loan Officer Desk'
+    nextAction = `Upload the remaining ${m.documentSummary.missing} required document(s) in your checklist below.`
+  }
+
+  const steps = [
+    {
+      label: 'Application Submitted',
+      detail: `Received via ${loan?.intakeChannel === 'MEMBER_PORTAL' ? 'Member Portal' : 'Staff-Assisted Desk'}`,
+      timestamp: m.appliedAt || loan?.applicationDate,
+      state: 'done',
+    },
+    {
+      label: 'Document Check & Review',
+      detail: isReturned
+        ? 'Returned for missing/corrected documents'
+        : isVerified
+          ? 'Documents checked & forwarded for decision'
+          : 'Loan Officer checking attachments & eligibility',
+      timestamp: m.assessedAt || null,
+      state: isReturned ? 'attention' : isVerified ? 'done' : 'current',
+    },
+    {
+      label: isRejected ? 'Application Declined' : 'Approval Decision',
+      detail: isRejected
+        ? (m.decisionNotes || 'Declined during authorization review')
+        : isApproved
+          ? 'Approved for disbursement'
+          : 'Pending Credit Manager / Committee review',
+      timestamp: isRejected ? (m.decidedAt || m.approvedAt) : m.approvedAt,
+      state: isRejected ? 'rejected' : isApproved ? 'done' : isVerified && !isReturned ? 'current' : 'upcoming',
+    },
+    {
+      label: 'Disbursement & Active Loan',
+      detail: isPaidOff
+        ? 'Loan cleared & paid in full'
+        : isDisbursed
+          ? 'Disbursed to account — repayment schedule active'
+          : 'Awaiting Finance disbursement hand-off',
+      timestamp: m.disbursedAt || null,
+      state: isDisbursed ? 'done' : isApproved ? 'current' : 'upcoming',
+    },
+  ]
+
+  return { stageHolder, nextAction, steps, returnedItems: m.documentSummary?.returnedItems || [], decisionNotes: m.decisionNotes }
+}
 
 const MemberLoans = () => {
   const [myLoans, setMyLoans] = useState([])
@@ -17,6 +97,7 @@ const MemberLoans = () => {
   const [guarantors, setGuarantors] = useState([])
   const [loading, setLoading] = useState(true)
   const [showApply, setShowApply] = useState(false)
+  const [selectedLoanId, setSelectedLoanId] = useState(null)
   const [scheduleData, setScheduleData] = useState(null)
   const [form, setForm] = useState({ loanProductId: '', principalAmount: '', termMonths: 12, purpose: '' })
 
@@ -28,7 +109,11 @@ const MemberLoans = () => {
         axios.get(`${API_URL}/loans/products`, authHeader()),
         axios.get(`${API_URL}/loans/guarantors/my?limit=50`, authHeader()),
       ])
-      setMyLoans(lRes.data?.data || [])
+      const loadedLoans = lRes.data?.data || []
+      setMyLoans(loadedLoans)
+      if (loadedLoans.length > 0) {
+        setSelectedLoanId((prev) => prev || loadedLoans[0].id)
+      }
       const prods = pRes.data?.data || []
       setProducts(prods)
       if (!form.loanProductId && prods.length > 0) {
@@ -49,16 +134,18 @@ const MemberLoans = () => {
   const submitApplication = async (e) => {
     e.preventDefault()
     try {
-      await axios.post(`${API_URL}/loans/apply`, {
+      const res = await axios.post(`${API_URL}/loans/apply`, {
         loanProductId: form.loanProductId || products[0]?.id,
         principalAmount: Number(form.principalAmount),
         termMonths: Number(form.termMonths),
         purpose: form.purpose,
         disbursementMethod: 'account_credit',
+        intakeChannel: 'MEMBER_PORTAL',
       }, authHeader())
-      toast.success('Loan application submitted for Loan Officer appraisal')
+      toast.success('Loan application submitted — upload your required documents below')
       setShowApply(false)
       setForm({ ...form, principalAmount: '', purpose: '' })
+      if (res.data?.data?.id) setSelectedLoanId(res.data.data.id)
       loadAll()
     } catch (err) {
       toast.error(err.response?.data?.message || 'Could not submit loan application')
@@ -132,6 +219,21 @@ const MemberLoans = () => {
                 className="w-full px-3 py-2 border rounded-xl mt-1"
               />
             </div>
+            {(() => {
+              const prod = products.find((p) => p.id === (form.loanProductId || products[0]?.id))
+              if (!prod?.requiredDocuments?.length) return null
+              return (
+                <div className="md:col-span-2 p-3 rounded-xl bg-[#FAF7F1] border border-[#E8E1D8] text-xs space-y-1">
+                  <p className="font-bold text-[#493326]">Required Supporting Documents ({prod.name}):</p>
+                  <ul className="list-disc pl-4 text-[#746C64]">
+                    {prod.requiredDocuments.map((d) => (
+                      <li key={d.type}>{d.label} ({d.required ? 'Required' : 'Optional'})</li>
+                    ))}
+                  </ul>
+                  <p className="text-[11px] text-[#746C64]">You can upload attachments right after submitting.</p>
+                </div>
+              )
+            })()}
             <div className="md:col-span-2 flex justify-end">
               <Button type="submit">Submit Loan Application</Button>
             </div>
@@ -156,12 +258,12 @@ const MemberLoans = () => {
                   <th className="p-3">Term</th>
                   <th className="p-3">Applied</th>
                   <th className="p-3">Status</th>
-                  <th className="p-3">Schedule</th>
+                  <th className="p-3">Progress &amp; Schedule</th>
                 </tr>
               </thead>
               <tbody className="divide-y">
                 {myLoans.map((l) => (
-                  <tr key={l.id}>
+                  <tr key={l.id} className={selectedLoanId === l.id ? 'bg-[#FAF7F1]' : ''}>
                     <td className="p-3 font-mono font-bold text-xs">{l.loanNumber}</td>
                     <td className="p-3 text-xs">{l.product?.name || l.type}</td>
                     <td className="p-3 text-right font-bold">{formatKES(l.principalAmount)}</td>
@@ -170,9 +272,14 @@ const MemberLoans = () => {
                     <td className="p-3 text-xs">{formatDate(l.applicationDate)}</td>
                     <td className="p-3"><Badge>{l.status}</Badge></td>
                     <td className="p-3">
-                      <button onClick={() => openSchedule(l)} className="text-xs font-bold text-[#493326] hover:underline flex items-center gap-1">
-                        <Eye size={13} /> Schedule
-                      </button>
+                      <div className="flex items-center gap-3">
+                        <button onClick={() => setSelectedLoanId(l.id)} className="text-xs font-bold text-[#493326] hover:underline flex items-center gap-1">
+                          <FileCheck2 size={13} /> Track &amp; Docs
+                        </button>
+                        <button onClick={() => openSchedule(l)} className="text-xs font-bold text-[#79563F] hover:underline flex items-center gap-1">
+                          <Eye size={13} /> Schedule
+                        </button>
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -181,6 +288,76 @@ const MemberLoans = () => {
           </div>
         )}
       </Card>
+
+      {(() => {
+        const trackedLoan = myLoans.find((item) => item.id === selectedLoanId)
+        if (!trackedLoan) return null
+        const tracker = buildMemberMilestones(trackedLoan)
+        return (
+          <div className="space-y-4">
+            <Card title={`Application Progress — ${trackedLoan.loanNumber} (${trackedLoan.product?.name || trackedLoan.type})`}>
+              <div className="p-3 rounded-xl bg-[#FAF7F1] border border-[#E8E1D8] flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4 text-xs">
+                <div>
+                  <span className="text-[#746C64] uppercase font-bold">Currently Held By: </span>
+                  <span className="font-extrabold text-[#493326]">{tracker.stageHolder}</span>
+                </div>
+                <div className="text-[#292521] font-medium">Next Step: {tracker.nextAction}</div>
+              </div>
+
+              {(tracker.returnedItems.length > 0 || tracker.decisionNotes) && (
+                <div className="mb-4 p-3 rounded-xl bg-[#FEF6EB] border border-[#F2D3A0] text-xs space-y-1">
+                  <p className="font-bold text-[#9A5B13]">Officer / Decision Instructions</p>
+                  {tracker.decisionNotes && <p className="text-[#292521]">{tracker.decisionNotes}</p>}
+                  {tracker.returnedItems.map((ri, idx) => (
+                    <p key={idx} className="text-[#B42318] font-medium">
+                      • {ri.label}: {ri.reason}
+                    </p>
+                  ))}
+                </div>
+              )}
+
+              <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
+                {tracker.steps.map((st, idx) => (
+                  <div
+                    key={st.label}
+                    className={`p-3 rounded-xl border text-xs space-y-1 ${
+                      st.state === 'done'
+                        ? 'bg-[#EAF5EF] border-[#B7DFC8]'
+                        : st.state === 'rejected' || st.state === 'attention'
+                          ? 'bg-[#FDECEC] border-[#F5B7B1]'
+                          : st.state === 'current'
+                            ? 'bg-[#FAF7F1] border-[#493326]'
+                            : 'bg-white border-[#E8E1D8] opacity-75'
+                    }`}
+                  >
+                    <div className="flex items-center justify-between font-bold text-[#292521]">
+                      <span>{idx + 1}. {st.label}</span>
+                      {st.state === 'done' ? (
+                        <CheckCircle2 size={14} className="text-[#287A52]" />
+                      ) : st.state === 'attention' || st.state === 'rejected' ? (
+                        <AlertCircle size={14} className="text-[#B42318]" />
+                      ) : (
+                        <Clock size={14} className="text-[#79563F]" />
+                      )}
+                    </div>
+                    <p className="text-[#746C64]">{st.detail}</p>
+                    {st.timestamp && (
+                      <p className="text-[11px] font-mono text-[#746C64]">{formatDate(st.timestamp)}</p>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </Card>
+
+            <LoanDocumentChecklist
+              loanId={trackedLoan.applicationId || trackedLoan.id}
+              canReview={false}
+              canUpload={true}
+              onUpdated={loadAll}
+            />
+          </div>
+        )
+      })()}
 
       {scheduleData && (
         <Card title={`Repayment Schedule — ${scheduleData.loan?.loanNumber}`}>

@@ -36,13 +36,16 @@ const LoanList = () => {
   const [list, setList] = useState([])
   const [loading, setLoading] = useState(true)
   const [statusFilter, setStatusFilter] = useState('')
+  const [channelFilter, setChannelFilter] = useState('')
   const [confirm, setConfirm] = useState(null)
 
   const loadLoans = async () => {
     setLoading(true)
     try {
-      const qs = statusFilter ? `?limit=100&status=${statusFilter}` : '?limit=100'
-      const res = await axios.get(`${API_URL}/loans${qs}`, authHeader())
+      const qsParams = new window.URLSearchParams({ limit: '100' })
+      if (statusFilter) qsParams.set('status', statusFilter)
+      if (channelFilter) qsParams.set('intakeChannel', channelFilter)
+      const res = await axios.get(`${API_URL}/loans?${qsParams.toString()}`, authHeader())
       setList(res.data?.data || [])
     } catch {
       toast.error('Failed to load loans')
@@ -54,7 +57,7 @@ const LoanList = () => {
 
   useEffect(() => {
     loadLoans()
-  }, [statusFilter])
+  }, [statusFilter, channelFilter])
 
   const handleAction = async () => {
     if (!confirm) return
@@ -89,18 +92,29 @@ const LoanList = () => {
         actions={canCreate ? <Button icon={Plus} onClick={() => navigate('/loans/apply')}>New Application</Button> : null}
       />
 
-      <div className="flex flex-wrap gap-2">
-        {STATUS_TABS.map((t) => (
-          <button
-            key={t.key || 'all'}
-            onClick={() => setStatusFilter(t.key)}
-            className={`px-3 py-1.5 rounded-xl text-xs font-bold ${
-              statusFilter === t.key ? 'bg-[#493326] text-white' : 'bg-white border border-[#E8E1D8] text-[#292521]'
-            }`}
-          >
-            {t.label}
-          </button>
-        ))}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div className="flex flex-wrap gap-2">
+          {STATUS_TABS.map((t) => (
+            <button
+              key={t.key || 'all'}
+              onClick={() => setStatusFilter(t.key)}
+              className={`px-3 py-1.5 rounded-xl text-xs font-bold ${
+                statusFilter === t.key ? 'bg-[#493326] text-white' : 'bg-white border border-[#E8E1D8] text-[#292521]'
+              }`}
+            >
+              {t.label}
+            </button>
+          ))}
+        </div>
+        <select
+          value={channelFilter}
+          onChange={(e) => setChannelFilter(e.target.value)}
+          className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-white border border-[#E8E1D8] text-[#292521]"
+        >
+          <option value="">All Intake Channels</option>
+          <option value="STAFF_ASSISTED">Staff Assisted Desk</option>
+          <option value="MEMBER_PORTAL">Member Portal</option>
+        </select>
       </div>
 
       <div className="bg-white rounded-2xl border border-[#E8E1D8] shadow-card overflow-x-auto">
@@ -125,7 +139,12 @@ const LoanList = () => {
             <tbody className="divide-y">
               {list.map((r) => (
                 <tr key={r.id} className="hover:bg-[#FAF7F1]">
-                  <td className="p-3 font-mono font-bold text-xs">{r.loanNumber || r.applicationNumber}</td>
+                  <td className="p-3 font-mono font-bold text-xs">
+                    {r.loanNumber || r.applicationNumber}
+                    <div className="text-[10px] font-sans font-semibold text-[#746C64]">
+                      {r.intakeChannel === 'MEMBER_PORTAL' ? 'Member Portal' : 'Staff Assisted'}
+                    </div>
+                  </td>
                   <td className="p-3 font-semibold">{r.member ? `${r.member.firstName} ${r.member.lastName}` : '—'}</td>
                   <td className="p-3 text-xs">{r.product?.name || r.type}</td>
                   <td className="p-3 text-right font-bold">{formatKES(r.principalAmount)}</td>
