@@ -6,6 +6,7 @@ import memberController from '../controllers/memberController.js';
 import { authenticate, authorize, tenantIsolation, requireSelfOrRoles } from '../middlewares/auth.js';
 import validate from '../middlewares/validate.js';
 import { auditLog } from '../middlewares/auditLog.js';
+import authRateLimiter from '../middlewares/rateLimit.js';
 import {
   registerMemberSchema, updateMemberSchema,
   addNextOfKinSchema, suspendMemberSchema, memberListQuerySchema,
@@ -69,7 +70,7 @@ const staffReadRoles = [ROLES.SACCO_ADMIN, ROLES.MANAGER, ROLES.LOAN_OFFICER, RO
  *               address: { type: string }
  *               password: { type: string }
  */
-router.post('/self-register', memberController.selfRegister);
+router.post('/self-register', authRateLimiter, memberController.selfRegister);
 
 /**
  * @swagger

@@ -3,19 +3,16 @@ import authController from '../controllers/authController.js';
 import { authenticate } from '../middlewares/auth.js';
 import validate from '../middlewares/validate.js';
 import { auditLog } from '../middlewares/auditLog.js';
+import authRateLimiter from '../middlewares/rateLimit.js';
 import {
   registerOrgSchema, loginSchema, forgotPasswordSchema,
   resetPasswordSchema, changePasswordSchema, verifyEmailSchema,
 } from '../validators/authValidator.js';
-import rateLimit from 'express-rate-limit';
 
 const router = Router();
 
-const loginLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 10,
-  message: { success: false, message: 'Too many login attempts. Please try again in 15 minutes.' },
-});
+// Strict per-IP rate limit (max 5 attempts / 15 min) applied to ALL /auth routes
+router.use(authRateLimiter);
 
 /**
  * @swagger
@@ -73,7 +70,7 @@ router.post('/register', validate(registerOrgSchema), auditLog('register', 'auth
  *       200: { description: Login successful, returns access + refresh tokens }
  *       401: { description: Invalid credentials or account locked }
  */
-router.post('/login', loginLimiter, validate(loginSchema), auditLog('login', 'auth'), authController.login);
+router.post('/login', validate(loginSchema), auditLog('login', 'auth'), authController.login);
 
 /**
  * @swagger

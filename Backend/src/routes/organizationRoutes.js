@@ -2,6 +2,7 @@ import { Router } from 'express';
 import organizationController from '../controllers/organizationController.js';
 import { authenticate, authorize, tenantIsolation } from '../middlewares/auth.js';
 import { auditLog } from '../middlewares/auditLog.js';
+import authRateLimiter from '../middlewares/rateLimit.js';
 import { ROLES } from '../constants/index.js';
 
 const router = Router();
@@ -37,7 +38,7 @@ const router = Router();
  *               adminPhone: { type: string }
  *               adminPassword: { type: string }
  */
-router.post('/register', organizationController.register);
+router.post('/register', authRateLimiter, organizationController.register);
 
 /**
  * @swagger
