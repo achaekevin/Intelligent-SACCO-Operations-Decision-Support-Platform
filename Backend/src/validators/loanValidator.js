@@ -11,6 +11,7 @@ export const applyLoanSchema = Joi.object({
     .default('account_credit'),
   officerId: Joi.string().uuid().optional().allow(null),
   notes: Joi.string().max(1000).optional().allow('', null),
+  intakeChannel: Joi.string().valid('STAFF_ASSISTED', 'MEMBER_PORTAL').optional().allow('', null),
 });
 
 export const approveLoanSchema = Joi.object({
@@ -81,12 +82,23 @@ export const followupSchema = Joi.object({
   notes: Joi.string().min(5).max(1000).required(),
 });
 
+export const reviewDocumentSchema = Joi.object({
+  status: Joi.string().valid('MISSING', 'UPLOADED', 'COMPLETE', 'RETURNED_FOR_CORRECTION').required(),
+  returnReason: Joi.when('status', {
+    is: 'RETURNED_FOR_CORRECTION',
+    then: Joi.string().min(5).max(500).required().label('Return reason'),
+    otherwise: Joi.string().max(500).optional().allow('', null),
+  }),
+  notes: Joi.string().max(500).optional().allow('', null),
+});
+
 export const loanListQuerySchema = Joi.object({
   page: Joi.number().integer().min(1).default(1),
   limit: Joi.number().integer().min(1).default(20).custom((val) => Math.min(val, 100)),
   status: Joi.string()
     .valid('pending', 'under_review', 'approved', 'rejected', 'disbursed', 'completed', 'defaulted', 'restructured', 'SUBMITTED', 'VERIFIED', 'APPROVED', 'REJECTED', 'DISBURSED', 'ACTIVE', 'PAID_OFF', 'DEFAULTED', 'RESTRUCTURED')
     .optional(),
+  intakeChannel: Joi.string().valid('STAFF_ASSISTED', 'MEMBER_PORTAL').optional(),
   memberId: Joi.string().uuid().optional(),
   branchId: Joi.string().uuid().optional(),
   startDate: Joi.date().iso().optional(),

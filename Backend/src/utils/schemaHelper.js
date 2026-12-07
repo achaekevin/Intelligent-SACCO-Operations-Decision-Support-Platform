@@ -323,6 +323,52 @@ export const ensureGovernanceTables = async () => {
       )
     `);
 
+    await sequelize.query(`
+      CREATE TABLE IF NOT EXISTS loan_application_documents (
+        id VARCHAR(36) PRIMARY KEY,
+        organization_id VARCHAR(36) NOT NULL,
+        application_id VARCHAR(36) NOT NULL,
+        document_type VARCHAR(80) NOT NULL,
+        document_label VARCHAR(150) NOT NULL,
+        is_required TINYINT(1) NOT NULL DEFAULT 1,
+        status ENUM('MISSING','UPLOADED','COMPLETE','RETURNED_FOR_CORRECTION') NOT NULL DEFAULT 'MISSING',
+        file_name VARCHAR(255) NULL,
+        stored_filename VARCHAR(255) NULL,
+        mime_type VARCHAR(120) NULL,
+        file_size INT NULL,
+        notes TEXT NULL,
+        return_reason TEXT NULL,
+        uploaded_by VARCHAR(36) NULL,
+        uploaded_at TIMESTAMP NULL,
+        reviewed_by VARCHAR(36) NULL,
+        reviewed_at TIMESTAMP NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        INDEX idx_loan_doc_app (application_id),
+        INDEX idx_loan_doc_org (organization_id)
+      )
+    `);
+
+    const [intakeCol] = await sequelize.query(
+      `SELECT COLUMN_NAME FROM information_schema.COLUMNS
+       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'loan_applications' AND COLUMN_NAME = 'intake_channel'`
+    );
+    if (!intakeCol || intakeCol.length === 0) {
+      await sequelize.query(
+        `ALTER TABLE loan_applications ADD COLUMN intake_channel VARCHAR(32) NULL DEFAULT 'STAFF_ASSISTED'`
+      );
+    }
+
+    const [reqDocsCol] = await sequelize.query(
+      `SELECT COLUMN_NAME FROM information_schema.COLUMNS
+       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'loan_products' AND COLUMN_NAME = 'required_documents'`
+    );
+    if (!reqDocsCol || reqDocsCol.length === 0) {
+      await sequelize.query(
+        `ALTER TABLE loan_products ADD COLUMN required_documents JSON NULL`
+      );
+    }
+
     const [roleCol] = await sequelize.query(
       `SELECT COLUMN_NAME FROM information_schema.COLUMNS
        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND COLUMN_NAME = 'role'`

@@ -1,4 +1,7 @@
 import crypto from 'crypto';
+import fs from 'fs';
+import path from 'path';
+import { fileURLToPath } from 'url';
 import { sequelize } from '../models/index.js';
 import { NotFoundError, AppError, ForbiddenError } from '../utils/errors.js';
 import {
@@ -8,6 +11,53 @@ import { assertMakerChecker, safeQuery, safeScalar, ensureGovernanceTables } fro
 import approvalService, { REQUEST_TYPES } from './approvalService.js';
 import LoanEligibilityEngine from './LoanEligibilityEngine.js';
 import logger from '../utils/logger.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+export const LOAN_DOC_UPLOAD_DIR = path.join(__dirname, '../../uploads/loan-documents');
+
+/**
+ * Returns the standardized document checklist required for a given loan product.
+ */
+export const getProductDocumentChecklist = (product) => {
+  if (product?.required_documents) {
+    try {
+      const parsed = typeof product.required_documents === 'string'
+        ? JSON.parse(product.required_documents)
+        : product.required_documents;
+      if (Array.isArray(parsed) && parsed.length > 0) {
+        return parsed.map((d, idx) => ({
+          type: String(d.type || `DOC_${idx + 1}`).toUpperCase(),
+          label: d.label || d.name || String(d.type || 'Supporting Document'),
+          required: d.required !== false,
+        }));
+      }
+    } catch {
+      // Fall back to default checklist if JSON is malformed
+    }
+  }
+
+  const codeOrName = `${product?.code || ''} ${product?.name || ''}`.toUpperCase();
+  if (codeOrName.includes('EMG') || codeOrName.includes('EMERGENCY')) {
+    return [
+      { type: 'NATIONAL_ID', label: 'National ID / Passport Copy', required: true },
+      { type: 'INCOME_PROOF', label: 'Latest Payslip or Income Proof', required: true },
+    ];
+  }
+  if (codeOrName.includes('BUS') || codeOrName.includes('BUSINESS') || codeOrName.includes('ASSET')) {
+    return [
+      { type: 'NATIONAL_ID', label: 'National ID / KRA PIN Copy', required: true },
+      { type: 'BUSINESS_PERMIT', label: 'Business Registration / Single Business Permit', required: true },
+      { type: 'BANK_STATEMENT', label: '6-Month Bank or M-Pesa Cashflow Statement', required: true },
+      { type: 'COLLATERAL_PROOF', label: 'Asset / Collateral Ownership Proof', required: false },
+    ];
+  }
+  return [
+    { type: 'NATIONAL_ID', label: 'National ID / KRA PIN Copy', required: true },
+    { type: 'INCOME_PROOF', label: 'Latest 3 Months Payslips or Income Statement', required: true },
+    { type: 'BANK_STATEMENT', label: '6-Month Bank or M-Pesa Statement', required: true },
+    { type: 'GUARANTOR_FORM', label: 'Signed Guarantor Commitment Form', required: false },
+  ];
+};
 
 const STATUS_FROM_SNAKE = {
   DRAFT: 'pending',
@@ -66,7 +116,7 @@ const writeAudit = async (userId, action, entityName, entityId, oldValues, newVa
 export const resolveLoanOrApp = async (id, organizationId) => {
   const [loanRow] = await safeQuery(
     `SELECT l.*, m.organization_id, m.branch_id, m.member_number, m.first_name, m.last_name, m.user_id AS member_user_id,
-            p.name AS product_name, p.code AS product_code, p.interest_type, p.penalty_rate
+            p.name AS product_name, p.code AS product_code, p.interest_type, p.penalty_rate, p.required_documents AS product_required_documents
      FROM loans l
      JOIN members m ON m.id = l.member_id
      LEFT JOIN loan_products p ON p.id = l.product_id
@@ -78,7 +128,7 @@ export const resolveLoanOrApp = async (id, organizationId) => {
   const appId = loanRow?.application_id || id;
   const [appRow] = await safeQuery(
     `SELECT a.*, m.organization_id, m.branch_id, m.member_number, m.first_name, m.last_name, m.user_id AS member_user_id,
-            p.name AS product_name, p.code AS product_code, p.interest_rate AS product_rate, p.interest_type, p.penalty_rate
+            p.name AS product_name, p.code AS product_code, p.interest_rate AS product_rate, p.interest_type, p.penalty_rate, p.required_documents AS product_required_documents
      FROM loan_applications a
      JOIN members m ON m.id = a.member_id
      LEFT JOIN loan_products p ON p.id = a.product_id
@@ -125,7 +175,7 @@ export const getWorkflowActors = async (applicationId, loanId) => {
   return { appliedBy, recommendedBy, approvedBy, disbursedBy, latestAppraisal: appraisal || null };
 };
 
-const formatUnifiedRecord = (app, loan, appraisal) => {
+const formatUnifiedRecord = (app, loan, appraisal, milestones = null) => {
   const rawStatus = loan ? loan.status : app.status;
   const principal = parseFloat(loan?.principal_amount ?? app?.applied_amount ?? 0);
   const rate = parseFloat(loan?.interest_rate ?? app?.product_rate ?? 12);
@@ -143,6 +193,7 @@ const formatUnifiedRecord = (app, loan, appraisal) => {
     loanProductId: loan?.product_id || app?.product_id,
     loanNumber: loan?.loan_number || app?.application_number,
     applicationNumber: app?.application_number || null,
+    intakeChannel: app?.intake_channel || loan?.intake_channel || 'STAFF_ASSISTED',
     type: (loan?.product_code || app?.product_code || loan?.product_name || app?.product_name || 'personal').toLowerCase(),
     principalAmount: principal,
     interestRate: rate,
@@ -176,6 +227,7 @@ const formatUnifiedRecord = (app, loan, appraisal) => {
       penaltyRate: parseFloat(loan?.penalty_rate ?? app?.penalty_rate ?? 2),
     },
     appraisal: appraisal || null,
+    ...(milestones ? { milestones } : {}),
   };
 };
 
@@ -237,16 +289,25 @@ class LoanSnakeService {
     const uniqueSuffix = `${totalApps + 1}-${Date.now().toString().slice(-5)}`;
     const appNo = `LA-${new Date().getFullYear()}-${uniqueSuffix}`;
     const appId = crypto.randomUUID();
+    const intakeChannel = data.intakeChannel === 'MEMBER_PORTAL' ? 'MEMBER_PORTAL' : 'STAFF_ASSISTED';
 
     await sequelize.query(
-      `INSERT INTO loan_applications (id, member_id, product_id, application_number, applied_amount, duration_months, purpose, status, applied_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 'SUBMITTED', NOW())`,
-      { replacements: [appId, data.memberId, data.loanProductId, appNo, principal, termMonths, data.purpose] }
+      `INSERT INTO loan_applications (id, member_id, product_id, application_number, applied_amount, duration_months, purpose, status, intake_channel, applied_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'SUBMITTED', ?, NOW())`,
+      { replacements: [appId, data.memberId, data.loanProductId, appNo, principal, termMonths, data.purpose, intakeChannel] }
     );
+
+    await this._seedChecklistIfNeeded({
+      id: appId,
+      product_code: product.code,
+      product_name: product.name,
+      product_required_documents: product.required_documents,
+    }, organizationId);
 
     await writeAudit(appliedById, 'LOAN_APPLIED', 'loan_applications', appId, null, {
       appliedBy: appliedById,
       officerId: data.officerId || appliedById,
+      intakeChannel,
       disbursementMethod: data.disbursementMethod || 'account_credit',
       notes: data.notes || null,
       memberNumber: member.member_number,
@@ -269,6 +330,10 @@ class LoanSnakeService {
     if (query.branchId) {
       whereExtra += ' AND m.branch_id = ?';
       params.push(query.branchId);
+    }
+    if (query.intakeChannel) {
+      whereExtra += ` AND COALESCE(a.intake_channel, 'STAFF_ASSISTED') = ?`;
+      params.push(query.intakeChannel);
     }
     if (query.status) {
       const s = String(query.status).toLowerCase();
@@ -293,12 +358,13 @@ class LoanSnakeService {
 
     const rows = await safeQuery(
       `SELECT a.id AS app_id, a.member_id, a.product_id, a.application_number, a.applied_amount, a.duration_months AS app_duration,
-              a.purpose, a.status AS app_status, a.applied_at, a.approved_at, a.approved_by,
+              a.purpose, a.status AS app_status, COALESCE(a.intake_channel, 'STAFF_ASSISTED') AS intake_channel,
+              a.applied_at, a.approved_at, a.approved_by,
               l.id AS l_id, l.loan_number, l.principal_amount, l.interest_rate AS l_rate, l.duration_months AS l_duration,
               l.total_interest, l.total_repayable, l.balance_amount, l.status AS l_status, l.disbursed_at, l.maturity_date, l.created_at AS l_created_at,
               m.first_name, m.last_name, m.member_number, m.branch_id,
               p.name AS product_name, p.code AS product_code, p.interest_rate AS product_rate, p.interest_type, p.penalty_rate,
-              ap.recommendation AS ap_rec, ap.eligibility_score AS ap_score, ap.dsr_percent AS ap_dsr, ap.risk_rating AS ap_risk
+              ap.recommendation AS ap_rec, ap.eligibility_score AS ap_score, ap.dsr_percent AS ap_dsr, ap.risk_rating AS ap_risk, ap.updated_at AS ap_updated_at
        FROM loan_applications a
        JOIN members m ON m.id = a.member_id
        LEFT JOIN loans l ON l.application_id = a.id
@@ -314,6 +380,56 @@ class LoanSnakeService {
       [...params, limit, offset]
     );
 
+    const appIds = rows.map((r) => r.app_id).filter(Boolean);
+    const approvalMap = new Map();
+    const docSummaryMap = new Map();
+    if (appIds.length > 0) {
+      const ph = appIds.map(() => '?').join(',');
+      const [apprRows, docRows] = await Promise.all([
+        safeQuery(
+          `SELECT ar.entity_id, ar.decision, ar.decision_notes, ar.decided_at, ar.created_at
+           FROM approval_requests ar
+           WHERE ar.request_type = 'LOAN_APPROVAL' AND ar.entity_id IN (${ph})
+           ORDER BY ar.created_at DESC`,
+          appIds
+        ),
+        safeQuery(
+          `SELECT application_id, document_label, status, return_reason
+           FROM loan_application_documents
+           WHERE application_id IN (${ph})`,
+          appIds
+        ),
+      ]);
+      for (const ar of apprRows) {
+        if (!approvalMap.has(ar.entity_id)) approvalMap.set(ar.entity_id, ar);
+      }
+      for (const doc of docRows) {
+        if (!docSummaryMap.has(doc.application_id)) {
+          docSummaryMap.set(doc.application_id, {
+            total: 0,
+            complete: 0,
+            uploaded: 0,
+            missing: 0,
+            returned: 0,
+            returnedItems: [],
+          });
+        }
+        const entry = docSummaryMap.get(doc.application_id);
+        entry.total += 1;
+        if (doc.status === 'COMPLETE') entry.complete += 1;
+        else if (doc.status === 'UPLOADED') entry.uploaded += 1;
+        else if (doc.status === 'RETURNED_FOR_CORRECTION') {
+          entry.returned += 1;
+          entry.returnedItems.push({
+            label: doc.document_label,
+            reason: doc.return_reason || 'Please re-upload a clear copy.',
+          });
+        } else {
+          entry.missing += 1;
+        }
+      }
+    }
+
     const loans = rows.map((r) => {
       const app = {
         id: r.app_id,
@@ -324,6 +440,7 @@ class LoanSnakeService {
         duration_months: r.app_duration,
         purpose: r.purpose,
         status: r.app_status,
+        intake_channel: r.intake_channel,
         applied_at: r.applied_at,
         approved_at: r.approved_at,
         approved_by: r.approved_by,
@@ -368,7 +485,27 @@ class LoanSnakeService {
         dsrPercent: parseFloat(r.ap_dsr || 0),
         riskRating: r.ap_risk,
       } : null;
-      return formatUnifiedRecord(app, loan, appraisal);
+
+      const latestApproval = approvalMap.get(r.app_id);
+      const docSummary = docSummaryMap.get(r.app_id) || null;
+      const isReturned = r.app_status === 'DRAFT' || latestApproval?.decision === 'RETURNED' || (docSummary?.returned || 0) > 0;
+      const safeDecisionNotes =
+        latestApproval && ['APPROVED', 'REJECTED', 'RETURNED'].includes(latestApproval.decision)
+          ? (latestApproval.decision_notes || null)
+          : null;
+
+      const milestones = {
+        appliedAt: r.applied_at,
+        assessedAt: r.ap_updated_at || null,
+        approvedAt: r.approved_at || null,
+        decidedAt: latestApproval?.decided_at || r.approved_at || null,
+        disbursedAt: r.disbursed_at || null,
+        decision: latestApproval?.decision || null,
+        decisionNotes: safeDecisionNotes,
+        isReturned,
+        documentSummary: docSummary,
+      };
+      return formatUnifiedRecord(app, loan, appraisal, milestones);
     });
 
     return { loans, total, page, limit };
@@ -1176,6 +1313,249 @@ class LoanSnakeService {
       nextPayment: unpaid[0] || null,
       unpaidInstallments: unpaid,
       recentPayments: detail.repayments.slice(0, 5),
+    };
+  }
+
+  // ─── Per-Product Loan Document Checklist & Uploads ─────────────────
+  async _seedChecklistIfNeeded(application, organizationId) {
+    await ensureGovernanceTables();
+    if (!application?.id) return;
+    const existingCount = await safeScalar(
+      `SELECT COUNT(*) AS val FROM loan_application_documents WHERE application_id = ?`,
+      [application.id]
+    );
+    if (existingCount > 0) return;
+
+    const checklist = getProductDocumentChecklist({
+      code: application.product_code,
+      name: application.product_name,
+      required_documents: application.product_required_documents,
+    });
+
+    for (const item of checklist) {
+      await sequelize.query(
+        `INSERT INTO loan_application_documents (
+           id, organization_id, application_id, document_type, document_label, is_required, status, created_at
+         ) VALUES (?, ?, ?, ?, ?, ?, 'MISSING', NOW())`,
+        {
+          replacements: [
+            crypto.randomUUID(),
+            organizationId,
+            application.id,
+            item.type,
+            item.label,
+            item.required ? 1 : 0,
+          ],
+        }
+      );
+    }
+  }
+
+  async listDocuments(id, organizationId) {
+    await ensureGovernanceTables();
+    const { loan, application } = await resolveLoanOrApp(id, organizationId);
+    if (!application) throw new AppError('Loan application record not found.', 404);
+
+    await this._seedChecklistIfNeeded(application, organizationId);
+
+    const rows = await safeQuery(
+      `SELECT * FROM loan_application_documents
+       WHERE application_id = ? AND organization_id = ?
+       ORDER BY is_required DESC, created_at ASC`,
+      [application.id, organizationId]
+    );
+
+    const summary = {
+      total: rows.length,
+      required: rows.filter((d) => !!d.is_required).length,
+      complete: rows.filter((d) => d.status === 'COMPLETE').length,
+      uploaded: rows.filter((d) => d.status === 'UPLOADED').length,
+      missing: rows.filter((d) => d.status === 'MISSING').length,
+      returned: rows.filter((d) => d.status === 'RETURNED_FOR_CORRECTION').length,
+    };
+
+    return {
+      applicationId: application.id,
+      loanId: loan?.id || null,
+      memberId: application.member_id,
+      loanNumber: loan?.loan_number || application.application_number,
+      productName: application.product_name || 'Loan Product',
+      intakeChannel: application.intake_channel || 'STAFF_ASSISTED',
+      summary,
+      documents: rows.map((d) => ({
+        id: d.id,
+        applicationId: d.application_id,
+        documentType: d.document_type,
+        documentLabel: d.document_label,
+        isRequired: !!d.is_required,
+        status: d.status,
+        fileName: d.file_name || null,
+        mimeType: d.mime_type || null,
+        fileSize: d.file_size || null,
+        notes: d.notes || null,
+        returnReason: d.return_reason || null,
+        uploadedAt: d.uploaded_at || null,
+        reviewedAt: d.reviewed_at || null,
+        hasFile: !!d.stored_filename,
+      })),
+    };
+  }
+
+  async uploadDocument(id, organizationId, uploaderUser, { file, documentId, documentType, documentLabel, notes }) {
+    await ensureGovernanceTables();
+    if (!file) throw new AppError('Please attach a PDF, JPG, or PNG file.', 400);
+
+    const { application } = await resolveLoanOrApp(id, organizationId);
+    if (!application) throw new AppError('Loan application record not found.', 404);
+    await this._seedChecklistIfNeeded(application, organizationId);
+
+    const uploaderId = typeof uploaderUser === 'string' ? uploaderUser : uploaderUser?.id;
+    let targetDoc = null;
+    if (documentId) {
+      const rows = await safeQuery(
+        `SELECT * FROM loan_application_documents WHERE id = ? AND application_id = ? LIMIT 1`,
+        [documentId, application.id]
+      );
+      targetDoc = rows[0] || null;
+    } else if (documentType) {
+      const rows = await safeQuery(
+        `SELECT * FROM loan_application_documents WHERE application_id = ? AND UPPER(document_type) = UPPER(?) LIMIT 1`,
+        [application.id, documentType]
+      );
+      targetDoc = rows[0] || null;
+    }
+
+    let docId = targetDoc?.id || crypto.randomUUID();
+    if (targetDoc) {
+      await sequelize.query(
+        `UPDATE loan_application_documents
+         SET status = 'UPLOADED', file_name = ?, stored_filename = ?, mime_type = ?, file_size = ?,
+             notes = COALESCE(?, notes), return_reason = NULL, uploaded_by = ?, uploaded_at = NOW()
+         WHERE id = ?`,
+        {
+          replacements: [
+            file.originalname,
+            file.filename,
+            file.mimetype,
+            file.size,
+            notes || null,
+            uploaderId || null,
+            docId,
+          ],
+        }
+      );
+    } else {
+      const cleanType = String(documentType || 'SUPPORTING_DOC').toUpperCase().replace(/[^A-Z0-9_]/g, '_');
+      const cleanLabel = documentLabel || documentType || 'Additional Supporting Document';
+      await sequelize.query(
+        `INSERT INTO loan_application_documents (
+           id, organization_id, application_id, document_type, document_label, is_required,
+           status, file_name, stored_filename, mime_type, file_size, notes, uploaded_by, uploaded_at, created_at
+         ) VALUES (?, ?, ?, ?, ?, 0, 'UPLOADED', ?, ?, ?, ?, ?, ?, NOW(), NOW())`,
+        {
+          replacements: [
+            docId,
+            organizationId,
+            application.id,
+            cleanType,
+            cleanLabel,
+            file.originalname,
+            file.filename,
+            file.mimetype,
+            file.size,
+            notes || null,
+            uploaderId || null,
+          ],
+        }
+      );
+    }
+
+    await writeAudit(uploaderId, 'LOAN_DOCUMENT_UPLOADED', 'loan_application_documents', docId, null, {
+      applicationId: application.id,
+      fileName: file.originalname,
+      documentType: targetDoc?.document_type || documentType || 'SUPPORTING_DOC',
+    });
+
+    const [saved] = await safeQuery(`SELECT * FROM loan_application_documents WHERE id = ? LIMIT 1`, [docId]);
+    return {
+      id: saved.id,
+      applicationId: saved.application_id,
+      documentType: saved.document_type,
+      documentLabel: saved.document_label,
+      isRequired: !!saved.is_required,
+      status: saved.status,
+      fileName: saved.file_name,
+      hasFile: !!saved.stored_filename,
+      uploadedAt: saved.uploaded_at,
+    };
+  }
+
+  async reviewDocument(id, docId, organizationId, reviewerUser, { status, returnReason, notes }) {
+    await ensureGovernanceTables();
+    const { application } = await resolveLoanOrApp(id, organizationId);
+    if (!application) throw new AppError('Loan application record not found.', 404);
+
+    const [doc] = await safeQuery(
+      `SELECT * FROM loan_application_documents WHERE id = ? AND application_id = ? AND organization_id = ? LIMIT 1`,
+      [docId, application.id, organizationId]
+    );
+    if (!doc) throw new NotFoundError('Checklist document item not found.');
+
+    const reviewerId = typeof reviewerUser === 'string' ? reviewerUser : reviewerUser?.id;
+    const cleanReason = status === 'RETURNED_FOR_CORRECTION' ? String(returnReason || '').trim() : null;
+
+    await sequelize.query(
+      `UPDATE loan_application_documents
+       SET status = ?, return_reason = ?, notes = COALESCE(?, notes), reviewed_by = ?, reviewed_at = NOW()
+       WHERE id = ?`,
+      { replacements: [status, cleanReason, notes || null, reviewerId || null, docId] }
+    );
+
+    await writeAudit(reviewerId, 'LOAN_DOCUMENT_REVIEWED', 'loan_application_documents', docId, { status: doc.status }, {
+      applicationId: application.id,
+      status,
+      returnReason: cleanReason,
+    });
+
+    const [updated] = await safeQuery(`SELECT * FROM loan_application_documents WHERE id = ? LIMIT 1`, [docId]);
+    return {
+      id: updated.id,
+      applicationId: updated.application_id,
+      documentType: updated.document_type,
+      documentLabel: updated.document_label,
+      isRequired: !!updated.is_required,
+      status: updated.status,
+      fileName: updated.file_name,
+      returnReason: updated.return_reason,
+      notes: updated.notes,
+      hasFile: !!updated.stored_filename,
+      reviewedAt: updated.reviewed_at,
+    };
+  }
+
+  async getDocumentForDownload(id, docId, organizationId) {
+    await ensureGovernanceTables();
+    const { application } = await resolveLoanOrApp(id, organizationId);
+    if (!application) throw new AppError('Loan application record not found.', 404);
+
+    const [doc] = await safeQuery(
+      `SELECT * FROM loan_application_documents WHERE id = ? AND application_id = ? AND organization_id = ? LIMIT 1`,
+      [docId, application.id, organizationId]
+    );
+    if (!doc || !doc.stored_filename) {
+      throw new NotFoundError('Uploaded attachment not found for this checklist item.');
+    }
+
+    const filePath = path.join(LOAN_DOC_UPLOAD_DIR, doc.stored_filename);
+    if (!fs.existsSync(filePath)) {
+      throw new NotFoundError('Attachment file is missing on server storage.');
+    }
+
+    return {
+      memberId: application.member_id,
+      filePath,
+      fileName: doc.file_name || doc.stored_filename,
+      mimeType: doc.mime_type || 'application/octet-stream',
     };
   }
 }

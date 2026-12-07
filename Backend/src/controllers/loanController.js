@@ -27,8 +27,12 @@ class LoanController {
         const ownMemberId = await getActorMemberId(req);
         if (!ownMemberId) throw new ForbiddenError('No member profile linked to your account.');
         payload.memberId = ownMemberId;
-      } else if (!payload.memberId) {
-        throw new AppError('Member is required for loan application.', 400);
+        payload.intakeChannel = 'MEMBER_PORTAL';
+      } else {
+        if (!payload.memberId) {
+          throw new AppError('Member is required for loan application.', 400);
+        }
+        payload.intakeChannel = payload.intakeChannel === 'MEMBER_PORTAL' ? 'MEMBER_PORTAL' : 'STAFF_ASSISTED';
       }
       const loan = await loanService.apply(req.user.organizationId, req.user.branchId, payload, req.user);
       return createdResponse(res, { message: 'Loan application submitted successfully.', data: loan });
@@ -40,7 +44,9 @@ class LoanController {
       const ownMemberId = await getActorMemberId(req);
       if (!ownMemberId) return paginatedResponse(res, { data: [], total: 0, page: 1, limit: 20 });
       const result = await loanService.list(req.user.organizationId, { ...req.query, memberId: ownMemberId });
-      return paginatedResponse(res, { data: result.loans, total: result.total, page: result.page, limit: result.limit });
+      // Omit sensitive internal credit appraisal commentary from member portal payload
+      const memberSafeLoans = (result.loans || []).map(({ appraisal, ...safeLoan }) => safeLoan);
+      return paginatedResponse(res, { data: memberSafeLoans, total: result.total, page: result.page, limit: result.limit });
     } catch (err) { next(err); }
   }
 
@@ -63,7 +69,11 @@ class LoanController {
   async getById(req, res, next) {
     try {
       const loan = await loanService.getById(req.params.id, req.user.organizationId);
-      if (req.user.role === 'member') await assertMemberOwnership(req, loan.memberId);
+      if (req.user.role === 'member') {
+        await assertMemberOwnership(req, loan.memberId);
+        const { appraisal, ...memberSafeLoan } = loan;
+        return successResponse(res, { data: memberSafeLoan });
+      }
       return successResponse(res, { data: loan });
     } catch (err) { next(err); }
   }
@@ -222,6 +232,44 @@ class LoanController {
       const receipt = await loanService.getRepaymentReceipt(req.params.repaymentId, req.user.organizationId);
       if (req.user.role === 'member' && receipt.member?.id) await assertMemberOwnership(req, receipt.member.id);
       return successResponse(res, { data: receipt });
+    } catch (err) { next(err); }
+  }
+
+  async listDocuments(req, res, next) {
+    try {
+      const docs = await loanService.listDocuments(req.params.id, req.user.organizationId);
+      if (req.user.role === 'member') await assertMemberOwnership(req, docs.memberId);
+      return successResponse(res, { data: docs });
+    } catch (err) { next(err); }
+  }
+
+  async uploadDocument(req, res, next) {
+    try {
+      const loan = await loanService.getById(req.params.id, req.user.organizationId);
+      if (req.user.role === 'member') await assertMemberOwnership(req, loan.memberId);
+      const doc = await loanService.uploadDocument(req.params.id, req.user.organizationId, req.user, {
+        file: req.file,
+        documentId: req.body?.documentId,
+        documentType: req.body?.documentType,
+        documentLabel: req.body?.documentLabel,
+        notes: req.body?.notes,
+      });
+      return createdResponse(res, { message: 'Loan document uploaded.', data: doc });
+    } catch (err) { next(err); }
+  }
+
+  async reviewDocument(req, res, next) {
+    try {
+      const doc = await loanService.reviewDocument(req.params.id, req.params.docId, req.user.organizationId, req.user, req.body);
+      return successResponse(res, { message: 'Checklist document status updated.', data: doc });
+    } catch (err) { next(err); }
+  }
+
+  async downloadDocument(req, res, next) {
+    try {
+      const fileMeta = await loanService.getDocumentForDownload(req.params.id, req.params.docId, req.user.organizationId);
+      if (req.user.role === 'member') await assertMemberOwnership(req, fileMeta.memberId);
+      return res.download(fileMeta.filePath, fileMeta.fileName);
     } catch (err) { next(err); }
   }
 }

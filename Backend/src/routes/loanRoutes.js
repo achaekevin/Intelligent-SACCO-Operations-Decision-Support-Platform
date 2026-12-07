@@ -1,16 +1,42 @@
 import { Router } from 'express';
+import fs from 'fs';
+import path from 'path';
+import multer from 'multer';
 import loanController from '../controllers/loanController.js';
 import { authenticate, authorize, tenantIsolation, requireSelfOrRoles } from '../middlewares/auth.js';
 import validate from '../middlewares/validate.js';
 import { auditLog } from '../middlewares/auditLog.js';
 import { resolveMemberIdForUser } from '../utils/schemaHelper.js';
+import { LOAN_DOC_UPLOAD_DIR } from '../services/loanSnakeService.js';
 import {
   applyLoanSchema, approveLoanSchema, rejectLoanSchema,
   disburseLoanSchema, repayLoanSchema, addGuarantorSchema,
   loanListQuerySchema, guarantorListQuerySchema,
   assessLoanSchema, collateralSchema, followupSchema, restructureLoanSchema,
+  reviewDocumentSchema,
 } from '../validators/loanValidator.js';
 import { ROLES } from '../constants/index.js';
+
+const loanDocStorage = multer.diskStorage({
+  destination: (req, file, cb) => {
+    fs.mkdirSync(LOAN_DOC_UPLOAD_DIR, { recursive: true });
+    cb(null, LOAN_DOC_UPLOAD_DIR);
+  },
+  filename: (req, file, cb) => {
+    const ext = path.extname(file.originalname).toLowerCase();
+    cb(null, `loan-doc-${Date.now()}-${Math.round(Math.random() * 1e9)}${ext}`);
+  },
+});
+
+const loanDocUpload = multer({
+  storage: loanDocStorage,
+  limits: { fileSize: (parseInt(process.env.UPLOAD_MAX_SIZE_MB) || 5) * 1024 * 1024 },
+  fileFilter: (req, file, cb) => {
+    const allowed = /\.(jpeg|jpg|png|pdf)$/i;
+    if (allowed.test(path.extname(file.originalname))) return cb(null, true);
+    cb(new Error('Only JPEG, PNG, and PDF files are allowed.'));
+  },
+});
 
 const router = Router();
 router.use(authenticate, tenantIsolation);
@@ -61,6 +87,10 @@ router.post('/:id/assess',            authorize(...loanOfficers), validate(asses
 router.get('/:id/assessment-report',  loanController.getAssessmentReport);
 router.get('/:id/collateral',         loanController.listCollateral);
 router.post('/:id/collateral',        authorize(...loanOfficers), validate(collateralSchema), auditLog('collateral', 'loan'), loanController.addCollateral);
+router.get('/:id/documents',          loanController.listDocuments);
+router.post('/:id/documents',         authorize(...applicants), loanDocUpload.single('file'), auditLog('upload', 'loan_document'), loanController.uploadDocument);
+router.patch('/:id/documents/:docId', authorize(...loanOfficers), validate(reviewDocumentSchema), auditLog('review', 'loan_document'), loanController.reviewDocument);
+router.get('/:id/documents/:docId/download', loanController.downloadDocument);
 router.get('/:id/followups',          authorize(...loanOfficers), loanController.listFollowups);
 router.post('/:id/followups',         authorize(...loanOfficers), validate(followupSchema), auditLog('followup', 'loan'), loanController.addFollowup);
 router.post('/:id/restructure-recommend', authorize(...loanOfficers), validate(restructureLoanSchema), auditLog('restructure', 'loan'), loanController.recommendRestructure);

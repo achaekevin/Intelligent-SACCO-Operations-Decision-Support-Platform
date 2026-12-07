@@ -6,7 +6,7 @@ import {
 } from '../utils/helpers.js';
 import { LOAN_STATUSES, TRANSACTION_TYPES } from '../constants/index.js';
 import { getDbSchema, assertMakerChecker, safeQuery } from '../utils/schemaHelper.js';
-import loanSnakeService from './loanSnakeService.js';
+import loanSnakeService, { getProductDocumentChecklist } from './loanSnakeService.js';
 import emailService from './emailService.js';
 import logger from '../utils/logger.js';
 import { Op } from 'sequelize';
@@ -32,9 +32,14 @@ class LoanService {
         maxTermMonths: parseInt(p.max_duration_months || 60, 10),
         multiplierOfSavings: parseFloat(p.max_multiplier_of_savings || 3),
         penaltyRate: parseFloat(p.penalty_rate || 0),
+        requiredDocuments: getProductDocumentChecklist(p),
       }));
     }
-    return LoanProduct.findAll({ where: { organizationId, isActive: true }, order: [['name', 'ASC']] });
+    const products = await LoanProduct.findAll({ where: { organizationId, isActive: true }, order: [['name', 'ASC']] });
+    return products.map((p) => ({
+      ...(p.toJSON ? p.toJSON() : p),
+      requiredDocuments: getProductDocumentChecklist(p),
+    }));
   }
 
   // ─── Apply ──────────────────────────────────────────────────────
@@ -498,6 +503,30 @@ class LoanService {
     const schema = await getDbSchema();
     if (schema.isSnakeCase) return loanSnakeService.recommendRestructure(loanId, organizationId, officerUser, data);
     throw new AppError('Restructuring requires approval workflow table.', 400);
+  }
+
+  async listDocuments(loanId, organizationId) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) return loanSnakeService.listDocuments(loanId, organizationId);
+    return { applicationId: loanId, documents: [], summary: { total: 0, required: 0, complete: 0, uploaded: 0, missing: 0, returned: 0 } };
+  }
+
+  async uploadDocument(loanId, organizationId, uploaderUser, data) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) return loanSnakeService.uploadDocument(loanId, organizationId, uploaderUser, data);
+    throw new AppError('Loan documents require v2 schema.', 400);
+  }
+
+  async reviewDocument(loanId, docId, organizationId, reviewerUser, data) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) return loanSnakeService.reviewDocument(loanId, docId, organizationId, reviewerUser, data);
+    throw new AppError('Loan document review requires v2 schema.', 400);
+  }
+
+  async getDocumentForDownload(loanId, docId, organizationId) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) return loanSnakeService.getDocumentForDownload(loanId, docId, organizationId);
+    throw new AppError('Loan document download requires v2 schema.', 400);
   }
 
   async getStats(organizationId) {
