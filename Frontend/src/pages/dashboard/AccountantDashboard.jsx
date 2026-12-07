@@ -56,12 +56,24 @@ export default function AccountantDashboard() {
             Cash position monitoring, general ledger journals, liquidity ratios, and revenue analysis.
           </p>
         </div>
-        <div className="flex gap-2 shrink-0">
+        <div className="flex flex-wrap gap-2 shrink-0">
           <button
             onClick={() => navigate('/accounting/journals')}
             className="px-4 py-2 bg-[#FAF7F1] hover:bg-white text-[#493326] font-bold text-xs rounded-xl transition"
           >
-            Manage Journals
+            Journals &amp; Reversals
+          </button>
+          <button
+            onClick={() => navigate('/accounting/reconciliations')}
+            className="px-4 py-2 bg-[#79563F] hover:bg-[#614432] border border-[#D7BE9D]/40 text-[#FAF7F1] font-bold text-xs rounded-xl transition"
+          >
+            Bank / M-Pesa Recon
+          </button>
+          <button
+            onClick={() => navigate('/loans')}
+            className="px-4 py-2 bg-[#79563F] hover:bg-[#614432] border border-[#D7BE9D]/40 text-[#FAF7F1] font-bold text-xs rounded-xl transition"
+          >
+            Disburse Approved Loans
           </button>
           <button
             onClick={() => navigate('/accounting/trial-balance')}

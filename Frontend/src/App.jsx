@@ -60,6 +60,14 @@ import IncomeExpenses from './pages/accounting/IncomeExpenses'
 import TrialBalance from './pages/accounting/TrialBalance'
 import ProfitAndLoss from './pages/accounting/ProfitAndLoss'
 import BalanceSheet from './pages/accounting/BalanceSheet'
+import ReconciliationsPage from './pages/accounting/ReconciliationsPage'
+import FinancialPeriodsPage from './pages/accounting/FinancialPeriodsPage'
+import InterestVerificationPage from './pages/accounting/InterestVerificationPage'
+
+// Admin & Operations Governance
+import UsersAndRoles from './pages/admin/UsersAndRoles'
+import BackupsPage from './pages/admin/BackupsPage'
+import ComplaintsDesk from './pages/operations/ComplaintsDesk'
 
 // Reports
 import ReportsHub from './pages/reports/ReportsHub'
@@ -87,6 +95,8 @@ import MemberSavings from './pages/member-portal/MemberSavings'
 import MemberLoans from './pages/member-portal/MemberLoans'
 import MemberTransactions from './pages/member-portal/MemberTransactions'
 import MemberStatements from './pages/member-portal/MemberStatements'
+import MemberProducts from './pages/member-portal/MemberProducts'
+import MemberSupport from './pages/member-portal/MemberSupport'
 
 // Public pages
 import LandingPage from './pages/public/LandingPage'
@@ -158,18 +168,18 @@ function App() {
         <Route path="/branches/:id/edit" element={<ProtectedRoute allowedRoles={ROUTE_ACCESS.branches}><EditBranch /></ProtectedRoute>} />
 
         <Route path="/savings" element={<ProtectedRoute allowedRoles={ROUTE_ACCESS.savings}><SavingsAccounts /></ProtectedRoute>} />
-        <Route path="/savings/deposit" element={<ProtectedRoute allowedRoles={ROUTE_ACCESS.savings}><DepositManagement /></ProtectedRoute>} />
-        <Route path="/savings/transfer" element={<ProtectedRoute allowedRoles={ROUTE_ACCESS.savings}><FundTransfer /></ProtectedRoute>} />
+        <Route path="/savings/deposit" element={<ProtectedRoute allowedRoles={ROUTE_ACCESS.savingsCounter}><DepositManagement /></ProtectedRoute>} />
+        <Route path="/savings/transfer" element={<ProtectedRoute allowedRoles={ROUTE_ACCESS.savingsCounter}><FundTransfer /></ProtectedRoute>} />
         <Route path="/savings/accounts/:id" element={<ProtectedRoute allowedRoles={ROUTE_ACCESS.savings}><AccountDetails /></ProtectedRoute>} />
-        <Route path="/savings/deposits" element={<ProtectedRoute allowedRoles={ROUTE_ACCESS.savings}><Deposits /></ProtectedRoute>} />
-        <Route path="/savings/withdrawals" element={<ProtectedRoute allowedRoles={ROUTE_ACCESS.savings}><Withdrawals /></ProtectedRoute>} />
+        <Route path="/savings/deposits" element={<ProtectedRoute allowedRoles={ROUTE_ACCESS.savingsCounter}><Deposits /></ProtectedRoute>} />
+        <Route path="/savings/withdrawals" element={<ProtectedRoute allowedRoles={ROUTE_ACCESS.savingsCounter}><Withdrawals /></ProtectedRoute>} />
         <Route path="/savings/fixed-deposits" element={<ProtectedRoute allowedRoles={ROUTE_ACCESS.savings}><FixedDeposits /></ProtectedRoute>} />
         <Route path="/savings/share-capital" element={<ProtectedRoute allowedRoles={ROUTE_ACCESS.savings}><ShareCapital /></ProtectedRoute>} />
 
         <Route path="/loans" element={<ProtectedRoute allowedRoles={ROUTE_ACCESS.loans}><LoanList /></ProtectedRoute>} />
-        <Route path="/loans/apply" element={<ProtectedRoute allowedRoles={ROUTE_ACCESS.loans}><LoanApplication /></ProtectedRoute>} />
+        <Route path="/loans/apply" element={<ProtectedRoute allowedRoles={ROUTE_ACCESS.loanCreate}><LoanApplication /></ProtectedRoute>} />
         <Route path="/loans/repayment" element={<ProtectedRoute allowedRoles={ROUTE_ACCESS.loanFinancials}><LoanRepayment /></ProtectedRoute>} />
-        <Route path="/loans/guarantors" element={<ProtectedRoute allowedRoles={ROUTE_ACCESS.loans}><GuarantorList /></ProtectedRoute>} />
+        <Route path="/loans/guarantors" element={<ProtectedRoute allowedRoles={ROUTE_ACCESS.loanCreate}><GuarantorList /></ProtectedRoute>} />
         <Route path="/loans/:id" element={<ProtectedRoute allowedRoles={ROUTE_ACCESS.loans}><LoanDetail /></ProtectedRoute>} />
 
         <Route path="/transactions" element={<ProtectedRoute allowedRoles={ROUTE_ACCESS.transactions}><TransactionList /></ProtectedRoute>} />
@@ -178,9 +188,16 @@ function App() {
         <Route path="/accounting/journals" element={<ProtectedRoute allowedRoles={ROUTE_ACCESS.accounting}><Journals /></ProtectedRoute>} />
         <Route path="/accounting/ledgers" element={<ProtectedRoute allowedRoles={ROUTE_ACCESS.accounting}><Ledgers /></ProtectedRoute>} />
         <Route path="/accounting/income-expenses" element={<ProtectedRoute allowedRoles={ROUTE_ACCESS.accounting}><IncomeExpenses /></ProtectedRoute>} />
+        <Route path="/accounting/reconciliations" element={<ProtectedRoute allowedRoles={ROUTE_ACCESS.accounting}><ReconciliationsPage /></ProtectedRoute>} />
+        <Route path="/accounting/periods" element={<ProtectedRoute allowedRoles={ROUTE_ACCESS.accounting}><FinancialPeriodsPage /></ProtectedRoute>} />
+        <Route path="/accounting/interest-verification" element={<ProtectedRoute allowedRoles={ROUTE_ACCESS.accounting}><InterestVerificationPage /></ProtectedRoute>} />
         <Route path="/accounting/trial-balance" element={<ProtectedRoute allowedRoles={ROUTE_ACCESS.accounting}><TrialBalance /></ProtectedRoute>} />
         <Route path="/accounting/profit-and-loss" element={<ProtectedRoute allowedRoles={ROUTE_ACCESS.accounting}><ProfitAndLoss /></ProtectedRoute>} />
         <Route path="/accounting/balance-sheet" element={<ProtectedRoute allowedRoles={ROUTE_ACCESS.accounting}><BalanceSheet /></ProtectedRoute>} />
+
+        <Route path="/users" element={<ProtectedRoute allowedRoles={ROUTE_ACCESS.staffAdmin}><UsersAndRoles /></ProtectedRoute>} />
+        <Route path="/admin/backups" element={<ProtectedRoute allowedRoles={ROUTE_ACCESS.staffAdmin}><BackupsPage /></ProtectedRoute>} />
+        <Route path="/operations/complaints" element={<ProtectedRoute allowedRoles={ROUTE_ACCESS.managerOps}><ComplaintsDesk /></ProtectedRoute>} />
 
         <Route path="/reports" element={<ProtectedRoute allowedRoles={ROUTE_ACCESS.reports}><ReportsHub /></ProtectedRoute>} />
 
@@ -210,8 +227,10 @@ function App() {
         <Route path="/portal" element={<MemberOverview />} />
         <Route path="/portal/savings" element={<MemberSavings />} />
         <Route path="/portal/loans" element={<MemberLoans />} />
+        <Route path="/portal/products" element={<MemberProducts />} />
         <Route path="/portal/transactions" element={<MemberTransactions />} />
         <Route path="/portal/statements" element={<MemberStatements />} />
+        <Route path="/portal/support" element={<MemberSupport />} />
         <Route path="/portal/notifications" element={<Notifications />} />
         <Route path="/portal/profile" element={<Profile />} />
       </Route>

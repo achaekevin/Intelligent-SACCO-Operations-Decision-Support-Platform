@@ -11,15 +11,14 @@ const ProtectedRoute = ({ children, allowedRoles }) => {
   }
 
   const roleLower = (user?.role || '').toLowerCase()
-  const isAdmin = ['sacco_admin', 'admin', 'system_admin', 'super_admin', 'system administrator'].includes(roleLower)
 
   // Members are routed to the member portal, not the staff dashboard
   if (roleLower === ROLES.MEMBER && !location.pathname.startsWith('/portal')) {
     return <Navigate to="/portal" replace />
   }
 
-  // Admins always have access to all staff dashboard routes
-  if (allowedRoles && !allowedRoles.includes(user?.role) && !allowedRoles.includes(roleLower) && !isAdmin) {
+  // Enforce explicit per-route allowedRoles
+  if (allowedRoles && !allowedRoles.includes(user?.role) && !allowedRoles.includes(roleLower)) {
     return <Navigate to="/unauthorized" replace />
   }
 
