@@ -1,6 +1,17 @@
 import { Router } from 'express';
 import { authenticate, authorize, tenantIsolation } from '../middlewares/auth.js';
 import { auditLog } from '../middlewares/auditLog.js';
+import validate from '../middlewares/validate.js';
+import { sanitizeTextFields } from '../utils/security.js';
+import {
+  createAccountSchema,
+  createJournalEntrySchema,
+  reverseJournalEntrySchema,
+  incomeExpenseSchema,
+  createReconciliationSchema,
+  createPeriodSchema,
+  closePeriodSchema,
+} from '../validators/operationsValidator.js';
 import { ROLES } from '../constants/index.js';
 import { Account, JournalEntry, JournalLine } from '../models/index.js';
 import { getDbSchema } from '../utils/schemaHelper.js';
@@ -30,7 +41,7 @@ router.get('/accounts', authorize(...accountants), async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-router.post('/accounts', authorize(...accountantsOnly), auditLog('create', 'account'), async (req, res, next) => {
+router.post('/accounts', authorize(...accountantsOnly), validate(createAccountSchema), sanitizeTextFields(['name', 'accountName', 'description']), auditLog('create', 'account'), async (req, res, next) => {
   try {
     const schema = await getDbSchema();
     if (schema.isSnakeCase) {
@@ -93,7 +104,7 @@ router.get('/journal-entries', authorize(...accountants), async (req, res, next)
   } catch (err) { next(err); }
 });
 
-router.post('/journal-entries', authorize(...accountants), auditLog('create', 'journal_entry'), async (req, res, next) => {
+router.post('/journal-entries', authorize(...accountants), validate(createJournalEntrySchema), sanitizeTextFields(['description', 'narration']), auditLog('create', 'journal_entry'), async (req, res, next) => {
   try {
     const entry = await accountingService.post({
       organizationId: req.user.organizationId,
@@ -119,7 +130,7 @@ router.put('/journal-entries/:id', authorize(...accountants), blockMutation);
 router.patch('/journal-entries/:id', authorize(...accountants), blockMutation);
 router.delete('/journal-entries/:id', authorize(...accountants), blockMutation);
 
-router.post('/journal-entries/:id/reverse', authorize(...accountants), auditLog('reverse', 'journal_entry'), async (req, res, next) => {
+router.post('/journal-entries/:id/reverse', authorize(...accountants), validate(reverseJournalEntrySchema), sanitizeTextFields(['reason']), auditLog('reverse', 'journal_entry'), async (req, res, next) => {
   try {
     const reversal = await accountingSnakeService.reverseJournal(
       req.params.id,
@@ -164,7 +175,7 @@ router.get('/income-expenses', authorize(...accountants), async (req, res, next)
   } catch (err) { next(err); }
 });
 
-router.post('/income-expenses', authorize(...accountants), auditLog('create', 'income_expense'), async (req, res, next) => {
+router.post('/income-expenses', authorize(...accountants), validate(incomeExpenseSchema), sanitizeTextFields(['party', 'receivedFrom', 'paidTo', 'description']), auditLog('create', 'income_expense'), async (req, res, next) => {
   try {
     const record = await accountingSnakeService.recordIncomeOrExpense(req.user.organizationId, req.user, req.body);
     return createdResponse(res, { message: `${req.body.kind || 'Record'} posted successfully.`, data: record });
@@ -178,7 +189,7 @@ router.get('/reconciliations', authorize(...accountants), async (req, res, next)
   } catch (err) { next(err); }
 });
 
-router.post('/reconciliations', authorize(...accountants), auditLog('create', 'reconciliation'), async (req, res, next) => {
+router.post('/reconciliations', authorize(...accountants), validate(createReconciliationSchema), sanitizeTextFields(['varianceNotes', 'notes']), auditLog('create', 'reconciliation'), async (req, res, next) => {
   try {
     const data = await accountingSnakeService.createReconciliation(req.user.organizationId, req.user, req.body);
     return createdResponse(res, { message: 'Reconciliation recorded.', data });
@@ -199,14 +210,14 @@ router.get('/periods', authorize(...accountants), async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-router.post('/periods', authorize(...accountants), auditLog('create', 'financial_period'), async (req, res, next) => {
+router.post('/periods', authorize(...accountants), validate(createPeriodSchema), sanitizeTextFields(['periodName']), auditLog('create', 'financial_period'), async (req, res, next) => {
   try {
     const data = await accountingSnakeService.createPeriod(req.user.organizationId, req.body);
     return createdResponse(res, { message: 'Financial period opened.', data });
   } catch (err) { next(err); }
 });
 
-router.post('/periods/:id/close', authorize(...accountants), auditLog('close', 'financial_period'), async (req, res, next) => {
+router.post('/periods/:id/close', authorize(...accountants), validate(closePeriodSchema), sanitizeTextFields(['closingNotes']), auditLog('close', 'financial_period'), async (req, res, next) => {
   try {
     const data = await accountingSnakeService.closePeriod(req.params.id, req.user.organizationId, req.user, req.body.closingNotes);
     return successResponse(res, { message: 'Financial period closed.', data });

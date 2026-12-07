@@ -3,6 +3,14 @@ import crypto from 'crypto';
 import { sequelize } from '../models/index.js';
 import { authenticate, authorize, tenantIsolation } from '../middlewares/auth.js';
 import { auditLog } from '../middlewares/auditLog.js';
+import validate from '../middlewares/validate.js';
+import { sanitizeTextFields } from '../utils/security.js';
+import {
+  approvalDecisionSchema,
+  createTicketSchema,
+  updateTicketSchema,
+  createAnnouncementSchema,
+} from '../validators/operationsValidator.js';
 import { successResponse, createdResponse } from '../utils/response.js';
 import { ROLES } from '../constants/index.js';
 import {
@@ -28,7 +36,7 @@ router.get('/approvals', authorize(...managersAndAdmin), async (req, res, next) 
   } catch (err) { next(err); }
 });
 
-router.post('/approvals/:id/decide', authorize(...managersAndAdmin), auditLog('approve', 'approval_request'), async (req, res, next) => {
+router.post('/approvals/:id/decide', authorize(...managersAndAdmin), validate(approvalDecisionSchema), sanitizeTextFields(['decisionNotes']), auditLog('approve', 'approval_request'), async (req, res, next) => {
   try {
     const { decision, decisionNotes } = req.body;
     if (!['APPROVED', 'REJECTED', 'RETURNED'].includes(String(decision || '').toUpperCase())) {
@@ -164,7 +172,7 @@ router.get('/tickets', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-router.post('/tickets', auditLog('create', 'support_ticket'), async (req, res, next) => {
+router.post('/tickets', validate(createTicketSchema), sanitizeTextFields(['subject', 'description']), auditLog('create', 'support_ticket'), async (req, res, next) => {
   try {
     await ensureGovernanceTables();
     const { category = 'GENERAL', subject, description, priority = 'MEDIUM' } = req.body;
@@ -199,7 +207,7 @@ router.post('/tickets', auditLog('create', 'support_ticket'), async (req, res, n
   } catch (err) { next(err); }
 });
 
-router.patch('/tickets/:id', authorize(...managersAndAdmin, ROLES.LOAN_OFFICER), auditLog('update', 'support_ticket'), async (req, res, next) => {
+router.patch('/tickets/:id', authorize(...managersAndAdmin, ROLES.LOAN_OFFICER), validate(updateTicketSchema), sanitizeTextFields(['resolutionNotes']), auditLog('update', 'support_ticket'), async (req, res, next) => {
   try {
     const [ticket] = await safeQuery(
       `SELECT * FROM support_tickets WHERE id = ? AND organization_id = ? LIMIT 1`,
@@ -240,7 +248,7 @@ router.get('/announcements', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-router.post('/announcements', authorize(...managersAndAdmin), auditLog('create', 'announcement'), async (req, res, next) => {
+router.post('/announcements', authorize(...managersAndAdmin), validate(createAnnouncementSchema), sanitizeTextFields(['title', 'message']), auditLog('create', 'announcement'), async (req, res, next) => {
   try {
     await ensureGovernanceTables();
     const { title, message, audience = 'ALL', priority = 'NORMAL' } = req.body;

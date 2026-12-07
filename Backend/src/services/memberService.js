@@ -4,6 +4,7 @@ import { NotFoundError, ConflictError, AppError } from '../utils/errors.js';
 import { generateMemberNumber, generateAccountNumber, getPagination, getOrderClause } from '../utils/helpers.js';
 import { SAVINGS_ACCOUNT_TYPES, MEMBER_STATUSES, ROLES } from '../constants/index.js';
 import { getDbSchema } from '../utils/schemaHelper.js';
+import { generateSecureTempPassword } from '../utils/security.js';
 import memberSnakeService from './memberSnakeService.js';
 import emailService from './emailService.js';
 import logger from '../utils/logger.js';
@@ -173,8 +174,8 @@ class MemberService {
           transaction: t
         });
 
-        // Generate temporary password (format: FirstName@1234)
-        tempPassword = `${data.firstName}@${Math.floor(1000 + Math.random() * 9000)}`;
+        // Generate cryptographically strong temporary password
+        tempPassword = generateSecureTempPassword(12);
 
         // Create user account (inactive until member is activated)
         await User.create({
@@ -319,13 +320,24 @@ class MemberService {
     const member = await memberRepository.findOne({ where: { id, organizationId } });
     if (!member) throw new NotFoundError('Member not found.');
 
+    // Strict allowlist to prevent mass assignment of status, balance, or tenant ownership
+    const allowedFields = [
+      'firstName', 'lastName', 'otherNames', 'email', 'phone', 'alternativePhone',
+      'occupation', 'employer', 'monthlyIncome', 'address', 'county', 'subCounty',
+      'town', 'postalAddress', 'notes',
+    ];
+    const filteredData = {};
+    for (const field of allowedFields) {
+      if (data[field] !== undefined) filteredData[field] = data[field];
+    }
+
     // Prevent changing to a phone that belongs to another member
-    if (data.phone && data.phone !== member.phone) {
-      const exists = await memberRepository.findByPhone(data.phone, organizationId);
+    if (filteredData.phone && filteredData.phone !== member.phone) {
+      const exists = await memberRepository.findByPhone(filteredData.phone, organizationId);
       if (exists && exists.id !== id) throw new ConflictError('Phone number already used by another member.');
     }
 
-    await member.update(data);
+    await member.update(filteredData);
     return this.getById(id, organizationId);
   }
 

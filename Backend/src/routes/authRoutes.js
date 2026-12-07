@@ -4,6 +4,7 @@ import { authenticate } from '../middlewares/auth.js';
 import validate from '../middlewares/validate.js';
 import { auditLog } from '../middlewares/auditLog.js';
 import authRateLimiter from '../middlewares/rateLimit.js';
+import { honeypotGuard, sanitizeTextFields } from '../utils/security.js';
 import {
   registerOrgSchema, loginSchema, forgotPasswordSchema,
   resetPasswordSchema, changePasswordSchema, verifyEmailSchema,
@@ -48,7 +49,7 @@ router.use(authRateLimiter);
  *       201: { description: Organization registered successfully }
  *       409: { description: Duplicate email or code }
  */
-router.post('/register', validate(registerOrgSchema), auditLog('register', 'auth'), authController.register);
+router.post('/register', honeypotGuard(['_gotcha', 'companyWebsite']), validate(registerOrgSchema), sanitizeTextFields(['orgName', 'orgCode', 'adminFirstName', 'adminLastName']), auditLog('register', 'auth'), authController.register);
 
 /**
  * @swagger
@@ -70,7 +71,7 @@ router.post('/register', validate(registerOrgSchema), auditLog('register', 'auth
  *       200: { description: Login successful, returns access + refresh tokens }
  *       401: { description: Invalid credentials or account locked }
  */
-router.post('/login', validate(loginSchema), auditLog('login', 'auth'), authController.login);
+router.post('/login', honeypotGuard(['_gotcha', 'companyWebsite']), validate(loginSchema), auditLog('login', 'auth'), authController.login);
 
 /**
  * @swagger
@@ -130,7 +131,7 @@ router.post('/resend-verification', authenticate, authController.resendVerificat
  *     summary: Request password reset email
  *     tags: [Auth]
  */
-router.post('/forgot-password', validate(forgotPasswordSchema), authController.forgotPassword);
+router.post('/forgot-password', honeypotGuard(['_gotcha', 'companyWebsite']), validate(forgotPasswordSchema), authController.forgotPassword);
 
 /**
  * @swagger

@@ -2,7 +2,13 @@ import { Router } from 'express';
 import organizationController from '../controllers/organizationController.js';
 import { authenticate, authorize, tenantIsolation } from '../middlewares/auth.js';
 import { auditLog } from '../middlewares/auditLog.js';
+import validate from '../middlewares/validate.js';
 import authRateLimiter from '../middlewares/rateLimit.js';
+import { honeypotGuard, sanitizeTextFields } from '../utils/security.js';
+import {
+  registerOrganizationSchema, updateOrganizationSchema,
+  updateOrganizationStatusSchema, updateOrganizationSettingsSchema,
+} from '../validators/organizationValidator.js';
 import { ROLES } from '../constants/index.js';
 
 const router = Router();
@@ -38,7 +44,14 @@ const router = Router();
  *               adminPhone: { type: string }
  *               adminPassword: { type: string }
  */
-router.post('/register', authRateLimiter, organizationController.register);
+router.post(
+  '/register',
+  authRateLimiter,
+  honeypotGuard(['_gotcha', 'companyWebsite']),
+  validate(registerOrganizationSchema),
+  sanitizeTextFields(['name', 'address', 'adminFirstName', 'adminLastName']),
+  organizationController.register
+);
 
 /**
  * @swagger
@@ -114,6 +127,7 @@ router.patch('/me/settings',
   authenticate,
   tenantIsolation,
   authorize(ROLES.SACCO_ADMIN),
+  validate(updateOrganizationSettingsSchema),
   auditLog('update', 'organization'),
   organizationController.updateSettings,
 );
@@ -130,6 +144,8 @@ router.put('/me',
   authenticate,
   tenantIsolation,
   authorize(ROLES.SACCO_ADMIN),
+  validate(updateOrganizationSchema),
+  sanitizeTextFields(['name', 'address']),
   auditLog('update', 'organization'),
   organizationController.update,
 );
@@ -159,6 +175,8 @@ router.get('/:id',
 router.put('/:id',
   authenticate,
   authorize(ROLES.SACCO_ADMIN),
+  validate(updateOrganizationSchema),
+  sanitizeTextFields(['name', 'address']),
   auditLog('update', 'organization'),
   organizationController.update,
 );
@@ -182,6 +200,7 @@ router.put('/:id',
 router.patch('/:id/status',
   authenticate,
   authorize(ROLES.SACCO_ADMIN),
+  validate(updateOrganizationStatusSchema),
   auditLog('update', 'organization'),
   organizationController.updateStatus,
 );

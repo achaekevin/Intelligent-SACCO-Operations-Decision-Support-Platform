@@ -6,6 +6,9 @@ import { auditLog } from '../middlewares/auditLog.js';
 import { successResponse, createdResponse } from '../utils/response.js';
 import { ROLES } from '../constants/index.js';
 import { getDbSchema, safeQuery, safeScalar, ensureGovernanceTables } from '../utils/schemaHelper.js';
+import validate from '../middlewares/validate.js';
+import { sanitizeTextFields } from '../utils/security.js';
+import { adminSettingsSchema, backupCreateSchema, workflowUpdateSchema } from '../validators/operationsValidator.js';
 import { AppError, NotFoundError, ForbiddenError } from '../utils/errors.js';
 
 const router = Router();
@@ -110,7 +113,7 @@ router.get('/settings', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-router.put('/settings', auditLog('update', 'organization_settings'), async (req, res, next) => {
+router.put('/settings', validate(adminSettingsSchema), auditLog('update', 'organization_settings'), async (req, res, next) => {
   try {
     await ensureGovernanceTables();
     const schema = await getDbSchema();
@@ -302,28 +305,36 @@ router.patch('/products/loans/:id', auditLog('update', 'loan_product'), async (r
 // ─── Security Activity Monitoring ─────────────────────────────────────────────
 router.get('/security-summary', async (req, res, next) => {
   try {
+    const orgId = req.user.organizationId;
     const loginHistory = await safeQuery(
       `SELECT lh.id, lh.login_status, lh.ip_address, lh.failure_reason, lh.created_at,
               u.email, u.first_name, u.last_name
        FROM login_history lh
-       LEFT JOIN users u ON u.id = lh.user_id
-       ORDER BY lh.created_at DESC LIMIT 50`
+       INNER JOIN users u ON u.id = lh.user_id
+       WHERE u.organization_id = ?
+       ORDER BY lh.created_at DESC LIMIT 50`,
+      [orgId]
     );
     const failed24h = await safeScalar(
-      `SELECT COUNT(*) AS total FROM login_history WHERE login_status = 'FAILED' AND created_at >= DATE_SUB(NOW(), INTERVAL 24 HOUR)`
+      `SELECT COUNT(*) AS total FROM login_history lh INNER JOIN users u ON u.id = lh.user_id
+       WHERE u.organization_id = ? AND lh.login_status = 'FAILED' AND lh.created_at >= DATE_SUB(NOW(), INTERVAL 24 HOUR)`,
+      [orgId]
     );
     const accessDenied24h = await safeScalar(
-      `SELECT COUNT(*) AS total FROM audit_logs WHERE action = 'access_denied' AND created_at >= DATE_SUB(NOW(), INTERVAL 24 HOUR)`
+      `SELECT COUNT(*) AS total FROM audit_logs al INNER JOIN users u ON u.id = al.user_id
+       WHERE u.organization_id = ? AND al.action = 'access_denied' AND al.created_at >= DATE_SUB(NOW(), INTERVAL 24 HOUR)`,
+      [orgId]
     );
     const lockedUsers = await safeScalar(
       `SELECT COUNT(*) AS total FROM users WHERE organization_id = ? AND status IN ('LOCKED','INACTIVE')`,
-      [req.user.organizationId]
+      [orgId]
     );
     const recentDenied = await safeQuery(
       `SELECT al.id, al.action, al.entity_name, al.new_values, al.ip_address, al.created_at, u.email
-       FROM audit_logs al LEFT JOIN users u ON u.id = al.user_id
-       WHERE al.action IN ('access_denied','login_failed')
-       ORDER BY al.created_at DESC LIMIT 25`
+       FROM audit_logs al INNER JOIN users u ON u.id = al.user_id
+       WHERE u.organization_id = ? AND al.action IN ('access_denied','login_failed')
+       ORDER BY al.created_at DESC LIMIT 25`,
+      [orgId]
     );
     return successResponse(res, {
       data: {
@@ -349,7 +360,7 @@ router.get('/backups', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-router.post('/backups', auditLog('create', 'backup'), async (req, res, next) => {
+router.post('/backups', validate(backupCreateSchema), sanitizeTextFields(['notes']), auditLog('create', 'backup'), async (req, res, next) => {
   try {
     await ensureGovernanceTables();
     const orgId = req.user.organizationId;
@@ -359,10 +370,10 @@ router.post('/backups', auditLog('create', 'backup'), async (req, res, next) => 
       savingsAccounts: await safeScalar(`SELECT COUNT(*) AS total FROM savings_accounts sa JOIN members m ON m.id = sa.member_id WHERE m.organization_id = ?`, [orgId]),
       loans: await safeScalar(`SELECT COUNT(*) AS total FROM loans l JOIN members m ON m.id = l.member_id WHERE m.organization_id = ?`, [orgId]),
       journalEntries: await safeScalar(`SELECT COUNT(*) AS total FROM journal_entries WHERE organization_id = ?`, [orgId]),
-      auditLogs: await safeScalar(`SELECT COUNT(*) AS total FROM audit_logs`),
+      auditLogs: await safeScalar(`SELECT COUNT(*) AS total FROM audit_logs al INNER JOIN users u ON u.id = al.user_id WHERE u.organization_id = ?`, [orgId]),
     };
     const id = crypto.randomUUID();
-    const ref = `BKP-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${String(Math.floor(1000 + Math.random() * 9000))}`;
+    const ref = `BKP-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${String(crypto.randomInt(1000, 10000))}`;
     const fileName = `${ref.toLowerCase()}.json`;
 
     await sequelize.query(
@@ -428,7 +439,7 @@ router.get('/workflows', async (req, res, next) => {
   } catch (err) { next(err); }
 });
 
-router.patch('/workflows/:id', auditLog('update', 'workflow'), async (req, res, next) => {
+router.patch('/workflows/:id', validate(workflowUpdateSchema), sanitizeTextFields(['name']), auditLog('update', 'workflow'), async (req, res, next) => {
   try {
     const { isActive, name } = req.body;
     const [wf] = await safeQuery(`SELECT * FROM workflows WHERE id = ? LIMIT 1`, [req.params.id]);
