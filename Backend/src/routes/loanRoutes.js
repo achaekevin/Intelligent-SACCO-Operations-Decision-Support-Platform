@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import crypto from 'crypto';
 import fs from 'fs';
 import path from 'path';
 import multer from 'multer';
@@ -7,6 +8,7 @@ import { authenticate, authorize, tenantIsolation, requireSelfOrRoles } from '..
 import validate from '../middlewares/validate.js';
 import { auditLog } from '../middlewares/auditLog.js';
 import { resolveMemberIdForUser } from '../utils/schemaHelper.js';
+import { verifyUploadedFilesMiddleware } from '../utils/security.js';
 import { LOAN_DOC_UPLOAD_DIR } from '../services/loanSnakeService.js';
 import {
   applyLoanSchema, approveLoanSchema, rejectLoanSchema,
@@ -17,14 +19,21 @@ import {
 } from '../validators/loanValidator.js';
 import { ROLES } from '../constants/index.js';
 
+const LOAN_DOC_MIME_TO_EXT = {
+  'image/jpeg': '.jpg',
+  'image/jpg': '.jpg',
+  'image/png': '.png',
+  'application/pdf': '.pdf',
+};
+
 const loanDocStorage = multer.diskStorage({
   destination: (req, file, cb) => {
     fs.mkdirSync(LOAN_DOC_UPLOAD_DIR, { recursive: true });
     cb(null, LOAN_DOC_UPLOAD_DIR);
   },
   filename: (req, file, cb) => {
-    const ext = path.extname(file.originalname).toLowerCase();
-    cb(null, `loan-doc-${Date.now()}-${Math.round(Math.random() * 1e9)}${ext}`);
+    const safeExt = LOAN_DOC_MIME_TO_EXT[file.mimetype] || '.bin';
+    cb(null, `loan-doc-${Date.now()}-${crypto.randomUUID()}${safeExt}`);
   },
 });
 
@@ -33,8 +42,9 @@ const loanDocUpload = multer({
   limits: { fileSize: (parseInt(process.env.UPLOAD_MAX_SIZE_MB) || 5) * 1024 * 1024 },
   fileFilter: (req, file, cb) => {
     const allowed = /\.(jpeg|jpg|png|pdf)$/i;
-    if (allowed.test(path.extname(file.originalname))) return cb(null, true);
-    cb(new Error('Only JPEG, PNG, and PDF files are allowed.'));
+    const validMime = Object.prototype.hasOwnProperty.call(LOAN_DOC_MIME_TO_EXT, file.mimetype);
+    if (allowed.test(path.extname(file.originalname || '')) && validMime) return cb(null, true);
+    cb(new Error('Only verified JPEG, PNG, and PDF files are allowed.'));
   },
 });
 
@@ -88,7 +98,7 @@ router.get('/:id/assessment-report',  loanController.getAssessmentReport);
 router.get('/:id/collateral',         loanController.listCollateral);
 router.post('/:id/collateral',        authorize(...loanOfficers), validate(collateralSchema), auditLog('collateral', 'loan'), loanController.addCollateral);
 router.get('/:id/documents',          loanController.listDocuments);
-router.post('/:id/documents',         authorize(...applicants), loanDocUpload.single('file'), auditLog('upload', 'loan_document'), loanController.uploadDocument);
+router.post('/:id/documents',         authorize(...applicants), loanDocUpload.single('file'), verifyUploadedFilesMiddleware(['image/jpeg', 'image/png', 'application/pdf']), auditLog('upload', 'loan_document'), loanController.uploadDocument);
 router.patch('/:id/documents/:docId', authorize(...loanOfficers), validate(reviewDocumentSchema), auditLog('review', 'loan_document'), loanController.reviewDocument);
 router.get('/:id/documents/:docId/download', loanController.downloadDocument);
 router.get('/:id/followups',          authorize(...loanOfficers), loanController.listFollowups);

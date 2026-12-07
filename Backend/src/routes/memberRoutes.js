@@ -1,4 +1,6 @@
 import { Router } from 'express';
+import crypto from 'crypto';
+import fs from 'fs';
 import multer from 'multer';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -8,18 +10,34 @@ import validate from '../middlewares/validate.js';
 import { auditLog } from '../middlewares/auditLog.js';
 import authRateLimiter from '../middlewares/rateLimit.js';
 import {
-  registerMemberSchema, updateMemberSchema,
+  honeypotGuard,
+  sanitizeTextFields,
+  verifyUploadedFilesMiddleware,
+} from '../utils/security.js';
+import {
+  registerMemberSchema, updateMemberSchema, selfRegisterMemberSchema,
   addNextOfKinSchema, suspendMemberSchema, memberListQuerySchema,
 } from '../validators/memberValidator.js';
 import { ROLES } from '../constants/index.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const MEMBER_DOC_UPLOAD_DIR = path.join(__dirname, '../../uploads/documents');
+
+const MIME_TO_EXT = {
+  'image/jpeg': '.jpg',
+  'image/jpg': '.jpg',
+  'image/png': '.png',
+  'application/pdf': '.pdf',
+};
 
 const storage = multer.diskStorage({
-  destination: path.join(__dirname, '../../uploads/documents'),
+  destination: (req, file, cb) => {
+    fs.mkdirSync(MEMBER_DOC_UPLOAD_DIR, { recursive: true });
+    cb(null, MEMBER_DOC_UPLOAD_DIR);
+  },
   filename: (req, file, cb) => {
-    const ext = path.extname(file.originalname);
-    cb(null, `${Date.now()}-${Math.round(Math.random() * 1e9)}${ext}`);
+    const safeExt = MIME_TO_EXT[file.mimetype] || '.bin';
+    cb(null, `${Date.now()}-${crypto.randomUUID()}${safeExt}`);
   },
 });
 
@@ -27,15 +45,15 @@ const upload = multer({
   storage,
   limits: { fileSize: (parseInt(process.env.UPLOAD_MAX_SIZE_MB) || 5) * 1024 * 1024 },
   fileFilter: (req, file, cb) => {
-    const allowed = /jpeg|jpg|png|pdf/;
-    const ext = path.extname(file.originalname).toLowerCase();
-    if (allowed.test(ext)) return cb(null, true);
-    cb(new Error('Only JPEG, PNG, and PDF files are allowed.'));
+    const allowedExt = /\.(jpeg|jpg|png|pdf)$/i;
+    const ext = path.extname(file.originalname || '').toLowerCase();
+    const validMime = Object.prototype.hasOwnProperty.call(MIME_TO_EXT, file.mimetype);
+    if (allowedExt.test(ext) && validMime) return cb(null, true);
+    cb(new Error('Only verified JPEG, PNG, and PDF files are allowed.'));
   },
 });
 
 const router = Router();
-router.use(authenticate, tenantIsolation);
 
 const staffRoles = [ROLES.SACCO_ADMIN, ROLES.MANAGER, ROLES.LOAN_OFFICER];
 const staffReadRoles = [ROLES.SACCO_ADMIN, ROLES.MANAGER, ROLES.LOAN_OFFICER, ROLES.ACCOUNTANT];
@@ -70,7 +88,17 @@ const staffReadRoles = [ROLES.SACCO_ADMIN, ROLES.MANAGER, ROLES.LOAN_OFFICER, RO
  *               address: { type: string }
  *               password: { type: string }
  */
-router.post('/self-register', authRateLimiter, memberController.selfRegister);
+router.post(
+  '/self-register',
+  authRateLimiter,
+  honeypotGuard(['_gotcha', 'companyWebsite']),
+  validate(selfRegisterMemberSchema),
+  sanitizeTextFields(['firstName', 'lastName', 'address']),
+  memberController.selfRegister
+);
+
+// All remaining member endpoints require authentication and tenant isolation
+router.use(authenticate, tenantIsolation);
 
 /**
  * @swagger
@@ -232,6 +260,7 @@ router.post('/:id/next-of-kin',
 router.post('/:id/documents',
   authorize(...staffRoles),
   upload.single('document'),
+  verifyUploadedFilesMiddleware(['image/jpeg', 'image/png', 'application/pdf']),
   memberController.uploadDocument,
 );
 

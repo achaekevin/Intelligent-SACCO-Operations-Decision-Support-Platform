@@ -19,6 +19,24 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const createApp = () => {
   const app = express();
 
+  const trustProxyRaw = String(process.env.TRUST_PROXY || '').trim();
+  if (trustProxyRaw) {
+    app.set(
+      'trust proxy',
+      trustProxyRaw === 'true' ? 1 : /^\d+$/.test(trustProxyRaw) ? parseInt(trustProxyRaw, 10) : trustProxyRaw
+    );
+  }
+
+  // Enforce HTTPS behind TLS-terminating reverse proxy when explicitly enabled
+  if (process.env.NODE_ENV === 'production' && process.env.FORCE_HTTPS === 'true') {
+    app.use((req, res, next) => {
+      if (!req.secure && req.headers['x-forwarded-proto'] === 'http') {
+        return res.redirect(301, `https://${req.headers.host}${req.originalUrl}`);
+      }
+      return next();
+    });
+  }
+
   // ─── Security Headers ────────────────────────────────────────
   app.use(helmet({
     contentSecurityPolicy: {
@@ -27,15 +45,32 @@ const createApp = () => {
         styleSrc: ["'self'", "'unsafe-inline'"],
         scriptSrc: ["'self'"],
         imgSrc: ["'self'", 'data:'],
+        objectSrc: ["'none'"],
+        baseUri: ["'self'"],
+        formAction: ["'self'"],
+        frameAncestors: ["'none'"],
       },
     },
+    frameguard: { action: 'deny' },
+    referrerPolicy: { policy: 'strict-origin-when-cross-origin' },
+    hsts: process.env.NODE_ENV === 'production'
+      ? { maxAge: 31536000, includeSubDomains: true }
+      : false,
     crossOriginEmbedderPolicy: false,
   }));
+
+  app.use((req, res, next) => {
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=(), payment=()');
+    next();
+  });
 
   // ─── CORS ─────────────────────────────────────────────────────
   app.use(cors({
     origin: (origin, callback) => {
-      const allowed = (process.env.CORS_ORIGINS || process.env.FRONTEND_URL || 'http://localhost:5174').split(',');
+      const allowed = (process.env.CORS_ORIGINS || process.env.FRONTEND_URL || 'http://localhost:5174')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
       // Allow all requests in development (including network access)
       if (!origin || allowed.includes(origin) || process.env.NODE_ENV === 'development') {
         return callback(null, true);
@@ -77,8 +112,7 @@ const createApp = () => {
     }));
   }
 
-  // ─── Static file serving (uploads) ────────────────────────────
-  app.use('/uploads', express.static(path.join(__dirname, 'uploads')));
+  // Public static serving of /uploads removed — uploaded KYC/loan files are served only via authenticated API routes.
 
   // ─── Swagger Docs ─────────────────────────────────────────────
   if (process.env.NODE_ENV !== 'production') {

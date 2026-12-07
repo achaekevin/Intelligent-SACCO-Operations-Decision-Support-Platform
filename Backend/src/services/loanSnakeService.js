@@ -8,6 +8,7 @@ import {
   generateTransactionRef, calculateEMI, calculateSimpleInterest, formatAmount, getPagination,
 } from '../utils/helpers.js';
 import { assertMakerChecker, safeQuery, safeScalar, ensureGovernanceTables } from '../utils/schemaHelper.js';
+import { resolveContainedPath } from '../utils/security.js';
 import approvalService, { REQUEST_TYPES } from './approvalService.js';
 import LoanEligibilityEngine from './LoanEligibilityEngine.js';
 import logger from '../utils/logger.js';
@@ -1546,7 +1547,7 @@ class LoanSnakeService {
       throw new NotFoundError('Uploaded attachment not found for this checklist item.');
     }
 
-    const filePath = path.join(LOAN_DOC_UPLOAD_DIR, doc.stored_filename);
+    const filePath = resolveContainedPath(LOAN_DOC_UPLOAD_DIR, doc.stored_filename);
     if (!fs.existsSync(filePath)) {
       throw new NotFoundError('Attachment file is missing on server storage.');
     }
