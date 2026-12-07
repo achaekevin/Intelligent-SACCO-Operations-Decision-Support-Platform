@@ -4,10 +4,10 @@ const bcrypt = require('bcryptjs');
 const ORG_ID      = '11111111-1111-1111-1111-111111111111';
 const BRANCH_HQ   = '22222222-2222-2222-2222-222222222222';
 const BRANCH_KSM  = '33333333-3333-3333-3333-333333333333';
-const ADMIN_ID    = '44444444-4444-4444-4444-444444444444';
-const LOAN_ID     = '45454545-4545-4545-4545-454545454545';
-const TELLER_ID   = '55555555-5555-5555-5555-555555555555';
-const AUDITOR_ID  = '56565656-5656-5656-5656-565656565656';
+const ADMIN_ID      = '44444444-4444-4444-4444-444444444444';
+const LOAN_ID       = '45454545-4545-4545-4545-454545454545';
+const MANAGER_ID    = '55555555-5555-5555-5555-555555555555';
+const ACCOUNTANT_ID = '56565656-5656-5656-5656-565656565656';
 const MEMBER_ID   = '66666666-6666-6666-6666-666666666666';
 const MEMBER2_ID  = '77777777-7777-7777-7777-777777777777';
 
@@ -65,11 +65,11 @@ module.exports = {
   const roleMap = Object.fromEntries(roles.map((r) => [r.slug, r.id]));
 
   // 4. Users
-  const adminHash    = await bcrypt.hash('admin123', ROUNDS);
-  const loanHash     = await bcrypt.hash('loans123', ROUNDS);
-  const tellerHash   = await bcrypt.hash('teller123', ROUNDS);
-  const auditorHash  = await bcrypt.hash('auditor123', ROUNDS);
-  const memberHash   = await bcrypt.hash('member123', ROUNDS);
+  const adminHash      = await bcrypt.hash('admin123', ROUNDS);
+  const loanHash       = await bcrypt.hash('loans123', ROUNDS);
+  const managerHash    = await bcrypt.hash('manager123', ROUNDS);
+  const accountantHash = await bcrypt.hash('accountant123', ROUNDS);
+  const memberHash     = await bcrypt.hash('member123', ROUNDS);
 
   await queryInterface.bulkInsert('users', [
     {
@@ -89,19 +89,19 @@ module.exports = {
       status: 'active', createdAt: now, updatedAt: now,
     },
     {
-      id: TELLER_ID, organizationId: ORG_ID, branchId: BRANCH_HQ,
-      roleId: roleMap['cashier'], role: 'cashier',
+      id: MANAGER_ID, organizationId: ORG_ID, branchId: BRANCH_HQ,
+      roleId: roleMap['manager'], role: 'manager',
       firstName: 'Brian', lastName: 'Otieno',
-      email: 'teller@sacco.co.ke', phone: '+254712100003',
-      password: tellerHash, isEmailVerified: true, emailVerifiedAt: now,
+      email: 'manager@sacco.co.ke', phone: '+254712100003',
+      password: managerHash, isEmailVerified: true, emailVerifiedAt: now,
       status: 'active', createdAt: now, updatedAt: now,
     },
     {
-      id: AUDITOR_ID, organizationId: ORG_ID, branchId: BRANCH_HQ,
-      roleId: roleMap['auditor'], role: 'auditor',
+      id: ACCOUNTANT_ID, organizationId: ORG_ID, branchId: BRANCH_HQ,
+      roleId: roleMap['accountant'], role: 'accountant',
       firstName: 'Susan', lastName: 'Njeri',
-      email: 'auditor@sacco.co.ke', phone: '+254712100004',
-      password: auditorHash, isEmailVerified: true, emailVerifiedAt: now,
+      email: 'accountant@sacco.co.ke', phone: '+254712100004',
+      password: accountantHash, isEmailVerified: true, emailVerifiedAt: now,
       status: 'active', createdAt: now, updatedAt: now,
     },
     {

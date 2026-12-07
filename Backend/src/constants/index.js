@@ -1,9 +1,9 @@
 // ─── User Roles ───────────────────────────────────────────────
 export const ROLES = {
   SACCO_ADMIN: 'sacco_admin',
+  MANAGER: 'manager',
   LOAN_OFFICER: 'loan_officer',
-  CASHIER: 'cashier',
-  AUDITOR: 'auditor',
+  ACCOUNTANT: 'accountant',
   MEMBER: 'member',
 };
 

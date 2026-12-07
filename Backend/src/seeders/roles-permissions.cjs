@@ -1,11 +1,11 @@
 const { v4: uuidv4 } = require('uuid');
 
 const ROLES = [
-  { id: uuidv4(), name: 'SACCO Admin',     slug: 'sacco_admin',     description: 'Full access within SACCO',         isSystem: true },
-  { id: uuidv4(), name: 'Loan Officer',    slug: 'loan_officer',    description: 'Manage loan applications',          isSystem: true },
-  { id: uuidv4(), name: 'Cashier',         slug: 'cashier',         description: 'Process deposits and withdrawals',  isSystem: true },
-  { id: uuidv4(), name: 'Auditor',         slug: 'auditor',         description: 'Read-only audit access',            isSystem: true },
-  { id: uuidv4(), name: 'Member',          slug: 'member',          description: 'Member self-service portal',        isSystem: true },
+  { id: uuidv4(), name: 'SACCO Admin',     slug: 'sacco_admin',  description: 'Full administrative control within SACCO',                 isSystem: true },
+  { id: uuidv4(), name: 'Manager',         slug: 'manager',      description: 'Branch and loan oversight, approvals, and member access', isSystem: true },
+  { id: uuidv4(), name: 'Loan Officer',    slug: 'loan_officer', description: 'Manage loan applications and appraisals',                 isSystem: true },
+  { id: uuidv4(), name: 'Accountant',      slug: 'accountant',   description: 'Accounting ledgers, savings transactions, disbursements', isSystem: true },
+  { id: uuidv4(), name: 'Member',          slug: 'member',       description: 'Member self-service portal',                              isSystem: true },
 ];
 
 const PERMISSIONS = [

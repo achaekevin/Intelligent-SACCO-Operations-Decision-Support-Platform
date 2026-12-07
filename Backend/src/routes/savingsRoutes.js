@@ -12,7 +12,7 @@ import { ROLES } from '../constants/index.js';
 const router = Router();
 router.use(authenticate, tenantIsolation);
 
-const tellers = [ROLES.SACCO_ADMIN, ROLES.CASHIER];
+const financeOperators = [ROLES.SACCO_ADMIN, ROLES.ACCOUNTANT];
 
 /**
  * @swagger
@@ -47,7 +47,7 @@ router.get('/accounts', savingsController.listAccounts);
  *     security: [{ bearerAuth: [] }]
  */
 router.post('/accounts',
-  authorize(...tellers),
+  authorize(...financeOperators),
   validate(createAccountSchema),
   auditLog('create', 'savings'),
   savingsController.createAccount,
@@ -109,7 +109,7 @@ router.get('/members/:memberId/accounts', savingsController.getMemberAccounts);
  *               description: { type: string }
  */
 router.post('/deposit',
-  authorize(...tellers),
+  authorize(...financeOperators),
   validate(depositSchema),
   auditLog('deposit', 'savings'),
   savingsController.deposit,
@@ -124,7 +124,7 @@ router.post('/deposit',
  *     security: [{ bearerAuth: [] }]
  */
 router.post('/withdraw',
-  authorize(...tellers),
+  authorize(...financeOperators),
   validate(withdrawalSchema),
   auditLog('withdraw', 'savings'),
   savingsController.withdraw,
@@ -139,7 +139,7 @@ router.post('/withdraw',
  *     security: [{ bearerAuth: [] }]
  */
 router.post('/transfer',
-  authorize(...tellers),
+  authorize(...financeOperators),
   validate(transferSchema),
   auditLog('transfer', 'savings'),
   savingsController.transfer,

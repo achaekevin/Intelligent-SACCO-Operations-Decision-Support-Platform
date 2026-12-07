@@ -1,57 +1,66 @@
 import { Router } from 'express';
 import * as enterpriseCtrl from '../controllers/enterpriseSuiteController.js';
+import { authenticate, authorize, tenantIsolation } from '../middlewares/auth.js';
+import { ROLES } from '../constants/index.js';
 
 const router = Router();
+router.use(authenticate, tenantIsolation);
+
+const admins = [ROLES.SACCO_ADMIN];
+const managers = [ROLES.SACCO_ADMIN, ROLES.MANAGER];
+const loanTeam = [ROLES.SACCO_ADMIN, ROLES.MANAGER, ROLES.LOAN_OFFICER];
+const financeManagers = [ROLES.SACCO_ADMIN, ROLES.MANAGER, ROLES.ACCOUNTANT];
+const allStaff = [ROLES.SACCO_ADMIN, ROLES.MANAGER, ROLES.LOAN_OFFICER, ROLES.ACCOUNTANT];
 
 // 1. Eligibility Engine
-router.post('/loans/evaluate-eligibility', enterpriseCtrl.evaluateLoanEligibility);
+router.post('/loans/evaluate-eligibility', authorize(...loanTeam), enterpriseCtrl.evaluateLoanEligibility);
 
 // 2. Workflows
-router.get('/workflows', enterpriseCtrl.getWorkflows);
-router.post('/workflows', enterpriseCtrl.createWorkflow);
-router.get('/workflows/pending', enterpriseCtrl.getPendingWorkflows);
+router.get('/workflows', authorize(...managers, ROLES.LOAN_OFFICER), enterpriseCtrl.getWorkflows);
+router.post('/workflows', authorize(...admins), enterpriseCtrl.createWorkflow);
+router.get('/workflows/pending', authorize(...managers, ROLES.LOAN_OFFICER), enterpriseCtrl.getPendingWorkflows);
 
-// 3. Rules & Compliance
-router.get('/rules', enterpriseCtrl.getRules);
-router.post('/rules', enterpriseCtrl.createRule);
-router.patch('/rules/:id/toggle', enterpriseCtrl.toggleRule);
-router.get('/rules/compliance-summary', enterpriseCtrl.getComplianceSummary);
+// 3. Rules & Compliance (Admin configuration)
+router.get('/rules', authorize(...admins), enterpriseCtrl.getRules);
+router.post('/rules', authorize(...admins), enterpriseCtrl.createRule);
+router.patch('/rules/:id/toggle', authorize(...admins), enterpriseCtrl.toggleRule);
+router.get('/rules/compliance-summary', authorize(...admins, ROLES.MANAGER), enterpriseCtrl.getComplianceSummary);
 
 // 4. Digital Documents
-router.get('/documents/member/:memberId', enterpriseCtrl.getMemberDocuments);
-router.post('/documents/sign', enterpriseCtrl.signDocument);
+router.get('/documents/member/:memberId', authorize(...allStaff), enterpriseCtrl.getMemberDocuments);
+router.post('/documents/sign', authorize(...allStaff), enterpriseCtrl.signDocument);
 
 // 5. Member Timeline
-router.get('/members/:memberId/timeline', enterpriseCtrl.getMemberTimeline);
+router.get('/members/:memberId/timeline', authorize(...loanTeam), enterpriseCtrl.getMemberTimeline);
 
 // 6. Financial Health
-router.get('/dashboard/financial-health', enterpriseCtrl.getFinancialHealth);
+router.get('/dashboard/financial-health', authorize(...financeManagers), enterpriseCtrl.getFinancialHealth);
 
 // 7. Smart Alerts
-router.get('/smart-alerts', enterpriseCtrl.getSmartAlerts);
-router.post('/smart-alerts/resolve', enterpriseCtrl.resolveSmartAlert);
+router.get('/smart-alerts', authorize(...managers), enterpriseCtrl.getSmartAlerts);
+router.post('/smart-alerts/resolve', authorize(...managers), enterpriseCtrl.resolveSmartAlert);
 
 // 8. Fraud Detection
-router.get('/fraud-alerts', enterpriseCtrl.getFraudFlags);
+router.get('/fraud-alerts', authorize(...managers), enterpriseCtrl.getFraudFlags);
 
 // 9. Central Approvals
-router.get('/approvals/central', enterpriseCtrl.getCentralApprovals);
-router.post('/approvals/process', enterpriseCtrl.processCentralApproval);
-router.post('/approvals/process-batch', enterpriseCtrl.processBatchApprovals);
+router.get('/approvals/central', authorize(...managers), enterpriseCtrl.getCentralApprovals);
+router.post('/approvals/process', authorize(...managers), enterpriseCtrl.processCentralApproval);
+router.post('/approvals/process-batch', authorize(...managers), enterpriseCtrl.processBatchApprovals);
 
 // 10. Dynamic Product Builder
-router.get('/products', enterpriseCtrl.getProducts);
-router.post('/products', enterpriseCtrl.createProduct);
+router.get('/products', authorize(...allStaff), enterpriseCtrl.getProducts);
+router.post('/products', authorize(...admins), enterpriseCtrl.createProduct);
 
-// 12. Process Automation
-router.get('/automation/jobs', enterpriseCtrl.getAutomationJobs);
-router.post('/automation/jobs/:jobId/run', enterpriseCtrl.triggerAutomationJob);
+// 12. Process Automation (Admin only)
+router.get('/automation/jobs', authorize(...admins), enterpriseCtrl.getAutomationJobs);
+router.post('/automation/jobs/:jobId/run', authorize(...admins), enterpriseCtrl.triggerAutomationJob);
 
 // 13. Internal Messaging
-router.get('/messages', enterpriseCtrl.getInternalMessages);
-router.post('/messages', enterpriseCtrl.sendInternalMessage);
+router.get('/messages', authorize(...allStaff), enterpriseCtrl.getInternalMessages);
+router.post('/messages', authorize(...allStaff), enterpriseCtrl.sendInternalMessage);
 
 // 14. Analytics Center
-router.get('/analytics/overview', enterpriseCtrl.getAnalyticsOverview);
+router.get('/analytics/overview', authorize(...financeManagers), enterpriseCtrl.getAnalyticsOverview);
 
 export default router;

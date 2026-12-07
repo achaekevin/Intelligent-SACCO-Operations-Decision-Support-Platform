@@ -1,6 +1,7 @@
 import { Router } from 'express';
 import dashboardController from '../controllers/dashboardController.js';
-import { authenticate, tenantIsolation } from '../middlewares/auth.js';
+import { authenticate, authorize, tenantIsolation } from '../middlewares/auth.js';
+import { ROLES } from '../constants/index.js';
 
 const router = Router();
 router.use(authenticate, tenantIsolation);
@@ -20,7 +21,7 @@ router.use(authenticate, tenantIsolation);
  *     tags: [Dashboard]
  *     security: [{ bearerAuth: [] }]
  */
-router.get('/admin/stats', dashboardController.getAdminStats);
+router.get('/admin/stats', authorize(ROLES.SACCO_ADMIN), dashboardController.getAdminStats);
 
 /**
  * @swagger
@@ -30,7 +31,7 @@ router.get('/admin/stats', dashboardController.getAdminStats);
  *     tags: [Dashboard]
  *     security: [{ bearerAuth: [] }]
  */
-router.get('/admin/transactions', dashboardController.getRecentTransactions);
+router.get('/admin/transactions', authorize(ROLES.SACCO_ADMIN), dashboardController.getRecentTransactions);
 
 /**
  * @swagger
@@ -73,28 +74,8 @@ router.get('/charts/savings-growth', dashboardController.getSavingsGrowth);
  */
 router.get('/charts/member-growth', dashboardController.getMemberGrowth);
 
-/**
- * @swagger
- * /dashboard/teller/stats:
- *   get:
- *     summary: Get teller dashboard statistics (today only)
- *     tags: [Dashboard]
- *     security: [{ bearerAuth: [] }]
- */
-router.get('/teller/stats', dashboardController.getTellerStats);
-
-/**
- * @swagger
- * /dashboard/teller/transactions:
- *   get:
- *     summary: Get teller recent transactions (today only)
- *     tags: [Dashboard]
- *     security: [{ bearerAuth: [] }]
- */
-router.get('/teller/transactions', dashboardController.getTellerTransactions);
-router.get('/loan-officer/stats', dashboardController.getLoanOfficerStats);
-router.get('/branch-manager/stats', dashboardController.getBranchManagerStats);
-router.get('/accountant/stats', dashboardController.getAccountantStats);
-router.get('/auditor/stats', dashboardController.getAuditorStats);
+router.get('/loan-officer/stats', authorize(ROLES.SACCO_ADMIN, ROLES.MANAGER, ROLES.LOAN_OFFICER), dashboardController.getLoanOfficerStats);
+router.get('/branch-manager/stats', authorize(ROLES.SACCO_ADMIN, ROLES.MANAGER), dashboardController.getBranchManagerStats);
+router.get('/accountant/stats', authorize(ROLES.SACCO_ADMIN, ROLES.ACCOUNTANT), dashboardController.getAccountantStats);
 
 export default router;

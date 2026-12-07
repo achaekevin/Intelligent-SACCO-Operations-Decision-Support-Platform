@@ -7,7 +7,7 @@ export class FraudDetectionEngine {
       riskScore: 'CRITICAL', // CRITICAL, HIGH, MEDIUM
       entityType: 'LOAN_APPROVAL',
       entityId: 'L-8041',
-      triggeredBy: 'user_teller_02',
+      triggeredBy: 'user_staff_02',
       details: 'User attempt to initiate and approve their own loan request of KES 500,000.',
       status: 'BLOCKED',
       timestamp: new Date(Date.now() - 3600000 * 1).toISOString(),

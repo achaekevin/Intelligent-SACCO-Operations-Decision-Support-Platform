@@ -19,9 +19,11 @@ Production-ready REST API for a multi-tenant SACCO management system supporting:
 **Demo Credentials**
 | Role | Email | Password |
 |---|---|---|
-| SACCO Admin | admin@umojasacco.co.ke | Admin@1234 |
-| Cashier | cashier@umojasacco.co.ke | Cash@1234 |
-| Member | member@umojasacco.co.ke | Member@1234 |
+| SACCO Admin | admin@sacco.co.ke | admin123 |
+| Manager | manager@sacco.co.ke | manager123 |
+| Loan Officer | loans@sacco.co.ke | loans123 |
+| Accountant | accountant@sacco.co.ke | accountant123 |
+| Member | member@sacco.co.ke | member123 |
     `,
     contact: {
       name: 'SACCO System Support',

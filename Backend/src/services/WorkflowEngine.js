@@ -29,9 +29,8 @@ export class WorkflowEngine {
       name: 'Large Savings Withdrawal Approval',
       entityType: 'WITHDRAWAL',
       steps: [
-        { level: 1, role: 'TELLER', label: 'Teller Counter Check' },
-        { level: 2, role: 'ACCOUNTANT', label: 'Accountant Authorization' },
-        { level: 3, role: 'BRANCH_MANAGER', label: 'Branch Manager Clearance' },
+        { level: 1, role: 'ACCOUNTANT', label: 'Accountant Verification' },
+        { level: 2, role: 'MANAGER', label: 'Manager Authorization' },
       ],
     },
     {

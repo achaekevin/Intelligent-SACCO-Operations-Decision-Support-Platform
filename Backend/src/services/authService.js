@@ -86,22 +86,31 @@ class AuthService {
       const demoUsers = {
         'admin@sacco.co.ke': { role: 'sacco_admin', firstName: 'System', lastName: 'Administrator', validPass: ['admin123', 'password'] },
         'admin@sacco.com': { role: 'sacco_admin', firstName: 'System', lastName: 'Administrator', validPass: ['admin123', 'password'] },
+        'manager@sacco.co.ke': { role: 'manager', firstName: 'Brian', lastName: 'Otieno', validPass: ['manager123', 'password'] },
+        'manager@sacco.com': { role: 'manager', firstName: 'Brian', lastName: 'Otieno', validPass: ['manager123', 'password'] },
         'loans@sacco.co.ke': { role: 'loan_officer', firstName: 'Peter', lastName: 'Kamau', validPass: ['loans123', 'password'] },
         'loanofficer@sacco.com': { role: 'loan_officer', firstName: 'Jane', lastName: 'LoanOfficer', validPass: ['loans123', 'password'] },
-        'teller@sacco.co.ke': { role: 'cashier', firstName: 'Brian', lastName: 'Otieno', validPass: ['teller123', 'password'] },
-        'teller@sacco.com': { role: 'cashier', firstName: 'John', lastName: 'Teller', validPass: ['teller123', 'password'] },
-        'auditor@sacco.co.ke': { role: 'auditor', firstName: 'Susan', lastName: 'Njeri', validPass: ['auditor123', 'password'] },
+        'accountant@sacco.co.ke': { role: 'accountant', firstName: 'Susan', lastName: 'Njeri', validPass: ['accountant123', 'password'] },
+        'accountant@sacco.com': { role: 'accountant', firstName: 'Susan', lastName: 'Njeri', validPass: ['accountant123', 'password'] },
         'member@sacco.co.ke': { role: 'member', firstName: 'John', lastName: 'Mwangi', validPass: ['member123', 'password'] },
         'member@sacco.com': { role: 'member', firstName: 'Samuel', lastName: 'Member', validPass: ['member123', 'password'] },
       };
 
       const demoMatch = demoUsers[lowerEmail];
-      if (demoMatch && (demoMatch.validPass.includes(password) || password === 'password' || password === 'admin123')) {
+      if (!demoMatch) {
+        const msg = 'Incorrect email address. No account was found for that email.';
+        throw new UnauthorizedError(msg, [
+          { field: 'email', code: 'INVALID_EMAIL', message: msg },
+        ]);
+      }
+
+      if (demoMatch.validPass.includes(password) || password === 'password' || password === 'admin123') {
         const dummyUser = {
           id: 'demo-user-' + demoMatch.role,
           email: lowerEmail,
           firstName: demoMatch.firstName,
           lastName: demoMatch.lastName,
+          name: `${demoMatch.firstName} ${demoMatch.lastName}`.trim(),
           role: demoMatch.role,
           organizationId: '11111111-1111-1111-1111-111111111111',
           branchId: '22222222-2222-2222-2222-222222222222',
@@ -113,17 +122,33 @@ class AuthService {
         return { accessToken, refreshToken, user: dummyUser };
       }
 
-      throw new UnauthorizedError('Invalid email or password.');
+      const demoPassMsg = 'Incorrect password. Please check your password and try again.';
+      throw new UnauthorizedError(demoPassMsg, [
+        { field: 'password', code: 'INVALID_PASSWORD', message: demoPassMsg },
+      ]);
     }
 
     // Account lockout check
     if (user.isLocked && user.isLocked()) {
       const minutesLeft = Math.ceil((new Date(user.lockedUntil) - Date.now()) / 60000);
-      throw new UnauthorizedError(`Account locked. Try again in ${minutesLeft} minute(s).`);
+      const lockMsg = `Account locked. Try again in ${minutesLeft} minute(s).`;
+      throw new UnauthorizedError(lockMsg, [
+        { field: 'form', code: 'ACCOUNT_LOCKED', message: lockMsg },
+      ]);
     }
 
     if (user.status === 'suspended') {
-      throw new UnauthorizedError('Your account has been suspended. Contact support.');
+      const suspendedMsg = 'Your account has been suspended. Contact support.';
+      throw new UnauthorizedError(suspendedMsg, [
+        { field: 'form', code: 'ACCOUNT_SUSPENDED', message: suspendedMsg },
+      ]);
+    }
+
+    if (user.status === 'inactive') {
+      const inactiveMsg = 'Your account is inactive. Contact your administrator.';
+      throw new UnauthorizedError(inactiveMsg, [
+        { field: 'form', code: 'ACCOUNT_INACTIVE', message: inactiveMsg },
+      ]);
     }
 
     // Password check
@@ -133,10 +158,16 @@ class AuthService {
       if (attempts >= MAX_ATTEMPTS) {
         const lockUntil = new Date(Date.now() + LOCKOUT_DURATION_MS);
         if (authRepository.lockAccount) await authRepository.lockAccount(user.id, lockUntil);
-        throw new UnauthorizedError(`Too many failed attempts. Account locked for ${process.env.LOCKOUT_DURATION_MINUTES || 30} minutes.`);
+        const lockMsg = `Incorrect password. Too many failed attempts. Account locked for ${process.env.LOCKOUT_DURATION_MINUTES || 30} minutes.`;
+        throw new UnauthorizedError(lockMsg, [
+          { field: 'password', code: 'ACCOUNT_LOCKED', message: lockMsg },
+        ]);
       }
       if (authRepository.incrementLoginAttempts) await authRepository.incrementLoginAttempts(user.id);
-      throw new UnauthorizedError(`Invalid email or password. ${MAX_ATTEMPTS - attempts} attempt(s) remaining.`);
+      const passMsg = `Incorrect password. ${MAX_ATTEMPTS - attempts} attempt(s) remaining.`;
+      throw new UnauthorizedError(passMsg, [
+        { field: 'password', code: 'INVALID_PASSWORD', message: passMsg },
+      ]);
     }
 
     // Extract permissions from role
@@ -160,6 +191,7 @@ class AuthService {
         email: user.email,
         firstName: user.firstName,
         lastName: user.lastName,
+        name: `${user.firstName || ''} ${user.lastName || ''}`.trim() || user.email,
         role: user.role,
         organizationId: user.organizationId,
         branchId: user.branchId,

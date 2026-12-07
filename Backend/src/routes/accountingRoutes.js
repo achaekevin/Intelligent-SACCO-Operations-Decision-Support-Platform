@@ -7,7 +7,7 @@ import { successResponse, createdResponse, paginatedResponse, notFoundResponse }
 const router = Router();
 router.use(authenticate, tenantIsolation);
 
-const accountants = [ROLES.SACCO_ADMIN, ROLES.AUDITOR];
+const accountants = [ROLES.SACCO_ADMIN, ROLES.ACCOUNTANT];
 
 /**
  * @swagger
@@ -137,7 +137,7 @@ router.get('/journal-entries', authorize(...accountants), async (req, res, next)
  *                     type: { type: string, enum: [debit, credit] }
  *                     amount: { type: number }
  */
-router.post('/journal-entries', authorize(ROLES.SACCO_ADMIN), async (req, res, next) => {
+router.post('/journal-entries', authorize(...accountants), async (req, res, next) => {
   try {
     const accountingService = (await import('../services/accountingService.js')).default;
     const entry = await accountingService.post({

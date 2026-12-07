@@ -36,7 +36,7 @@ const upload = multer({
 const router = Router();
 router.use(authenticate, tenantIsolation);
 
-const staffRoles = [ROLES.SACCO_ADMIN, ROLES.LOAN_OFFICER, ROLES.CASHIER];
+const staffRoles = [ROLES.SACCO_ADMIN, ROLES.MANAGER, ROLES.LOAN_OFFICER];
 
 /**
  * @swagger
@@ -180,7 +180,7 @@ router.put('/:id',
  *     security: [{ bearerAuth: [] }]
  */
 router.patch('/:id/activate',
-  authorize(ROLES.SACCO_ADMIN),
+  authorize(ROLES.SACCO_ADMIN, ROLES.MANAGER),
   auditLog('approve', 'member'),
   memberController.activate,
 );

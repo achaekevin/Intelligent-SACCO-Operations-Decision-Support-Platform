@@ -98,33 +98,6 @@ class DashboardController {
     }
   }
 
-  // Teller Dashboard Stats
-  async getTellerStats(req, res, next) {
-    try {
-      const stats = await dashboardService.getTellerStats(
-        req.user.organizationId,
-        req.user.id
-      );
-      return successResponse(res, { data: stats });
-    } catch (err) {
-      next(err);
-    }
-  }
-
-  // Teller Recent Transactions (Today only)
-  async getTellerTransactions(req, res, next) {
-    try {
-      const { limit = 10 } = req.query;
-      const transactions = await dashboardService.getTellerRecentTransactions(
-        req.user.organizationId,
-        parseInt(limit)
-      );
-      return successResponse(res, { data: transactions });
-    } catch (err) {
-      next(err);
-    }
-  }
-
   // Loan Officer Dashboard Stats
   async getLoanOfficerStats(req, res, next) {
     try {
@@ -149,16 +122,6 @@ class DashboardController {
   async getAccountantStats(req, res, next) {
     try {
       const data = await dashboardService.getAccountantStats(req.user.organizationId);
-      return successResponse(res, { data });
-    } catch (err) {
-      next(err);
-    }
-  }
-
-  // Auditor Dashboard Stats
-  async getAuditorStats(req, res, next) {
-    try {
-      const data = await dashboardService.getAuditorStats(req.user.organizationId);
       return successResponse(res, { data });
     } catch (err) {
       next(err);

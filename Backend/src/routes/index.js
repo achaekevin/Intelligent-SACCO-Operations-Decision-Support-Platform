@@ -12,7 +12,6 @@ import mpesaRoutes from './mpesaRoutes.js';
 import notificationRoutes from './notificationRoutes.js';
 import auditLogRoutes from './auditLogRoutes.js';
 import dashboardRoutes from './dashboardRoutes.js';
-import tellerRoutes from './tellerRoutes.js';
 import enterpriseRoutes from './enterpriseRoutes.js';
 import dashboardController from '../controllers/dashboardController.js';
 
@@ -43,7 +42,6 @@ router.use('/mpesa',         mpesaRoutes);
 router.use('/notifications', notificationRoutes);
 router.use('/audit-logs',    auditLogRoutes);
 router.use('/dashboard',     dashboardRoutes);
-router.use('/teller',        tellerRoutes);
 router.use('/enterprise',    enterpriseRoutes);
 
 export default router;

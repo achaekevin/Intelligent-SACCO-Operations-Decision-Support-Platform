@@ -6,7 +6,7 @@ import { ROLES } from '../constants/index.js';
 const router = Router();
 router.use(authenticate, tenantIsolation);
 
-const auditors = [ROLES.SACCO_ADMIN, ROLES.AUDITOR];
+const auditAdmins = [ROLES.SACCO_ADMIN];
 
 /**
  * @swagger
@@ -31,8 +31,8 @@ const auditors = [ROLES.SACCO_ADMIN, ROLES.AUDITOR];
  *       - { in: query, name: startDate, schema: { type: string, format: date } }
  *       - { in: query, name: endDate,   schema: { type: string, format: date } }
  */
-router.get('/',                   authorize(...auditors), auditLogController.list);
-router.get('/:id',                authorize(...auditors), auditLogController.getById);
-router.get('/user/:userId',       authorize(...auditors), auditLogController.getByUser);
+router.get('/',                   authorize(...auditAdmins), auditLogController.list);
+router.get('/:id',                authorize(...auditAdmins), auditLogController.getById);
+router.get('/user/:userId',       authorize(...auditAdmins), auditLogController.getByUser);
 
 export default router;

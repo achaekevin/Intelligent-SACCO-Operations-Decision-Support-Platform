@@ -13,9 +13,9 @@ import { ROLES } from '../constants/index.js';
 const router = Router();
 router.use(authenticate, tenantIsolation);
 
-const loanOfficers = [ROLES.SACCO_ADMIN, ROLES.LOAN_OFFICER];
-const approvers   = [ROLES.SACCO_ADMIN];
-const cashiers    = [ROLES.SACCO_ADMIN, ROLES.CASHIER];
+const loanOfficers = [ROLES.SACCO_ADMIN, ROLES.MANAGER, ROLES.LOAN_OFFICER];
+const approvers    = [ROLES.SACCO_ADMIN, ROLES.MANAGER];
+const accountants  = [ROLES.SACCO_ADMIN, ROLES.ACCOUNTANT];
 
 /**
  * @swagger
@@ -37,8 +37,8 @@ router.patch('/guarantors/:id/decline', loanController.declineGuarantor);
 router.patch('/guarantors/:id/release', authorize(...approvers), loanController.releaseGuarantor);
 router.patch('/:id/approve',    authorize(...approvers), validate(approveLoanSchema), auditLog('approve', 'loan'), loanController.approve);
 router.patch('/:id/reject',     authorize(...approvers), validate(rejectLoanSchema), auditLog('reject', 'loan'), loanController.reject);
-router.patch('/:id/disburse',   authorize(...approvers), validate(disburseLoanSchema), auditLog('disburse', 'loan'), loanController.disburse);
-router.post('/:id/repay',       authorize(...cashiers), validate(repayLoanSchema), auditLog('deposit', 'loan'), loanController.repay);
+router.patch('/:id/disburse',   authorize(...accountants), validate(disburseLoanSchema), auditLog('disburse', 'loan'), loanController.disburse);
+router.post('/:id/repay',       authorize(...accountants), validate(repayLoanSchema), auditLog('deposit', 'loan'), loanController.repay);
 router.get('/:id/summary',      loanController.getLoanSummary);
 router.get('/repayments/:repaymentId/receipt', loanController.getRepaymentReceipt);
 

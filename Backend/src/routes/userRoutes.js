@@ -73,7 +73,7 @@ router.get('/', authorize(...admins), async (req, res, next) => {
  * @swagger
  * /users:
  *   post:
- *     summary: Create a staff user (cashier, loan officer, accountant, etc.)
+ *     summary: Create a staff user (manager, loan officer, accountant, etc.)
  *     tags: [Users]
  *     security: [{ bearerAuth: [] }]
  *     requestBody:
@@ -88,7 +88,7 @@ router.get('/', authorize(...admins), async (req, res, next) => {
  *               lastName:  { type: string }
  *               email:     { type: string, format: email }
  *               phone:     { type: string }
- *               role:      { type: string, enum: [sacco_admin, loan_officer, cashier, auditor] }
+ *               role:      { type: string, enum: [sacco_admin, manager, loan_officer, accountant] }
  *               branchId:  { type: string, format: uuid }
  */
 router.post('/', authorize(...admins), validate(createUserSchema), auditLog('create', 'user'), async (req, res, next) => {
