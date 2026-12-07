@@ -1,8 +1,9 @@
-import { Organization, Branch, User, Role } from '../models/index.js';
+import { sequelize, Organization, Branch, User, Role } from '../models/index.js';
 import { organizationRepository } from '../repositories/index.js';
 import { NotFoundError, ConflictError } from '../utils/errors.js';
 import { redisSet, redisGet, redisDel } from '../config/redis.js';
 import { CACHE_TTL, ROLES } from '../constants/index.js';
+import { getDbSchema, safeQuery, safeScalar } from '../utils/schemaHelper.js';
 import emailService from './emailService.js';
 import logger from '../utils/logger.js';
 
@@ -119,6 +120,28 @@ class OrganizationService {
   }
 
   async getById(id) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      const [org] = await safeQuery(`SELECT * FROM organizations WHERE id = ? LIMIT 1`, [id]);
+      if (!org) throw new NotFoundError('Organization not found.');
+      const settingsRows = await safeQuery(`SELECT setting_key, setting_value FROM organization_settings WHERE organization_id = ?`, [id]);
+      const settings = {};
+      for (const s of settingsRows) settings[s.setting_key] = s.setting_value;
+      return {
+        id: org.id,
+        name: org.name,
+        code: org.code,
+        registrationNumber: org.registration_number,
+        taxPin: org.tax_pin,
+        email: org.email,
+        phone: org.phone,
+        website: org.website,
+        address: org.address,
+        status: String(org.status || 'ACTIVE').toLowerCase(),
+        settings,
+      };
+    }
+
     const cached = await redisGet(`org:${id}`);
     if (cached) return cached;
 
@@ -128,6 +151,27 @@ class OrganizationService {
   }
 
   async update(id, data) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      const org = await this.getById(id);
+      await sequelize.query(
+        `UPDATE organizations SET name = ?, email = ?, phone = ?, address = ?, registration_number = ?, tax_pin = ?, website = ?, updated_at = NOW() WHERE id = ?`,
+        {
+          replacements: [
+            data.name ?? org.name,
+            data.email ?? org.email,
+            data.phone ?? org.phone,
+            data.address ?? org.address,
+            data.registrationNumber ?? org.registrationNumber,
+            data.taxPin ?? org.taxPin,
+            data.website ?? org.website,
+            id,
+          ],
+        }
+      );
+      return this.getById(id);
+    }
+
     const org = await organizationRepository.findByIdOrThrow(id);
 
     if (data.code && data.code !== org.code) {
@@ -142,6 +186,19 @@ class OrganizationService {
   }
 
   async updateSettings(id, settings) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      for (const [k, v] of Object.entries(settings || {})) {
+        const [ex] = await safeQuery(`SELECT id FROM organization_settings WHERE organization_id = ? AND setting_key = ? LIMIT 1`, [id, k]);
+        if (ex) {
+          await sequelize.query(`UPDATE organization_settings SET setting_value = ?, updated_at = NOW() WHERE id = ?`, { replacements: [String(v), ex.id] });
+        } else {
+          await sequelize.query(`INSERT INTO organization_settings (id, organization_id, setting_key, setting_value, data_type, updated_at) VALUES (UUID(), ?, ?, ?, 'string', NOW())`, { replacements: [id, k, String(v)] });
+        }
+      }
+      return this.getById(id);
+    }
+
     const org = await organizationRepository.findByIdOrThrow(id);
     const merged = { ...org.settings, ...settings };
     await org.update({ settings: merged });
@@ -156,6 +213,17 @@ class OrganizationService {
   }
 
   async getStats(id) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      const [totalMembers, totalBranches, activeSavings, activeLoans] = await Promise.all([
+        safeScalar(`SELECT COUNT(*) AS total FROM members WHERE organization_id = ? AND status = 'ACTIVE'`, [id]),
+        safeScalar(`SELECT COUNT(*) AS total FROM branches WHERE organization_id = ? AND status = 'ACTIVE'`, [id]),
+        safeScalar(`SELECT COUNT(*) AS total FROM savings_accounts sa JOIN members m ON m.id = sa.member_id WHERE m.organization_id = ? AND sa.status = 'ACTIVE'`, [id]),
+        safeScalar(`SELECT COUNT(*) AS total FROM loans l JOIN members m ON m.id = l.member_id WHERE m.organization_id = ? AND l.status = 'ACTIVE'`, [id]),
+      ]);
+      return { totalMembers, totalBranches, activeSavings, activeLoans };
+    }
+
     const { Member, SavingsAccount, Loan, Branch: BranchModel } = await import('../models/index.js');
     const [totalMembers, totalBranches, activeSavings, activeLoans] = await Promise.all([
       Member.count({ where: { organizationId: id, status: 'active' } }),

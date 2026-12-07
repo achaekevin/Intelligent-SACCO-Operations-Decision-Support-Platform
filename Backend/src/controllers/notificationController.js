@@ -7,25 +7,19 @@ import { Op } from 'sequelize';
 class NotificationController {
   async list(req, res, next) {
     try {
-      const page  = parseInt(req.query.page)  || 1;
-      const limit = parseInt(req.query.limit) || 20;
-      const where = { organizationId: req.user.organizationId, userId: req.user.id };
-      if (req.query.isRead !== undefined) where.isRead = req.query.isRead === 'true';
-      if (req.query.type) where.type = req.query.type;
-      if (req.query.channel) where.channel = req.query.channel;
-      
-      const { count, rows } = await Notification.findAndCountAll({
-        where, limit, offset: (page - 1) * limit, order: [['createdAt', 'DESC']],
-      });
-      
-      const unreadCount = await notificationService.getUnreadCount(req.user.id, req.user.organizationId);
-      
-      return paginatedResponse(res, { 
-        data: rows, 
-        total: count, 
-        page, 
+      const page  = parseInt(req.query.page, 10)  || 1;
+      const limit = parseInt(req.query.limit, 10) || 20;
+      const result = await notificationService.getUserNotifications(req.user.id, req.user.organizationId, {
+        page,
         limit,
-        meta: { unreadCount } 
+        isRead: req.query.isRead,
+      });
+      return paginatedResponse(res, {
+        data: result.notifications,
+        total: result.total,
+        page: result.page,
+        limit: result.limit,
+        meta: { unreadCount: result.unreadCount },
       });
     } catch (err) { next(err); }
   }

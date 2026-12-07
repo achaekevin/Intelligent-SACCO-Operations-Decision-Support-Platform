@@ -1,11 +1,14 @@
 import { Router } from 'express';
-import { User, Role, Permission, Branch } from '../models/index.js';
+import crypto from 'crypto';
+import bcrypt from 'bcryptjs';
+import { sequelize, User, Role, Permission, Branch } from '../models/index.js';
 import { authenticate, authorize, tenantIsolation } from '../middlewares/auth.js';
 import { auditLog } from '../middlewares/auditLog.js';
 import validate from '../middlewares/validate.js';
 import { createdResponse, successResponse, paginatedResponse, notFoundResponse } from '../utils/response.js';
-import { ConflictError, NotFoundError } from '../utils/errors.js';
+import { ConflictError } from '../utils/errors.js';
 import { ROLES } from '../constants/index.js';
+import { getDbSchema, safeQuery, safeScalar, ensureGovernanceTables } from '../utils/schemaHelper.js';
 import tokenService from '../services/tokenService.js';
 import emailService from '../services/emailService.js';
 import logger from '../utils/logger.js';
@@ -52,8 +55,42 @@ const admins = [ROLES.SACCO_ADMIN];
  */
 router.get('/', authorize(...admins), async (req, res, next) => {
   try {
-    const page  = parseInt(req.query.page)  || 1;
-    const limit = parseInt(req.query.limit) || 20;
+    const page  = parseInt(req.query.page, 10)  || 1;
+    const limit = parseInt(req.query.limit, 10) || 20;
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      await ensureGovernanceTables();
+      const params = [req.user.organizationId];
+      let extra = '';
+      if (req.query.role) { extra += ' AND u.role = ?'; params.push(req.query.role); }
+      if (req.query.status) { extra += ' AND LOWER(u.status) = ?'; params.push(String(req.query.status).toLowerCase()); }
+      if (req.query.branchId) { extra += ' AND u.branch_id = ?'; params.push(req.query.branchId); }
+      const total = await safeScalar(`SELECT COUNT(*) AS total FROM users u WHERE u.organization_id = ? ${extra}`, params);
+      const rows = await safeQuery(
+        `SELECT u.id, u.email, u.username, u.first_name, u.last_name, u.phone, u.user_type, u.role, u.status, u.branch_id, u.last_login_at, u.created_at,
+                b.name AS branch_name, b.code AS branch_code
+         FROM users u LEFT JOIN branches b ON b.id = u.branch_id
+         WHERE u.organization_id = ? ${extra}
+         ORDER BY u.created_at DESC LIMIT ? OFFSET ?`,
+        [...params, limit, (page - 1) * limit]
+      );
+      const mapped = rows.map((u) => ({
+        id: u.id,
+        firstName: u.first_name,
+        lastName: u.last_name,
+        email: u.email,
+        phone: u.phone,
+        role: u.role || (u.user_type === 'ADMIN' ? 'sacco_admin' : u.user_type === 'MEMBER' ? 'member' : 'loan_officer'),
+        userType: u.user_type,
+        status: String(u.status || 'ACTIVE').toLowerCase(),
+        branchId: u.branch_id,
+        branch: u.branch_name ? { id: u.branch_id, name: u.branch_name, code: u.branch_code } : null,
+        lastLoginAt: u.last_login_at,
+        createdAt: u.created_at,
+      }));
+      return paginatedResponse(res, { data: mapped, total, page, limit });
+    }
+
     const where = { organizationId: req.user.organizationId };
     if (req.query.role)     where.role   = req.query.role;
     if (req.query.status)   where.status = req.query.status;
@@ -94,6 +131,35 @@ router.get('/', authorize(...admins), async (req, res, next) => {
 router.post('/', authorize(...admins), validate(createUserSchema), auditLog('create', 'user'), async (req, res, next) => {
   try {
     const { firstName, lastName, email, phone, role, branchId, password } = req.body;
+    const schema = await getDbSchema();
+
+    if (schema.isSnakeCase) {
+      await ensureGovernanceTables();
+      const existingRows = await safeQuery(`SELECT id FROM users WHERE LOWER(email) = ? LIMIT 1`, [email.toLowerCase()]);
+      if (existingRows.length > 0) throw new ConflictError('A user with this email already exists.');
+
+      const tempPassword = password || `Temp@${Math.random().toString(36).slice(-8)}`;
+      const hash = await bcrypt.hash(tempPassword, 10);
+      const id = crypto.randomUUID();
+      const userType = role === ROLES.SACCO_ADMIN ? 'ADMIN' : role === ROLES.MEMBER ? 'MEMBER' : 'STAFF';
+
+      await sequelize.query(
+        `INSERT INTO users (id, organization_id, branch_id, username, email, password_hash, first_name, last_name, phone, user_type, role, status, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', NOW(), NOW())`,
+        {
+          replacements: [
+            id, req.user.organizationId, branchId || req.user.branchId || null,
+            email.toLowerCase(), email.toLowerCase(), hash, firstName, lastName, phone, userType, role,
+          ],
+        }
+      );
+
+      logger.info(`Staff user created in sacco_db: ${email} (${role}) by ${req.user.email}`);
+      return createdResponse(res, {
+        message: `Staff user ${firstName} ${lastName} (${role}) created.`,
+        data: { id, firstName, lastName, email: email.toLowerCase(), phone, role, branchId: branchId || req.user.branchId, status: 'active' },
+      });
+    }
 
     const existing = await User.findOne({ where: { email: email.toLowerCase() } });
     if (existing) throw new ConflictError('A user with this email already exists.');
@@ -163,6 +229,33 @@ router.get('/:id', authorize(...admins), async (req, res, next) => {
  */
 router.put('/:id', authorize(...admins), validate(updateUserSchema), auditLog('update', 'user'), async (req, res, next) => {
   try {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      await ensureGovernanceTables();
+      const [u] = await safeQuery(`SELECT * FROM users WHERE id = ? AND organization_id = ? LIMIT 1`, [req.params.id, req.user.organizationId]);
+      if (!u) return notFoundResponse(res, 'User not found.');
+      const nextRole = req.body.role ?? u.role;
+      const nextUserType = nextRole === ROLES.SACCO_ADMIN ? 'ADMIN' : nextRole === ROLES.MEMBER ? 'MEMBER' : 'STAFF';
+      const nextStatus = req.body.status
+        ? (req.body.status === 'active' ? 'ACTIVE' : req.body.status === 'suspended' ? 'LOCKED' : 'INACTIVE')
+        : u.status;
+      await sequelize.query(
+        `UPDATE users SET first_name = ?, last_name = ?, phone = ?, role = ?, user_type = ?, branch_id = ?, status = ?, updated_at = NOW() WHERE id = ?`,
+        {
+          replacements: [
+            req.body.firstName ?? u.first_name,
+            req.body.lastName ?? u.last_name,
+            req.body.phone ?? u.phone,
+            nextRole,
+            nextUserType,
+            req.body.branchId !== undefined ? req.body.branchId : u.branch_id,
+            nextStatus,
+            u.id,
+          ],
+        }
+      );
+      return successResponse(res, { message: 'User updated.', data: { id: u.id, role: nextRole, status: String(nextStatus).toLowerCase() } });
+    }
     const user = await User.findOne({ where: { id: req.params.id, organizationId: req.user.organizationId } });
     if (!user) return notFoundResponse(res, 'User not found.');
     await user.update(req.body);
@@ -182,6 +275,14 @@ router.put('/:id', authorize(...admins), validate(updateUserSchema), auditLog('u
  */
 router.patch('/:id/suspend', authorize(...admins), auditLog('update', 'user'), async (req, res, next) => {
   try {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      if (req.params.id === req.user.id) return res.status(400).json({ success: false, message: 'You cannot suspend yourself.', errors: [] });
+      await sequelize.query(`UPDATE users SET status = 'INACTIVE', updated_at = NOW() WHERE id = ? AND organization_id = ?`, {
+        replacements: [req.params.id, req.user.organizationId],
+      });
+      return successResponse(res, { message: 'User deactivated.' });
+    }
     const user = await User.findOne({ where: { id: req.params.id, organizationId: req.user.organizationId } });
     if (!user) return notFoundResponse(res, 'User not found.');
     if (user.id === req.user.id) return res.status(400).json({ success: false, message: 'You cannot suspend yourself.', errors: [] });
@@ -201,6 +302,13 @@ router.patch('/:id/suspend', authorize(...admins), auditLog('update', 'user'), a
  */
 router.patch('/:id/activate', authorize(...admins), auditLog('update', 'user'), async (req, res, next) => {
   try {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      await sequelize.query(`UPDATE users SET status = 'ACTIVE', updated_at = NOW() WHERE id = ? AND organization_id = ?`, {
+        replacements: [req.params.id, req.user.organizationId],
+      });
+      return successResponse(res, { message: 'User activated.' });
+    }
     const user = await User.findOne({ where: { id: req.params.id, organizationId: req.user.organizationId } });
     if (!user) return notFoundResponse(res, 'User not found.');
     await user.update({ status: 'active', lockedUntil: null, loginAttempts: 0 });

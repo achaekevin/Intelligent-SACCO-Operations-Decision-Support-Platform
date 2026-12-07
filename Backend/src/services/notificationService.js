@@ -1,6 +1,8 @@
-import { Notification, Member, User } from '../models/index.js';
+import crypto from 'crypto';
+import { sequelize, Notification, Member, User } from '../models/index.js';
 import emailService from './emailService.js';
 import smsService from './smsService.js';
+import { getDbSchema, safeQuery, safeScalar } from '../utils/schemaHelper.js';
 import logger from '../utils/logger.js';
 import { Op } from 'sequelize';
 
@@ -45,18 +47,38 @@ class NotificationService {
     // In-app notification (always create if in channels)
     if (channels.includes('in_app')) {
       try {
-        const notification = await Notification.create({
-          organizationId,
-          userId: userId || (member?.userAccount?.id),
-          memberId,
-          type,
-          title,
-          message,
-          channel: 'in_app',
-          metadata,
-        });
-        results.in_app = { success: true, data: notification };
-        logger.info(`In-app notification created: ${notification.id}`);
+        const schema = await getDbSchema();
+        if (schema.isSnakeCase) {
+          let targetUserId = userId;
+          if (!targetUserId && memberId) {
+            const mRows = await safeQuery(`SELECT user_id FROM members WHERE id = ? LIMIT 1`, [memberId]);
+            targetUserId = mRows[0]?.user_id || null;
+          }
+          if (targetUserId) {
+            const notifId = crypto.randomUUID();
+            const upperType = ['INFO', 'WARNING', 'ALERT', 'SUCCESS'].includes(String(type).toUpperCase())
+              ? String(type).toUpperCase()
+              : 'INFO';
+            await sequelize.query(
+              `INSERT INTO notifications (id, user_id, title, message, type, is_read, created_at) VALUES (?, ?, ?, ?, ?, 0, NOW())`,
+              { replacements: [notifId, targetUserId, title, message, upperType] }
+            );
+            results.in_app = { success: true, data: { id: notifId, userId: targetUserId, title, message } };
+          }
+        } else {
+          const notification = await Notification.create({
+            organizationId,
+            userId: userId || (member?.userAccount?.id),
+            memberId,
+            type,
+            title,
+            message,
+            channel: 'in_app',
+            metadata,
+          });
+          results.in_app = { success: true, data: notification };
+          logger.info(`In-app notification created: ${notification.id}`);
+        }
       } catch (error) {
         results.in_app = { success: false, error: error.message };
         logger.error('In-app notification failed:', error);
@@ -295,6 +317,31 @@ class NotificationService {
    */
   async getUserNotifications(userId, organizationId, options = {}) {
     const { page = 1, limit = 20, isRead } = options;
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      const p = Math.max(1, parseInt(page, 10) || 1);
+      const l = Math.min(100, Math.max(1, parseInt(limit, 10) || 20));
+      const params = [userId];
+      let extra = '';
+      if (isRead !== undefined) {
+        extra += ' AND is_read = ?';
+        params.push(isRead === true || isRead === 'true' ? 1 : 0);
+      }
+      const total = await safeScalar(`SELECT COUNT(*) AS total FROM notifications WHERE user_id = ? ${extra}`, params);
+      const rows = await safeQuery(
+        `SELECT id, user_id AS userId, title, message, type, is_read AS isRead, created_at AS createdAt
+         FROM notifications WHERE user_id = ? ${extra} ORDER BY created_at DESC LIMIT ? OFFSET ?`,
+        [...params, l, (p - 1) * l]
+      );
+      return {
+        notifications: rows.map((r) => ({ ...r, isRead: Boolean(r.isRead), type: String(r.type || 'INFO').toLowerCase() })),
+        total,
+        page: p,
+        limit: l,
+        unreadCount: await this.getUnreadCount(userId, organizationId),
+      };
+    }
+
     const where = { userId, organizationId };
     if (isRead !== undefined) where.isRead = isRead;
 
@@ -318,6 +365,10 @@ class NotificationService {
    * Get unread notification count
    */
   async getUnreadCount(userId, organizationId) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      return safeScalar(`SELECT COUNT(*) AS total FROM notifications WHERE user_id = ? AND is_read = 0`, [userId]);
+    }
     return Notification.count({
       where: { userId, organizationId, isRead: false },
     });
@@ -327,6 +378,13 @@ class NotificationService {
    * Mark notification as read
    */
   async markAsRead(notificationId, userId, organizationId) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      await sequelize.query(`UPDATE notifications SET is_read = 1 WHERE id = ? AND user_id = ?`, {
+        replacements: [notificationId, userId],
+      });
+      return { id: notificationId, isRead: true };
+    }
     const notification = await Notification.findOne({
       where: { id: notificationId, userId, organizationId },
     });
@@ -343,6 +401,13 @@ class NotificationService {
    * Mark all notifications as read
    */
   async markAllAsRead(userId, organizationId) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      await sequelize.query(`UPDATE notifications SET is_read = 1 WHERE user_id = ? AND is_read = 0`, {
+        replacements: [userId],
+      });
+      return;
+    }
     await Notification.update(
       { isRead: true, readAt: new Date() },
       { where: { userId, organizationId, isRead: false } }
@@ -353,6 +418,13 @@ class NotificationService {
    * Delete notification
    */
   async deleteNotification(notificationId, userId, organizationId) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      await sequelize.query(`DELETE FROM notifications WHERE id = ? AND user_id = ?`, {
+        replacements: [notificationId, userId],
+      });
+      return;
+    }
     const result = await Notification.destroy({
       where: { id: notificationId, userId, organizationId },
     });
