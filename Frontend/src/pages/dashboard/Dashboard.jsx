@@ -203,14 +203,22 @@ const Dashboard = () => {
               accent="danger" 
               onClick={() => navigate('/loans?status=defaulted')}
             />
-            <StatCard 
-              label="Portfolio Health" 
-              value={`${(100 - Number(stats.loanDefaultRate ?? 0)).toFixed(2)}%`} 
-              icon={TrendingUp} 
-              accent="teal" 
-              onClick={() => navigate('/loans')}
-              subtitle="Performing Loans"
-            />
+            {(() => {
+              const hasLoans =
+                Number(stats.totalLoans ?? 0) > 0 ||
+                Number(stats.activeLoans ?? 0) > 0 ||
+                Number(stats.outstandingLoans ?? 0) > 0
+              return (
+                <StatCard 
+                  label="Portfolio Health" 
+                  value={hasLoans ? `${(100 - Number(stats.loanDefaultRate ?? 0)).toFixed(2)}%` : '0.00%'} 
+                  icon={TrendingUp} 
+                  accent="teal" 
+                  onClick={() => navigate('/loans')}
+                  subtitle={hasLoans ? 'Performing Loans' : 'No active loans'}
+                />
+              )
+            })()}
           </>
         ) : (
           <div className="col-span-4 text-center py-8">Failed to load statistics</div>

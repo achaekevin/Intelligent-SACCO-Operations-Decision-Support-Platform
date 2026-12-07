@@ -142,7 +142,7 @@ class DashboardService {
           `SELECT COUNT(*) AS val
            FROM loans l
            INNER JOIN members m ON m.id = l.member_id
-           WHERE m.organization_id = ? AND UPPER(l.status) IN ('DISBURSED','ACTIVE')`,
+           WHERE m.organization_id = ? AND UPPER(l.status) IN ('DISBURSED','ACTIVE','RESTRUCTURED')`,
           [orgId]
         )
       );
@@ -162,7 +162,7 @@ class DashboardService {
               `SELECT COUNT(*) AS val
                FROM loan_applications la
                INNER JOIN members m ON m.id = la.member_id
-               WHERE m.organization_id = ? AND UPPER(la.status) IN ('PENDING','UNDER_REVIEW','SUBMITTED')`,
+               WHERE m.organization_id = ? AND UPPER(la.status) IN ('PENDING','UNDER_REVIEW','SUBMITTED','VERIFIED')`,
               [orgId]
             )
           )
@@ -174,7 +174,7 @@ class DashboardService {
           `SELECT COALESCE(SUM(l.balance_amount), 0) AS val
            FROM loans l
            INNER JOIN members m ON m.id = l.member_id
-           WHERE m.organization_id = ? AND UPPER(l.status) IN ('DISBURSED','ACTIVE')`,
+           WHERE m.organization_id = ? AND UPPER(l.status) IN ('DISBURSED','ACTIVE','RESTRUCTURED')`,
           [orgId]
         )
       );
@@ -258,12 +258,22 @@ class DashboardService {
         )
       );
 
+      const totalLoans = Number(
+        await safeScalar(
+          `SELECT COUNT(*) AS val
+           FROM loans l
+           INNER JOIN members m ON m.id = l.member_id
+           WHERE m.organization_id = ? AND UPPER(l.status) IN ('DISBURSED','ACTIVE','DEFAULTED','COMPLETED','PAID_OFF','RESTRUCTURED','WRITTEN_OFF')`,
+          [orgId]
+        )
+      );
+
       const totalLoanPrincipal = Number(
         await safeScalar(
           `SELECT COALESCE(SUM(l.principal_amount), 0) AS val
            FROM loans l
            INNER JOIN members m ON m.id = l.member_id
-           WHERE m.organization_id = ? AND UPPER(l.status) IN ('DISBURSED','ACTIVE','DEFAULTED','COMPLETED')`,
+           WHERE m.organization_id = ? AND UPPER(l.status) IN ('DISBURSED','ACTIVE','DEFAULTED','COMPLETED','PAID_OFF','RESTRUCTURED','WRITTEN_OFF')`,
           [orgId]
         )
       );
@@ -286,7 +296,7 @@ class DashboardService {
           `SELECT COALESCE(SUM(l.total_repayable), 0) AS val
            FROM loans l
            INNER JOIN members m ON m.id = l.member_id
-           WHERE m.organization_id = ? AND UPPER(l.status) IN ('DISBURSED','ACTIVE','COMPLETED','DEFAULTED')`,
+           WHERE m.organization_id = ? AND UPPER(l.status) IN ('DISBURSED','ACTIVE','COMPLETED','DEFAULTED','PAID_OFF','RESTRUCTURED','WRITTEN_OFF')`,
           [orgId]
         )
       );
@@ -310,7 +320,7 @@ class DashboardService {
           `SELECT COALESCE(SUM(l.balance_amount), 0) AS val
            FROM loans l
            INNER JOIN members m ON m.id = l.member_id
-           WHERE m.organization_id = ? AND UPPER(l.status) IN ('DISBURSED','ACTIVE','DEFAULTED')
+           WHERE m.organization_id = ? AND UPPER(l.status) IN ('DISBURSED','ACTIVE','DEFAULTED','RESTRUCTURED')
            AND l.maturity_date IS NOT NULL AND l.maturity_date < DATE_SUB(NOW(), INTERVAL 30 DAY)`,
           [orgId]
         )
@@ -331,6 +341,7 @@ class DashboardService {
         activeMembers,
         totalSavings,
         totalShareCapital,
+        totalLoans,
         activeLoans,
         pendingLoans,
         outstandingLoans,
@@ -411,8 +422,11 @@ class DashboardService {
       )
     );
     const totalBranches = await Branch.count({ where: { organizationId: orgId, status: 'active' } });
+    const totalLoans = await Loan.count({
+      where: { organizationId: orgId, status: { [Op.in]: ['disbursed', 'active', 'defaulted', 'completed', 'paid_off'] } },
+    });
     const totalLoanAmount = (await Loan.sum('principalAmount', {
-      where: { organizationId: orgId, status: { [Op.in]: ['disbursed', 'defaulted', 'completed'] } },
+      where: { organizationId: orgId, status: { [Op.in]: ['disbursed', 'active', 'defaulted', 'completed', 'paid_off'] } },
     })) || 0;
     const defaultedLoanAmount = (await Loan.sum('principalAmount', {
       where: { organizationId: orgId, status: 'defaulted' },
@@ -424,6 +438,7 @@ class DashboardService {
       activeMembers,
       totalSavings,
       totalShareCapital,
+      totalLoans,
       activeLoans,
       pendingLoans,
       outstandingLoans,
@@ -521,7 +536,7 @@ class DashboardService {
 
   async _findSnakeMember(orgId, userId, email = null) {
     let rows = [];
-    if (userId && !String(userId).startsWith('demo-')) {
+    if (userId) {
       rows = await safeRows(
         `SELECT * FROM members WHERE organization_id = ? AND user_id = ? LIMIT 1`,
         [orgId, userId]
@@ -534,12 +549,6 @@ class DashboardService {
          WHERE m.organization_id = ? AND LOWER(u.email) = LOWER(?)
          LIMIT 1`,
         [orgId, email]
-      );
-    }
-    if (rows.length === 0 && String(userId || '').startsWith('demo-')) {
-      rows = await safeRows(
-        `SELECT * FROM members WHERE organization_id = ? ORDER BY joined_date ASC, created_at ASC LIMIT 1`,
-        [orgId]
       );
     }
     return rows[0] || null;
@@ -756,12 +765,38 @@ class DashboardService {
     }));
   }
 
-  async getSavingsGrowth(organizationId, months = 6) {
+  async getSavingsGrowth(organizationId, months = 6, memberScope = null) {
     const schema = await getSchemaInfo();
     const orgId = await this.resolveOrganizationId(organizationId);
     const results = [];
     const now = new Date();
     const countMonths = Math.max(1, Math.min(12, parseInt(months) || 6));
+
+    let scopedMemberId = null;
+    if (memberScope) {
+      if (schema.isSnakeCase) {
+        const member = await this._findSnakeMember(orgId, memberScope.userId, memberScope.email);
+        scopedMemberId = member?.id || null;
+      } else if (memberScope.userId) {
+        const member = await Member.findOne({
+          where: { organizationId: orgId },
+          include: [{ model: User, as: 'userAccount', where: { id: memberScope.userId } }],
+        });
+        scopedMemberId = member?.id || null;
+      }
+
+      if (!scopedMemberId) {
+        for (let i = countMonths - 1; i >= 0; i--) {
+          const date = new Date(now.getFullYear(), now.getMonth() - i, 1);
+          results.push({
+            month: date.toLocaleDateString('en-US', { month: 'short' }),
+            savings: 0,
+            shareCapital: 0,
+          });
+        }
+        return results;
+      }
+    }
 
     for (let i = countMonths - 1; i >= 0; i--) {
       const date = new Date(now.getFullYear(), now.getMonth() - i, 1);
@@ -769,25 +804,43 @@ class DashboardService {
       const monthName = date.toLocaleDateString('en-US', { month: 'short' });
 
       if (schema.isSnakeCase) {
-        const savingsTotal = Number(
-          await safeScalar(
-            `SELECT COALESCE(SUM(sa.balance), 0) AS val
-             FROM savings_accounts sa
-             INNER JOIN members m ON m.id = sa.member_id
-             WHERE m.organization_id = ? AND UPPER(sa.status) = 'ACTIVE' AND sa.created_at < ?`,
-            [orgId, nextDate]
-          )
-        );
-        const shareTotal = schema.hasShareAccounts
+        const savingsTotal = scopedMemberId
           ? Number(
               await safeScalar(
-                `SELECT COALESCE(SUM(sh.total_amount), 0) AS val
-                 FROM share_accounts sh
-                 INNER JOIN members m ON m.id = sh.member_id
-                 WHERE m.organization_id = ? AND UPPER(sh.status) = 'ACTIVE' AND sh.created_at < ?`,
-                [orgId, nextDate]
+                `SELECT COALESCE(SUM(sa.balance), 0) AS val
+                 FROM savings_accounts sa
+                 WHERE sa.member_id = ? AND UPPER(sa.status) = 'ACTIVE' AND sa.created_at < ?`,
+                [scopedMemberId, nextDate]
               )
             )
+          : Number(
+              await safeScalar(
+                `SELECT COALESCE(SUM(sa.balance), 0) AS val
+                 FROM savings_accounts sa
+                 INNER JOIN members m ON m.id = sa.member_id
+                 WHERE m.organization_id = ? AND UPPER(sa.status) = 'ACTIVE' AND sa.created_at < ?`,
+                [orgId, nextDate]
+              )
+            );
+        const shareTotal = schema.hasShareAccounts
+          ? scopedMemberId
+            ? Number(
+                await safeScalar(
+                  `SELECT COALESCE(SUM(sh.total_amount), 0) AS val
+                   FROM share_accounts sh
+                   WHERE sh.member_id = ? AND UPPER(sh.status) = 'ACTIVE' AND sh.created_at < ?`,
+                  [scopedMemberId, nextDate]
+                )
+              )
+            : Number(
+                await safeScalar(
+                  `SELECT COALESCE(SUM(sh.total_amount), 0) AS val
+                   FROM share_accounts sh
+                   INNER JOIN members m ON m.id = sh.member_id
+                   WHERE m.organization_id = ? AND UPPER(sh.status) = 'ACTIVE' AND sh.created_at < ?`,
+                  [orgId, nextDate]
+                )
+              )
           : 0;
 
         results.push({
@@ -796,18 +849,32 @@ class DashboardService {
           shareCapital: parseFloat((shareTotal / 1000000).toFixed(4)),
         });
       } else {
-        const ordTotal = Number(
-          await safeScalar(
-            `SELECT SUM(balance) AS val FROM savings_accounts WHERE organizationId = ? AND accountType = 'ordinary' AND status = 'active' AND createdAt < ?`,
-            [orgId, nextDate]
-          )
-        );
-        const shareTotal = Number(
-          await safeScalar(
-            `SELECT SUM(balance) AS val FROM savings_accounts WHERE organizationId = ? AND accountType = 'share_capital' AND status = 'active' AND createdAt < ?`,
-            [orgId, nextDate]
-          )
-        );
+        const ordTotal = scopedMemberId
+          ? Number(
+              await safeScalar(
+                `SELECT SUM(balance) AS val FROM savings_accounts WHERE organizationId = ? AND memberId = ? AND accountType = 'ordinary' AND status = 'active' AND createdAt < ?`,
+                [orgId, scopedMemberId, nextDate]
+              )
+            )
+          : Number(
+              await safeScalar(
+                `SELECT SUM(balance) AS val FROM savings_accounts WHERE organizationId = ? AND accountType = 'ordinary' AND status = 'active' AND createdAt < ?`,
+                [orgId, nextDate]
+              )
+            );
+        const shareTotal = scopedMemberId
+          ? Number(
+              await safeScalar(
+                `SELECT SUM(balance) AS val FROM savings_accounts WHERE organizationId = ? AND memberId = ? AND accountType = 'share_capital' AND status = 'active' AND createdAt < ?`,
+                [orgId, scopedMemberId, nextDate]
+              )
+            )
+          : Number(
+              await safeScalar(
+                `SELECT SUM(balance) AS val FROM savings_accounts WHERE organizationId = ? AND accountType = 'share_capital' AND status = 'active' AND createdAt < ?`,
+                [orgId, nextDate]
+              )
+            );
         results.push({
           month: monthName,
           savings: parseFloat((ordTotal / 1000000).toFixed(4)),
@@ -1079,7 +1146,7 @@ class DashboardService {
          FROM loan_applications la
          INNER JOIN members m ON m.id = la.member_id
          LEFT JOIN loan_products lp ON lp.id = la.product_id
-         WHERE m.organization_id = ? AND UPPER(la.status) IN ('PENDING','UNDER_REVIEW','SUBMITTED')
+         WHERE m.organization_id = ? AND UPPER(la.status) IN ('PENDING','UNDER_REVIEW','SUBMITTED','VERIFIED')
          ORDER BY la.applied_at DESC
          LIMIT 6`,
         [orgId]
@@ -1093,7 +1160,7 @@ class DashboardService {
                 l.status
          FROM loans l
          INNER JOIN members m ON m.id = l.member_id
-         WHERE m.organization_id = ? AND UPPER(l.status) IN ('DISBURSED','ACTIVE','DEFAULTED')
+         WHERE m.organization_id = ? AND UPPER(l.status) IN ('DISBURSED','ACTIVE','DEFAULTED','RESTRUCTURED')
          AND l.maturity_date IS NOT NULL AND l.maturity_date < NOW()
          ORDER BY l.maturity_date ASC
          LIMIT 6`,
@@ -1360,9 +1427,27 @@ class DashboardService {
       );
     }
 
+    let trialBalanceStatus = 'NO POSTINGS';
+    if (schema.isSnakeCase && schema.hasJournalEntries) {
+      const tbRows = await safeRows(
+        `SELECT COUNT(*) AS lineCount,
+                COALESCE(SUM(jel.debit), 0) AS totalDebit,
+                COALESCE(SUM(jel.credit), 0) AS totalCredit
+         FROM journal_entry_lines jel
+         INNER JOIN journal_entries je ON je.id = jel.journal_entry_id
+         WHERE je.organization_id = ?`,
+        [orgId]
+      );
+      const count = Number(tbRows[0]?.lineCount || 0);
+      if (count > 0) {
+        const diff = Math.abs(parseFloat(tbRows[0]?.totalDebit || 0) - parseFloat(tbRows[0]?.totalCredit || 0));
+        trialBalanceStatus = diff < 0.01 ? 'BALANCED' : 'IMBALANCED';
+      }
+    }
+
     return {
       auditStats: {
-        trialBalanceStatus: 'BALANCED',
+        trialBalanceStatus,
         totalJournalsMTD,
         reversalsCount,
         highRiskAuditEvents: auditLogs.length,

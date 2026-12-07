@@ -74,9 +74,13 @@ class DashboardController {
   async getSavingsGrowth(req, res, next) {
     try {
       const { months = 6 } = req.query;
+      const memberScope = req.user.role === 'member'
+        ? { userId: req.user.id, email: req.user.email }
+        : null;
       const data = await dashboardService.getSavingsGrowth(
         req.user.organizationId,
-        parseInt(months)
+        parseInt(months),
+        memberScope
       );
       return successResponse(res, { data });
     } catch (err) {
