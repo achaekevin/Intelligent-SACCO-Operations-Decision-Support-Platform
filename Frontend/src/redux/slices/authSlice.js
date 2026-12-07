@@ -5,7 +5,7 @@ const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1'
 
 const storedUser = (() => {
   try {
-    const raw = localStorage.getItem('sacco_user')
+    const raw = localStorage.getItem('sacco_user') || sessionStorage.getItem('sacco_user')
     return raw ? JSON.parse(raw) : null
   } catch {
     return null
@@ -43,9 +43,13 @@ const authSlice = createSlice({
       state.loading = false
       state.error = action.payload
     },
+    clearError(state) {
+      state.error = null
+    },
     logout(state) {
       state.user = null
       state.token = null
+      state.error = null
       state.isAuthenticated = false
       localStorage.removeItem('sacco_user')
       localStorage.removeItem('accessToken')
@@ -60,7 +64,7 @@ const authSlice = createSlice({
   },
 })
 
-export const { loginStart, loginSuccess, loginFailure, logout, updateProfileState } = authSlice.actions
+export const { loginStart, loginSuccess, loginFailure, clearError, logout, updateProfileState } = authSlice.actions
 
 // Real API login
 export const loginUser = ({ email, password, rememberMe }) => async (dispatch) => {
@@ -77,9 +81,24 @@ export const loginUser = ({ email, password, rememberMe }) => async (dispatch) =
     }))
     return user
   } catch (error) {
-    const message = error.response?.data?.message || 'Invalid email or password'
+    const data = error.response?.data
+    const fieldErrors = Array.isArray(data?.errors) ? data.errors : []
+    let message = data?.message
+
+    if (!error.response) {
+      message = 'Unable to connect to the authentication server. Please verify the backend service is running and try again.'
+    } else if (!message) {
+      message = error.response.status >= 500
+        ? 'Authentication server encountered an error. Please try again shortly.'
+        : 'Invalid login credentials. Please check your email address and password.'
+    }
+
     dispatch(loginFailure(message))
-    throw new Error(message)
+    const authError = new Error(message)
+    authError.fieldErrors = fieldErrors
+    authError.statusCode = error.response?.status
+    authError.isNetworkError = !error.response
+    throw authError
   }
 }
 

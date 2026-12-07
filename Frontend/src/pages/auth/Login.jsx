@@ -1,20 +1,15 @@
 import { useState, useEffect } from 'react'
 import { useForm } from 'react-hook-form'
 import { yupResolver } from '@hookform/resolvers/yup'
-import * as yup from 'yup'
 import { Link, useNavigate, useLocation } from 'react-router-dom'
 import { useDispatch } from 'react-redux'
 import { toast } from 'react-toastify'
-import { Eye, EyeOff, Mail, Lock, Users, Handshake, TrendingUp, Shield, ChevronLeft, ChevronRight, BarChart3, Building2 } from 'lucide-react'
-import { loginUser } from '../../redux/slices/authSlice'
+import { Eye, EyeOff, Mail, Lock, Users, Handshake, TrendingUp, Shield, BarChart3, Building2, AlertCircle } from 'lucide-react'
+import { loginUser, clearError } from '../../redux/slices/authSlice'
 import Button from '../../components/common/Button'
 import { ROLES } from '../../constants/roles'
 import ImaraLogo from '../../components/common/ImaraLogo'
-
-const schema = yup.object({
-  email: yup.string().email('Enter a valid email').required('Email is required'),
-  password: yup.string().min(6, 'Password must be at least 6 characters').required('Password is required'),
-})
+import { loginSchema, applyServerLoginError } from '../../utils/loginError'
 
 // All 47 counties in Kenya
 const kenyanCounties = [
@@ -84,21 +79,46 @@ const Login = () => {
   const location = useLocation()
   const [showPassword, setShowPassword] = useState(false)
   const [countyIndices, setCountyIndices] = useState([0, 12, 24, 36])
+  const [loginError, setLoginError] = useState(null)
 
-  const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm({
-    resolver: yupResolver(schema),
+  const { register, handleSubmit, setError, clearErrors, formState: { errors, isSubmitting } } = useForm({
+    resolver: yupResolver(loginSchema),
   })
+
+  useEffect(() => {
+    dispatch(clearError())
+    return () => {
+      dispatch(clearError())
+    }
+  }, [dispatch])
 
   // Auto-rotate counties every 3 seconds
   useEffect(() => {
-    const interval = setInterval(() => {
+    const interval = window.setInterval(() => {
       setCountyIndices(prev => prev.map(index => (index + 1) % kenyanCounties.length))
     }, 3000)
 
-    return () => clearInterval(interval)
+    return () => window.clearInterval(interval)
   }, [])
 
+  const clearFeedbackForField = (field) => {
+    if (loginError) setLoginError(null)
+    dispatch(clearError())
+    clearErrors(field)
+  }
+
+  const emailRegister = register('email', {
+    onChange: () => clearFeedbackForField('email'),
+  })
+
+  const passwordRegister = register('password', {
+    onChange: () => clearFeedbackForField('password'),
+  })
+
   const onSubmit = async (data) => {
+    setLoginError(null)
+    dispatch(clearError())
+    clearErrors()
     try {
       const user = await dispatch(loginUser(data))
       const firstName = user.firstName || user.name?.split(' ')[0] || 'User'
@@ -106,7 +126,9 @@ const Login = () => {
       const dest = user.role === ROLES.MEMBER ? '/portal' : (location.state?.from?.pathname || '/dashboard')
       navigate(dest, { replace: true })
     } catch (err) {
-      toast.error(err.message || 'Login failed')
+      const message = applyServerLoginError(err, setError)
+      setLoginError(message)
+      toast.error(message, { toastId: 'login-error' })
     }
   }
 
@@ -145,7 +167,7 @@ const Login = () => {
                 Elevate Your<br />SACCO Operations
               </h1>
               <p className="text-sm text-[#FAF7F1]/90 mt-2 max-w-lg">
-                Join Kenya's leading co-operatives in streamlining membership, managing loans, and accelerating economic growth.
+                Join Kenya&apos;s leading co-operatives in streamlining membership, managing loans, and accelerating economic growth.
               </p>
             </div>
           </div>
@@ -207,19 +229,39 @@ const Login = () => {
 
             {/* Form */}
             <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-3">
+              {loginError && (
+                <div
+                  role="alert"
+                  aria-live="assertive"
+                  data-testid="login-error-alert"
+                  className="flex items-start gap-2.5 rounded-lg border border-[#F04438]/40 bg-[#FEF3F2] px-3.5 py-2.5 text-xs text-[#912018]"
+                >
+                  <AlertCircle className="w-4 h-4 shrink-0 mt-0.5 text-[#B42318]" />
+                  <div className="leading-relaxed">
+                    <p className="font-semibold">Sign-in failed</p>
+                    <p>{loginError}</p>
+                  </div>
+                </div>
+              )}
+
               {/* Email Field */}
               <div>
                 <label className="block text-xs font-medium text-[#292521] mb-1">Email address</label>
                 <div className="relative">
                   <Mail className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#746C64]" />
                   <input
-                    {...register('email')}
+                    {...emailRegister}
                     type="email"
                     placeholder=""
-                    className="w-full bg-[#FAF7F1] border border-[#E8E1D8] rounded-lg pl-10 pr-3 py-2.5 text-sm text-[#292521] focus:outline-none focus:ring-2 focus:ring-[#79563F] focus:border-[#79563F] focus:bg-white transition"
+                    aria-invalid={Boolean(errors.email)}
+                    className={`w-full bg-[#FAF7F1] border rounded-lg pl-10 pr-3 py-2.5 text-sm text-[#292521] focus:outline-none focus:ring-2 focus:bg-white transition ${
+                      errors.email
+                        ? 'border-[#B42318] focus:ring-[#B42318] focus:border-[#B42318]'
+                        : 'border-[#E8E1D8] focus:ring-[#79563F] focus:border-[#79563F]'
+                    }`}
                   />
                 </div>
-                {errors.email && <p className="mt-1 text-xs text-[#B42318]">{errors.email.message}</p>}
+                {errors.email && <p role="alert" className="mt-1 text-xs font-medium text-[#B42318]">{errors.email.message}</p>}
               </div>
 
               {/* Password Field */}
@@ -228,10 +270,15 @@ const Login = () => {
                 <div className="relative">
                   <Lock className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#746C64]" />
                   <input
-                    {...register('password')}
+                    {...passwordRegister}
                     type={showPassword ? 'text' : 'password'}
                     placeholder=""
-                    className="w-full bg-[#FAF7F1] border border-[#E8E1D8] rounded-lg pl-10 pr-10 py-2.5 text-sm text-[#292521] focus:outline-none focus:ring-2 focus:ring-[#79563F] focus:border-[#79563F] focus:bg-white transition"
+                    aria-invalid={Boolean(errors.password)}
+                    className={`w-full bg-[#FAF7F1] border rounded-lg pl-10 pr-10 py-2.5 text-sm text-[#292521] focus:outline-none focus:ring-2 focus:bg-white transition ${
+                      errors.password
+                        ? 'border-[#B42318] focus:ring-[#B42318] focus:border-[#B42318]'
+                        : 'border-[#E8E1D8] focus:ring-[#79563F] focus:border-[#79563F]'
+                    }`}
                   />
                   <button
                     type="button"
@@ -241,7 +288,7 @@ const Login = () => {
                     {showPassword ? <EyeOff className="w-4 h-4" /> : <Eye className="w-4 h-4" />}
                   </button>
                 </div>
-                {errors.password && <p className="mt-1 text-xs text-[#B42318]">{errors.password.message}</p>}
+                {errors.password && <p role="alert" className="mt-1 text-xs font-medium text-[#B42318]">{errors.password.message}</p>}
               </div>
 
               {/* Show Password Checkbox */}

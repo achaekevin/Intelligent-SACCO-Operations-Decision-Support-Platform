@@ -24,8 +24,8 @@ export class NotFoundError extends AppError {
 }
 
 export class UnauthorizedError extends AppError {
-  constructor(message = 'Unauthorized') {
-    super(message, 401);
+  constructor(message = 'Unauthorized', errors = []) {
+    super(message, 401, errors);
     this.name = 'UnauthorizedError';
   }
 }
