@@ -134,15 +134,14 @@ const Login = () => {
 
   return (
     <div className="h-screen w-full relative overflow-hidden">
-      {/* Background Image - Professional Office Meeting */}
+      {/* Background Image - Kenyan Shillings Savings */}
       <div 
-        className="absolute inset-0 bg-cover bg-center"
+        className="absolute inset-0 bg-cover bg-center contrast-125 brightness-95 saturate-110"
         style={{
-          backgroundImage: `url('https://images.unsplash.com/photo-1560179707-f14e90ef3623?w=1920&q=80')`,
+          backgroundImage: `url('/assets/feature-savings-kes.webp')`,
         }}
       >
-        <div className="absolute inset-0 bg-brand-gradient opacity-90"></div>
-        <div className="absolute inset-0 bg-[#292521]/45"></div>
+        <div className="absolute inset-0 bg-gradient-to-br from-[#292521]/55 via-[#493326]/35 to-[#292521]/65"></div>
       </div>
 
       <div className="relative z-10 h-full flex flex-col lg:flex-row">

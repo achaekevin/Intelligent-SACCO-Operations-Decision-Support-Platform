@@ -120,17 +120,16 @@ const AnimatedLogin = () => {
         {/* Background Image Scoped Exclusively to Left Section */}
         <div className="absolute inset-0">
           <img
-            src="https://images.unsplash.com/photo-1486406146926-c627a92ad1ab?q=80&w=1600&auto=format&fit=crop"
-            alt="Imara SACCO modern corporate banking office"
+            src="/assets/feature-savings-kes.webp"
+            alt="Counting Kenyan Shillings 1000 banknotes"
             onError={(e) => {
               e.currentTarget.onerror = null;
               e.currentTarget.src = '/assets/hero-african-finance-team.webp';
             }}
-            className="w-full h-full object-cover object-center opacity-30"
+            className="w-full h-full object-cover object-center opacity-100 contrast-125 brightness-95 saturate-110"
           />
-          {/* Deep Bronze to Warm Sand Brand Gradient Overlay */}
-          <div className="absolute inset-0 bg-brand-gradient opacity-85" />
-          <div className="absolute inset-0 bg-[#292521]/30" />
+          {/* Subtle contrast scrim preserving clear banknote detail and text legibility */}
+          <div className="absolute inset-0 bg-gradient-to-b from-[#292521]/55 via-[#493326]/35 to-[#292521]/65" />
         </div>
 
         {/* Brand */}
@@ -165,13 +164,13 @@ const AnimatedLogin = () => {
                 className="text-center max-w-xl"
               >
                 <motion.h1
-                  className="text-4xl font-bold text-white mb-4"
+                  className="text-4xl font-bold text-white mb-4 drop-shadow-md"
                   variants={slideUp}
                 >
                   Cooperative Financial Management
                 </motion.h1>
                 <motion.p
-                  className="text-lg text-[#FAF7F1]/90"
+                  className="text-lg text-[#FAF7F1] drop-shadow-sm"
                   variants={slideUp}
                 >
                   Streamline your SACCO operations with our comprehensive management system
