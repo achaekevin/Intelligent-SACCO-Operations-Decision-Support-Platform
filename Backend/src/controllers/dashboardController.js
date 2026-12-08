@@ -1,5 +1,6 @@
 import dashboardService from '../services/dashboardService.js';
 import { successResponse } from '../utils/response.js';
+import { ROLES } from '../constants/index.js';
 
 class DashboardController {
   // Admin Dashboard Stats
@@ -115,7 +116,8 @@ class DashboardController {
   // Branch Manager Dashboard Stats
   async getBranchManagerStats(req, res, next) {
     try {
-      const data = await dashboardService.getBranchManagerStats(req.user.organizationId);
+      const scopeBranchId = req.user.role === ROLES.SACCO_ADMIN ? null : (req.user.branchId || null);
+      const data = await dashboardService.getBranchManagerStats(req.user.organizationId, scopeBranchId);
       return successResponse(res, { data });
     } catch (err) {
       next(err);

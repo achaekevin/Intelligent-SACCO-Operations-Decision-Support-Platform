@@ -7,7 +7,7 @@ import { toast } from 'react-toastify';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Eye, EyeOff, Mail, Lock, Shield, CheckCircle, TrendingUp, Users, Building2, AlertCircle } from 'lucide-react';
 import { loginUser, clearError } from '../../redux/slices/authSlice';
-import { ROLES } from '../../constants/roles';
+import { ROLES, resolvePostLoginRoute } from '../../constants/roles';
 import ImaraLogo from '../../components/common/ImaraLogo';
 import { loginSchema, applyServerLoginError } from '../../utils/loginError';
 
@@ -73,7 +73,7 @@ const AnimatedLogin = () => {
       }
       const firstName = result.firstName || result.name?.split(' ')[0] || 'User';
       toast.success(`Welcome back, ${firstName}!`);
-      const dest = result.role === ROLES.MEMBER ? '/portal' : (location.state?.from?.pathname || '/dashboard');
+      const dest = resolvePostLoginRoute(result.role, location.state?.from?.pathname);
       navigate(dest, { replace: true });
     } catch (err) {
       const message = applyServerLoginError(err, setError);

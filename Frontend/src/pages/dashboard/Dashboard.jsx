@@ -17,6 +17,7 @@ import ChartCard from '../../components/charts/ChartCard'
 import { SkeletonCard } from '../../components/loaders/Skeleton'
 import DataTable from '../../components/tables/DataTable'
 import { useAuth } from '../../hooks/useAuth'
+import { isAdminRole } from '../../constants/roles'
 import { formatKES, formatNumber, formatDate } from '../../utils/format'
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1'
@@ -31,18 +32,13 @@ const Dashboard = () => {
   const [memberGrowth, setMemberGrowth] = useState([])
 
   const normalizedRole = user?.role?.toLowerCase() || ''
-  const isSpecializedRole = [
-    'manager', 'branch_manager',
-    'loan_officer', 'credit_officer',
-    'accountant', 'finance_manager',
-    'member',
-  ].includes(normalizedRole)
+  const isAdmin = isAdminRole(normalizedRole)
 
   useEffect(() => {
-    if (!isSpecializedRole) {
+    if (isAdmin) {
       fetchDashboardData()
     }
-  }, [isSpecializedRole])
+  }, [isAdmin])
 
   // Route to specialized Role Dashboards
   if (normalizedRole === 'loan_officer' || normalizedRole === 'credit_officer') {
@@ -56,6 +52,9 @@ const Dashboard = () => {
   }
   if (normalizedRole === 'member') {
     return <Navigate to="/portal" replace />
+  }
+  if (!isAdmin) {
+    return <Navigate to="/unauthorized" replace />
   }
 
   const fetchDashboardData = async () => {

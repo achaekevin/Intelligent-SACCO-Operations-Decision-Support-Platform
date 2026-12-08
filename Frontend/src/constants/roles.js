@@ -56,3 +56,76 @@ export const ROUTE_ACCESS = {
   enterpriseMessages: STAFF_ROLES,
   profile: STAFF_ROLES,
 }
+
+const PREFIX_ROUTE_RULES = [
+  { prefix: '/portal', roles: [ROLES.MEMBER] },
+  { prefix: '/users', roles: ROUTE_ACCESS.staffAdmin },
+  { prefix: '/branches', roles: ROUTE_ACCESS.branches },
+  { prefix: '/admin', roles: ROUTE_ACCESS.staffAdmin },
+  { prefix: '/audit', roles: ROUTE_ACCESS.audit },
+  { prefix: '/settings', roles: ROUTE_ACCESS.settings },
+  { prefix: '/operations/complaints', roles: ROUTE_ACCESS.managerOps },
+  { prefix: '/operations/checkoff', roles: ROUTE_ACCESS.accounting },
+  { prefix: '/operations/dividends', roles: ROUTE_ACCESS.enterpriseFinance },
+  { prefix: '/operations/standing-orders', roles: ROUTE_ACCESS.enterpriseFinance },
+  { prefix: '/enterprise/eligibility', roles: ROUTE_ACCESS.enterpriseLoan },
+  { prefix: '/enterprise/workflows', roles: ROUTE_ACCESS.enterpriseApprovals },
+  { prefix: '/enterprise/smart-alerts', roles: ROUTE_ACCESS.enterpriseApprovals },
+  { prefix: '/enterprise/fraud-monitoring', roles: ROUTE_ACCESS.enterpriseApprovals },
+  { prefix: '/enterprise/approvals', roles: ROUTE_ACCESS.enterpriseApprovals },
+  { prefix: '/enterprise/rules', roles: ROUTE_ACCESS.enterpriseAdmin },
+  { prefix: '/enterprise/product-builder', roles: ROUTE_ACCESS.enterpriseAdmin },
+  { prefix: '/enterprise/automation', roles: ROUTE_ACCESS.enterpriseAdmin },
+  { prefix: '/enterprise/financial-health', roles: ROUTE_ACCESS.enterpriseFinance },
+  { prefix: '/enterprise/analytics', roles: ROUTE_ACCESS.enterpriseFinance },
+  { prefix: '/enterprise/documents', roles: ROUTE_ACCESS.enterpriseDocs },
+  { prefix: '/enterprise/messaging', roles: ROUTE_ACCESS.enterpriseMessages },
+  { prefix: '/accounting', roles: ROUTE_ACCESS.accounting },
+  { prefix: '/members', roles: ROUTE_ACCESS.members },
+  { prefix: '/savings/deposit', roles: ROUTE_ACCESS.savingsCounter },
+  { prefix: '/savings/withdrawals', roles: ROUTE_ACCESS.savingsCounter },
+  { prefix: '/savings/transfer', roles: ROUTE_ACCESS.savingsCounter },
+  { prefix: '/savings', roles: ROUTE_ACCESS.savings },
+  { prefix: '/loans/repayment', roles: ROUTE_ACCESS.loanFinancials },
+  { prefix: '/loans/apply', roles: ROUTE_ACCESS.loanCreate },
+  { prefix: '/loans/guarantors', roles: ROUTE_ACCESS.loanCreate },
+  { prefix: '/loans', roles: ROUTE_ACCESS.loans },
+  { prefix: '/transactions', roles: ROUTE_ACCESS.transactions },
+  { prefix: '/reports', roles: ROUTE_ACCESS.reports },
+  { prefix: '/notifications', roles: STAFF_ROLES },
+  { prefix: '/profile', roles: STAFF_ROLES },
+  { prefix: '/dashboard', roles: STAFF_ROLES },
+]
+
+export const isAdminRole = (role) =>
+  ADMIN_ROLE_VARIANTS.map((r) => r.toLowerCase()).includes(String(role || '').toLowerCase())
+
+export const isMemberRole = (role) =>
+  String(role || '').toLowerCase() === ROLES.MEMBER
+
+export const isStaffRole = (role) =>
+  STAFF_ROLES.map((r) => r.toLowerCase()).includes(String(role || '').toLowerCase())
+
+export const getDefaultHomeRoute = (role) => {
+  if (isMemberRole(role)) return '/portal'
+  if (isStaffRole(role)) return '/dashboard'
+  return '/unauthorized'
+}
+
+export const canRoleAccessPath = (role, pathname) => {
+  const normRole = String(role || '').toLowerCase()
+  if (!normRole || !pathname) return false
+  const cleanPath = String(pathname).split('?')[0]
+  const match = PREFIX_ROUTE_RULES.find(
+    (rule) => cleanPath === rule.prefix || cleanPath.startsWith(`${rule.prefix}/`)
+  )
+  if (!match) return false
+  return match.roles.map((r) => r.toLowerCase()).includes(normRole)
+}
+
+export const resolvePostLoginRoute = (role, fromPathname) => {
+  if (fromPathname && canRoleAccessPath(role, fromPathname)) {
+    return fromPathname
+  }
+  return getDefaultHomeRoute(role)
+}

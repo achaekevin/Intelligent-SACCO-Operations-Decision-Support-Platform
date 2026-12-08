@@ -223,7 +223,7 @@ function App() {
       {/* Member portal */}
       <Route
         element={
-          <ProtectedRoute>
+          <ProtectedRoute allowedRoles={[ROLES.MEMBER]}>
             <MemberLayout />
           </ProtectedRoute>
         }

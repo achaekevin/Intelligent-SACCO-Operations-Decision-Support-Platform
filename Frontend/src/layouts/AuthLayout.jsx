@@ -1,13 +1,19 @@
-import { Outlet, useLocation } from 'react-router-dom'
+import { Outlet, useLocation, Navigate } from 'react-router-dom'
 import { useSelector } from 'react-redux'
 import { ToastContainer } from 'react-toastify'
 import 'react-toastify/dist/ReactToastify.css'
 import ImaraLogo from '../components/common/ImaraLogo'
+import { getDefaultHomeRoute } from '../constants/roles'
 
 const AuthLayout = () => {
   const { theme } = useSelector((s) => s.ui)
+  const { isAuthenticated, user } = useSelector((s) => s.auth)
   const location = useLocation()
   const normalizedPath = location.pathname.replace(/\/+$/, '') || '/'
+
+  if (isAuthenticated && user && ['/login', '/join-member'].includes(normalizedPath)) {
+    return <Navigate to={getDefaultHomeRoute(user.role)} replace />
+  }
   const isFullScreenPage = [
     '/',
     '/login',

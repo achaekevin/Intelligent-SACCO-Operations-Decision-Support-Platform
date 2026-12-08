@@ -1,6 +1,6 @@
 import { Navigate, useLocation } from 'react-router-dom'
 import { useAuth } from '../hooks/useAuth'
-import { ROLES } from '../constants/roles'
+import { ROLES, isStaffRole } from '../constants/roles'
 
 const ProtectedRoute = ({ children, allowedRoles }) => {
   const { isAuthenticated, user } = useAuth()
@@ -12,13 +12,22 @@ const ProtectedRoute = ({ children, allowedRoles }) => {
 
   const roleLower = (user?.role || '').toLowerCase()
 
-  // Members are routed to the member portal, not the staff dashboard
+  // Members are restricted strictly to /portal/*
   if (roleLower === ROLES.MEMBER && !location.pathname.startsWith('/portal')) {
     return <Navigate to="/portal" replace />
   }
 
+  // Staff roles must not enter the member self-service portal
+  if (isStaffRole(roleLower) && location.pathname.startsWith('/portal')) {
+    return <Navigate to="/dashboard" replace />
+  }
+
   // Enforce explicit per-route allowedRoles
-  if (allowedRoles && !allowedRoles.includes(user?.role) && !allowedRoles.includes(roleLower)) {
+  if (
+    allowedRoles &&
+    !allowedRoles.includes(user?.role) &&
+    !allowedRoles.map((r) => String(r).toLowerCase()).includes(roleLower)
+  ) {
     return <Navigate to="/unauthorized" replace />
   }
 

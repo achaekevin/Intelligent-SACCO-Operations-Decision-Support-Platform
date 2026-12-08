@@ -7,7 +7,7 @@ import { toast } from 'react-toastify'
 import { Eye, EyeOff, Mail, Lock, Users, Handshake, TrendingUp, Shield, BarChart3, Building2, AlertCircle } from 'lucide-react'
 import { loginUser, clearError } from '../../redux/slices/authSlice'
 import Button from '../../components/common/Button'
-import { ROLES } from '../../constants/roles'
+import { ROLES, resolvePostLoginRoute } from '../../constants/roles'
 import ImaraLogo from '../../components/common/ImaraLogo'
 import { loginSchema, applyServerLoginError } from '../../utils/loginError'
 
@@ -135,7 +135,7 @@ const Login = () => {
       const user = result
       const firstName = user.firstName || user.name?.split(' ')[0] || 'User'
       toast.success(`Welcome back, ${firstName}!`)
-      const dest = user.role === ROLES.MEMBER ? '/portal' : (location.state?.from?.pathname || '/dashboard')
+      const dest = resolvePostLoginRoute(user.role, location.state?.from?.pathname)
       navigate(dest, { replace: true })
     } catch (err) {
       const message = applyServerLoginError(err, setError)

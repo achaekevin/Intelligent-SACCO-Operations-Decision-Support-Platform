@@ -452,5 +452,33 @@ describe('Security Hardening Verification', () => {
         await sequelize.query(`DELETE FROM audit_logs WHERE JSON_EXTRACT(new_values, '$.email') = ?`, { replacements: [tempEmail] }).catch(() => {});
       }
     });
+
+    it('enforces role isolation on dashboard stats endpoints and supports branch-scoped manager stats', async () => {
+      const [orgRows] = await sequelize.query(`SELECT id FROM organizations LIMIT 1`);
+      const realOrgId = orgRows?.[0]?.id || orgA;
+      const managerToken = makeToken({
+        role: 'manager',
+        organizationId: realOrgId,
+        branchId: '22222222-2222-2222-2222-222222222222',
+      });
+      const memberToken = makeToken({ role: 'member', organizationId: realOrgId });
+
+      const adminStatsAsManager = await request(app)
+        .get('/api/v1/dashboard/admin/stats')
+        .set('Authorization', `Bearer ${managerToken}`);
+      expect(adminStatsAsManager.status).toBe(403);
+
+      const branchStatsAsManager = await request(app)
+        .get('/api/v1/dashboard/branch-manager/stats')
+        .set('Authorization', `Bearer ${managerToken}`);
+      expect(branchStatsAsManager.status).toBe(200);
+      expect(branchStatsAsManager.body.data).toHaveProperty('branchKPIs');
+      expect(branchStatsAsManager.body.data).toHaveProperty('staffPerformance');
+
+      const branchStatsAsMember = await request(app)
+        .get('/api/v1/dashboard/branch-manager/stats')
+        .set('Authorization', `Bearer ${memberToken}`);
+      expect(branchStatsAsMember.status).toBe(403);
+    });
   });
 });

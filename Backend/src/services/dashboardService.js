@@ -1222,7 +1222,7 @@ class DashboardService {
     };
   }
 
-  async getBranchManagerStats(organizationId) {
+  async getBranchManagerStats(organizationId, branchId = null) {
     const schema = await getSchemaInfo();
     const orgId = await this.resolveOrganizationId(organizationId);
     const adminStats = await this.getAdminStats(orgId);
@@ -1230,38 +1230,92 @@ class DashboardService {
     let branchName = 'No Active Branch Configured';
     let branchLocation = '';
     let staffPerformance = [];
+    let branchKPIs = {
+      activeMembers: adminStats.activeMembers,
+      totalMembers: adminStats.totalMembers,
+      totalSavings: adminStats.totalSavings,
+      activeLoans: adminStats.activeLoans,
+      recoveryRate: adminStats.loanRecoveryRate,
+    };
 
     if (schema.isSnakeCase) {
-      const branches = await safeRows(
-        `SELECT id, name, code, location, manager_name FROM branches WHERE organization_id = ? ORDER BY created_at ASC LIMIT 1`,
-        [orgId]
-      );
-      if (branches[0]) {
-        branchName = branches[0].name;
-        branchLocation = branches[0].location || '';
+      const branches = branchId
+        ? await safeRows(
+            `SELECT id, name, code, location, manager_name FROM branches WHERE organization_id = ? AND id = ? LIMIT 1`,
+            [orgId, branchId]
+          )
+        : [];
+      const fallbackBranches = branches.length
+        ? branches
+        : await safeRows(
+            `SELECT id, name, code, location, manager_name FROM branches WHERE organization_id = ? ORDER BY created_at ASC LIMIT 1`,
+            [orgId]
+          );
+
+      if (fallbackBranches[0]) {
+        branchName = fallbackBranches[0].name;
+        branchLocation = fallbackBranches[0].location || '';
       }
 
+      if (branchId) {
+        const [bTotalMembers, bActiveMembers, bSavings, bActiveLoans, bRecovered] = await Promise.all([
+          safeScalar(`SELECT COUNT(*) AS val FROM members WHERE organization_id = ? AND branch_id = ? AND UPPER(status) IN ('ACTIVE','PENDING')`, [orgId, branchId]),
+          safeScalar(`SELECT COUNT(*) AS val FROM members WHERE organization_id = ? AND branch_id = ? AND UPPER(status) = 'ACTIVE'`, [orgId, branchId]),
+          safeScalar(
+            `SELECT COALESCE(SUM(sa.balance), 0) AS val FROM savings_accounts sa JOIN members m ON m.id = sa.member_id WHERE m.organization_id = ? AND m.branch_id = ? AND UPPER(sa.status) = 'ACTIVE'`,
+            [orgId, branchId]
+          ),
+          safeScalar(
+            `SELECT COUNT(*) AS val FROM loans l JOIN members m ON m.id = l.member_id WHERE m.organization_id = ? AND m.branch_id = ? AND UPPER(l.status) IN ('DISBURSED','ACTIVE','RESTRUCTURED')`,
+            [orgId, branchId]
+          ),
+          safeScalar(
+            `SELECT COALESCE(SUM(lr.amount), 0) AS val FROM loan_repayments lr JOIN loans l ON l.id = lr.loan_id JOIN members m ON m.id = l.member_id WHERE m.organization_id = ? AND m.branch_id = ?`,
+            [orgId, branchId]
+          ),
+        ]);
+        const bOutstanding = Number(
+          await safeScalar(
+            `SELECT COALESCE(SUM(l.balance_amount), 0) AS val FROM loans l JOIN members m ON m.id = l.member_id WHERE m.organization_id = ? AND m.branch_id = ? AND UPPER(l.status) IN ('DISBURSED','ACTIVE','RESTRUCTURED','PAID')`,
+            [orgId, branchId]
+          )
+        );
+        const recNum = Number(bRecovered || 0);
+        branchKPIs = {
+          totalMembers: Number(bTotalMembers || 0),
+          activeMembers: Number(bActiveMembers || 0),
+          totalSavings: parseFloat(bSavings || 0),
+          activeLoans: Number(bActiveLoans || 0),
+          recoveryRate: recNum + bOutstanding > 0 ? parseFloat(((recNum / (recNum + bOutstanding)) * 100).toFixed(1)) : adminStats.loanRecoveryRate,
+        };
+      }
+
+      const staffParams = branchId ? [orgId, branchId] : [orgId];
+      const staffFilter = branchId ? 'AND (branch_id = ? OR branch_id IS NULL)' : '';
       const users = await safeRows(
-        `SELECT id, first_name, last_name, email, user_type, status
+        `SELECT id, first_name, last_name, email, role, user_type, status
          FROM users
-         WHERE organization_id = ? AND UPPER(user_type) IN ('STAFF','ADMIN')
+         WHERE organization_id = ? ${staffFilter} AND UPPER(user_type) IN ('STAFF','ADMIN')
          ORDER BY created_at ASC
          LIMIT 10`,
-        [orgId]
+        staffParams
       );
       staffPerformance = users.map((u) => ({
         name: `${u.first_name || ''} ${u.last_name || ''}`.trim() || u.email,
-        role: u.user_type,
+        role: u.role || u.user_type,
         status: u.status,
         email: u.email,
       }));
     } else {
-      const branch = await Branch.findOne({ where: { organizationId: orgId } });
+      const branch = branchId
+        ? await Branch.findOne({ where: { id: branchId, organizationId: orgId } })
+        : await Branch.findOne({ where: { organizationId: orgId } });
       if (branch) {
         branchName = branch.name;
         branchLocation = branch.county || branch.town || '';
       }
-      const users = await User.findAll({ where: { organizationId: orgId }, limit: 10 });
+      const userWhere = branchId ? { organizationId: orgId, branchId } : { organizationId: orgId };
+      const users = await User.findAll({ where: userWhere, limit: 10 });
       staffPerformance = users.map((u) => ({
         name: `${u.firstName} ${u.lastName}`.trim(),
         role: u.role,
@@ -1274,11 +1328,7 @@ class DashboardService {
       branchKPIs: {
         branchName,
         branchLocation,
-        activeMembers: adminStats.activeMembers,
-        totalMembers: adminStats.totalMembers,
-        totalSavings: adminStats.totalSavings,
-        activeLoans: adminStats.activeLoans,
-        recoveryRate: adminStats.loanRecoveryRate,
+        ...branchKPIs,
       },
       staffPerformance,
     };
