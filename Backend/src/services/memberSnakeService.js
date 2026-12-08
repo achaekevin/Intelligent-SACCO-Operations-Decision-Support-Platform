@@ -1,10 +1,219 @@
+import crypto from 'crypto';
+import bcrypt from 'bcryptjs';
 import { sequelize } from '../models/index.js';
-import { NotFoundError, AppError } from '../utils/errors.js';
-import { getPagination } from '../utils/helpers.js';
-import { safeQuery, safeScalar } from '../utils/schemaHelper.js';
+import { NotFoundError, AppError, ConflictError } from '../utils/errors.js';
+import { getPagination, generateMemberNumber, generateAccountNumber } from '../utils/helpers.js';
+import { safeQuery, safeScalar, ensureGovernanceTables } from '../utils/schemaHelper.js';
 import savingsSnakeService from './savingsSnakeService.js';
+import emailService from './emailService.js';
+import logger from '../utils/logger.js';
 
 class MemberSnakeService {
+  async selfRegister(data) {
+    await ensureGovernanceTables();
+    const { firstName, lastName, email, phone, nationalId, dateOfBirth, address, password } = data;
+    const lowerEmail = String(email || '').trim().toLowerCase();
+
+    const [existingUser] = await safeQuery(
+      `SELECT id FROM users WHERE LOWER(email) = ? LIMIT 1`,
+      [lowerEmail]
+    );
+    if (existingUser) {
+      throw new ConflictError('A user with this email already exists.');
+    }
+
+    const [org] = await safeQuery(
+      `SELECT id, name FROM organizations WHERE UPPER(status) = 'ACTIVE' ORDER BY created_at ASC LIMIT 1`
+    );
+    if (!org) throw new AppError('No active SACCO found. Please contact support.', 400);
+
+    const [branch] = await safeQuery(
+      `SELECT id FROM branches WHERE organization_id = ? AND UPPER(status) = 'ACTIVE' ORDER BY created_at ASC LIMIT 1`,
+      [org.id]
+    );
+    if (!branch) throw new AppError('No active branch found. Please contact support.', 400);
+
+    const [phoneExists] = await safeQuery(
+      `SELECT mc.id FROM member_contacts mc JOIN members m ON m.id = mc.member_id
+       WHERE m.organization_id = ? AND mc.contact_value = ? LIMIT 1`,
+      [org.id, phone]
+    );
+    if (phoneExists) throw new ConflictError('A member with this phone number already exists.');
+
+    const [idExists] = await safeQuery(
+      `SELECT id FROM members WHERE organization_id = ? AND id_number = ? LIMIT 1`,
+      [org.id, nationalId]
+    );
+    if (idExists) throw new ConflictError('A member with this national ID already exists.');
+
+    const count = Number(await safeScalar(`SELECT COUNT(*) AS total FROM members WHERE organization_id = ?`, [org.id]));
+    const memberNumber = generateMemberNumber(count + 1);
+    const userId = crypto.randomUUID();
+    const memberId = crypto.randomUUID();
+    const bcryptRounds = parseInt(process.env.BCRYPT_ROUNDS, 10) || 12;
+    const hash = await bcrypt.hash(password, bcryptRounds);
+
+    const t = await sequelize.transaction();
+    try {
+      await sequelize.query(
+        `INSERT INTO users (id, organization_id, branch_id, username, email, password_hash, first_name, last_name, phone, user_type, role, status, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'MEMBER', 'member', 'PENDING', NOW(), NOW())`,
+        {
+          replacements: [userId, org.id, branch.id, lowerEmail, lowerEmail, hash, firstName, lastName, phone],
+          transaction: t,
+        }
+      );
+
+      await sequelize.query(
+        `INSERT INTO members (id, organization_id, branch_id, user_id, member_number, first_name, last_name, id_number, id_type, date_of_birth, status, joined_date, created_at, updated_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'NATIONAL_ID', ?, 'PENDING', CURDATE(), NOW(), NOW())`,
+        {
+          replacements: [memberId, org.id, branch.id, userId, memberNumber, firstName, lastName, nationalId, dateOfBirth ? String(dateOfBirth).slice(0, 10) : null],
+          transaction: t,
+        }
+      );
+
+      await sequelize.query(
+        `INSERT INTO member_contacts (id, member_id, contact_type, contact_value, is_verified, created_at)
+         VALUES (UUID(), ?, 'PRIMARY_PHONE', ?, 0, NOW()), (UUID(), ?, 'EMAIL', ?, 0, NOW())`,
+        { replacements: [memberId, phone, memberId, lowerEmail], transaction: t }
+      );
+
+      await sequelize.query(
+        `INSERT INTO member_addresses (id, member_id, address_type, street, city, country, is_primary, created_at)
+         VALUES (UUID(), ?, 'RESIDENTIAL', ?, 'Nairobi', 'Kenya', 1, NOW())`,
+        { replacements: [memberId, address || ''], transaction: t }
+      );
+
+      await t.commit();
+    } catch (err) {
+      await t.rollback();
+      throw err;
+    }
+
+    emailService.sendWelcomeEmail({ firstName, lastName, email: lowerEmail }).catch((e) => {
+      logger.warn('Self-registration welcome email skipped/failed:', e.message);
+    });
+
+    return {
+      id: memberId,
+      memberNumber,
+      firstName,
+      lastName,
+      email: lowerEmail,
+      status: 'pending',
+      message: 'Application submitted successfully',
+    };
+  }
+
+  async activate(id, organizationId, activatedBy) {
+    await ensureGovernanceTables();
+    const [member] = await safeQuery(
+      `SELECT m.*, mc.contact_value AS contact_email
+       FROM members m
+       LEFT JOIN member_contacts mc ON mc.member_id = m.id AND mc.contact_type = 'EMAIL'
+       WHERE m.id = ? AND m.organization_id = ? LIMIT 1`,
+      [id, organizationId]
+    );
+    if (!member) throw new NotFoundError('Member not found.');
+    if (String(member.status).toUpperCase() === 'ACTIVE') {
+      throw new AppError('Member is already active.', 400);
+    }
+
+    const t = await sequelize.transaction();
+    try {
+      await sequelize.query(
+        `UPDATE members SET status = 'ACTIVE', updated_at = NOW() WHERE id = ? AND organization_id = ?`,
+        { replacements: [id, organizationId], transaction: t }
+      );
+
+      if (member.user_id) {
+        await sequelize.query(
+          `UPDATE users SET status = 'ACTIVE', updated_at = NOW() WHERE id = ?`,
+          { replacements: [member.user_id], transaction: t }
+        );
+      }
+
+      const [existingSav] = await sequelize.query(
+        `SELECT id FROM savings_accounts WHERE member_id = ? LIMIT 1`,
+        { replacements: [id], transaction: t }
+      );
+      if (!existingSav || existingSav.length === 0) {
+        const [prod] = await sequelize.query(
+          `SELECT id FROM savings_products WHERE organization_id = ? AND status = 'ACTIVE' ORDER BY code = 'SAV-BOSA' DESC, created_at ASC LIMIT 1`,
+          { replacements: [organizationId], transaction: t }
+        );
+        await sequelize.query(
+          `INSERT INTO savings_accounts (id, member_id, product_id, account_number, balance, locked_balance, status, opened_date, created_at, updated_at)
+           VALUES (UUID(), ?, ?, ?, 0.00, 0.00, 'ACTIVE', CURDATE(), NOW(), NOW())`,
+          { replacements: [id, prod?.[0]?.id || null, generateAccountNumber('SAV')], transaction: t }
+        );
+      }
+
+      const [existingShare] = await sequelize.query(
+        `SELECT id FROM share_accounts WHERE member_id = ? LIMIT 1`,
+        { replacements: [id], transaction: t }
+      );
+      if (!existingShare || existingShare.length === 0) {
+        await sequelize.query(
+          `INSERT INTO share_accounts (id, member_id, account_number, total_shares, share_value, total_amount, status, created_at, updated_at)
+           VALUES (UUID(), ?, ?, 0, 100.00, 0.00, 'ACTIVE', NOW(), NOW())`,
+          { replacements: [id, generateAccountNumber('SHR')], transaction: t }
+        );
+      }
+
+      await sequelize.query(
+        `INSERT INTO member_status_history (id, member_id, previous_status, new_status, reason, changed_by, created_at)
+         VALUES (UUID(), ?, ?, 'ACTIVE', 'Activated by staff', ?, NOW())`,
+        { replacements: [id, member.status || 'PENDING', activatedBy || null], transaction: t }
+      ).catch(() => {});
+
+      await t.commit();
+    } catch (err) {
+      await t.rollback();
+      throw err;
+    }
+
+    return this.getById(id, organizationId);
+  }
+
+  async suspend(id, organizationId, suspendedBy, reason) {
+    const [member] = await safeQuery(
+      `SELECT id, user_id, status FROM members WHERE id = ? AND organization_id = ? LIMIT 1`,
+      [id, organizationId]
+    );
+    if (!member) throw new NotFoundError('Member not found.');
+
+    const activeLoans = Number(
+      await safeScalar(`SELECT COUNT(*) AS val FROM loans WHERE member_id = ? AND status IN ('ACTIVE','RESTRUCTURED')`, [id])
+    );
+    if (activeLoans > 0) throw new AppError('Cannot suspend member with active loans.', 400);
+
+    const t = await sequelize.transaction();
+    try {
+      await sequelize.query(
+        `UPDATE members SET status = 'SUSPENDED', updated_at = NOW() WHERE id = ?`,
+        { replacements: [id], transaction: t }
+      );
+      if (member.user_id) {
+        await sequelize.query(
+          `UPDATE users SET status = 'INACTIVE', updated_at = NOW() WHERE id = ?`,
+          { replacements: [member.user_id], transaction: t }
+        );
+      }
+      await sequelize.query(
+        `INSERT INTO member_status_history (id, member_id, previous_status, new_status, reason, changed_by, created_at)
+         VALUES (UUID(), ?, ?, 'SUSPENDED', ?, ?, NOW())`,
+        { replacements: [id, member.status || 'ACTIVE', reason || 'Administrative suspension', suspendedBy || null], transaction: t }
+      ).catch(() => {});
+      await t.commit();
+    } catch (err) {
+      await t.rollback();
+      throw err;
+    }
+
+    return this.getById(id, organizationId);
+  }
   async list(organizationId, query = {}) {
     const { page, limit, offset } = getPagination(query);
     const params = [organizationId];

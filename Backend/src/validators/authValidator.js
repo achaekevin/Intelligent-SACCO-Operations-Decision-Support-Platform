@@ -23,6 +23,7 @@ export const registerOrgSchema = Joi.object({
 export const loginSchema = Joi.object({
   email: Joi.string().email().required().label('Email'),
   password: Joi.string().required().label('Password'),
+  otpCode: Joi.string().max(10).optional().allow('', null).label('OTP code'),
 });
 
 export const forgotPasswordSchema = Joi.object({
@@ -48,4 +49,13 @@ export const refreshTokenSchema = Joi.object({
 
 export const verifyEmailSchema = Joi.object({
   token: Joi.string().required().label('Verification token'),
+});
+
+export const mfaCodeSchema = Joi.object({
+  code: Joi.string().pattern(/^\d{6}$/).required().label('Verification code'),
+});
+
+export const mfaDisableSchema = Joi.object({
+  currentPassword: Joi.string().required().label('Current password'),
+  code: Joi.string().pattern(/^\d{6}$/).optional().allow('', null).label('Verification code'),
 });

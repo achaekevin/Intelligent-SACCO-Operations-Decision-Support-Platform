@@ -27,6 +27,13 @@ class AuthController {
       const ipAddress = req.ip || req.connection?.remoteAddress;
       const result = await authService.login({ ...req.body, ipAddress });
 
+      if (result.mfaRequired) {
+        return successResponse(res, {
+          message: 'Two-factor authentication code required.',
+          data: result,
+        });
+      }
+
       // Set refresh token in HTTP-only cookie
       res.cookie('refreshToken', result.refreshToken, {
         httpOnly: true,
@@ -151,6 +158,18 @@ class AuthController {
    */
   async me(req, res, next) {
     try {
+      const { getDbSchema, safeQuery } = await import('../utils/schemaHelper.js');
+      const schema = await getDbSchema();
+      if (schema.isSnakeCase) {
+        const [u] = await safeQuery(
+          `SELECT id, email, first_name AS firstName, last_name AS lastName, phone, role, organization_id AS organizationId, branch_id AS branchId, mfa_enabled AS mfaEnabled, status
+           FROM users WHERE id = ? LIMIT 1`,
+          [req.user.id]
+        );
+        if (u) {
+          return successResponse(res, { data: { ...u, mfaEnabled: Boolean(Number(u.mfaEnabled)) } });
+        }
+      }
       const { User, Role, Permission } = await import('../models/index.js');
       const user = await User.findByPk(req.user.id, {
         attributes: { exclude: ['password', 'emailVerificationToken', 'passwordResetToken', 'twoFactorSecret'] },
@@ -160,6 +179,27 @@ class AuthController {
     } catch (err) {
       next(err);
     }
+  }
+
+  async setupMfa(req, res, next) {
+    try {
+      const data = await authService.setupMfa(req.user.id);
+      return successResponse(res, { message: 'Two-factor setup secret generated.', data });
+    } catch (err) { next(err); }
+  }
+
+  async enableMfa(req, res, next) {
+    try {
+      const data = await authService.enableMfa(req.user.id, req.body.code);
+      return successResponse(res, { message: 'Two-factor authentication enabled.', data });
+    } catch (err) { next(err); }
+  }
+
+  async disableMfa(req, res, next) {
+    try {
+      const data = await authService.disableMfa(req.user.id, req.body.currentPassword, req.body.code);
+      return successResponse(res, { message: 'Two-factor authentication disabled.', data });
+    } catch (err) { next(err); }
   }
 }
 

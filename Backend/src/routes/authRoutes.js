@@ -9,6 +9,7 @@ import { honeypotGuard } from '../utils/security.js';
 import {
   loginSchema, forgotPasswordSchema,
   resetPasswordSchema, changePasswordSchema, verifyEmailSchema,
+  mfaCodeSchema, mfaDisableSchema,
 } from '../validators/authValidator.js';
 
 const router = Router();
@@ -146,5 +147,9 @@ router.post('/change-password', authenticate, validate(changePasswordSchema), au
  *     security: [{ bearerAuth: [] }]
  */
 router.get('/me', authenticate, authController.me);
+
+router.post('/mfa/setup', authenticate, authController.setupMfa);
+router.post('/mfa/enable', authenticate, validate(mfaCodeSchema), auditLog('mfa_enable', 'auth'), authController.enableMfa);
+router.post('/mfa/disable', authenticate, validate(mfaDisableSchema), auditLog('mfa_disable', 'auth'), authController.disableMfa);
 
 export default router;

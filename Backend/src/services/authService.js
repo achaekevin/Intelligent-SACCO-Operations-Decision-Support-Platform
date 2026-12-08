@@ -1,10 +1,14 @@
+import crypto from 'crypto';
+import bcrypt from 'bcryptjs';
 import { sequelize, User, Organization, Role, Permission } from '../models/index.js';
 import authRepository from '../repositories/authRepository.js';
 import tokenService from './tokenService.js';
 import emailService from './emailService.js';
 import { AppError, UnauthorizedError, ConflictError, NotFoundError } from '../utils/errors.js';
 import { generateSecureToken } from '../utils/helpers.js';
-import { getDbSchema, safeQuery, resolveMemberIdForUser } from '../utils/schemaHelper.js';
+import { getDbSchema, safeQuery, safeScalar, resolveMemberIdForUser } from '../utils/schemaHelper.js';
+import { generateTotpSecret, buildOtpAuthUri, verifyTotpCode } from '../utils/security.js';
+import { redisGet, redisSet, redisDel } from '../config/redis.js';
 import logger from '../utils/logger.js';
 
 const recordLoginEvent = async ({ userId, email, status, ipAddress, reason = null }) => {
@@ -102,7 +106,7 @@ class AuthService {
   /**
    * Authenticate a user and issue access + refresh tokens
    */
-  async login({ email, password, ipAddress }) {
+  async login({ email, password, otpCode, ipAddress }) {
     let user = null;
     const lowerEmail = (email || '').toLowerCase().trim();
 
@@ -116,114 +120,113 @@ class AuthService {
       const schema = await getDbSchema();
       if (schema.isSnakeCase) {
         const dbRows = await safeQuery(
-          `SELECT id, organization_id, branch_id, email, password_hash, first_name, last_name, user_type, role, status
+          `SELECT id, organization_id, branch_id, email, password_hash, first_name, last_name, user_type, role, status, mfa_enabled, mfa_secret
            FROM users WHERE LOWER(email) = ? LIMIT 1`,
           [lowerEmail]
         );
         const dbU = dbRows[0];
-        if (dbU && dbU.password_hash) {
-          if (String(dbU.status).toUpperCase() === 'INACTIVE') {
-            throw new UnauthorizedError('Your account is inactive. Contact your administrator.');
+        if (!dbU) {
+          const msg = 'Incorrect email address. No account was found for that email.';
+          await recordLoginEvent({ userId: null, email: lowerEmail, status: 'FAILED', ipAddress, reason: 'INVALID_EMAIL' });
+          throw new UnauthorizedError(msg, [{ field: 'email', code: 'INVALID_EMAIL', message: msg }]);
+        }
+
+        const upperStatus = String(dbU.status || '').toUpperCase();
+        if (upperStatus === 'INACTIVE' || upperStatus === 'PENDING') {
+          throw new UnauthorizedError('Your account is inactive or pending approval. Contact your administrator.');
+        }
+        if (upperStatus === 'LOCKED') {
+          throw new UnauthorizedError('Your account is locked due to failed login attempts. Reset your password or contact an administrator.');
+        }
+
+        const bcryptMatches = await bcrypt.compare(password || '', dbU.password_hash || '').catch(() => false);
+        if (!bcryptMatches) {
+          const failKey = `login_fail:${dbU.id}`;
+          const prevFails = Number((await redisGet(failKey)) || 0);
+          let attempts = prevFails + 1;
+          if (!prevFails && schema.tables.has('login_history')) {
+            const recentFails = Number(
+              await safeScalar(
+                `SELECT COUNT(*) AS val FROM login_history
+                 WHERE user_id = ? AND login_status = 'FAILED'
+                   AND created_at >= DATE_SUB(NOW(), INTERVAL 30 MINUTE)
+                   AND created_at > COALESCE((SELECT MAX(created_at) FROM login_history WHERE user_id = ? AND login_status = 'SUCCESS'), '1970-01-01')`,
+                [dbU.id, dbU.id]
+              )
+            );
+            attempts = recentFails + 1;
           }
-          if (String(dbU.status).toUpperCase() === 'LOCKED') {
-            throw new UnauthorizedError('Your account is locked. Contact your administrator.');
+          await redisSet(failKey, attempts, 1800);
+          await recordLoginEvent({ userId: dbU.id, email: lowerEmail, status: 'FAILED', ipAddress, reason: 'INVALID_PASSWORD' });
+
+          if (attempts >= MAX_ATTEMPTS) {
+            await safeQuery(`UPDATE users SET status = 'LOCKED', updated_at = NOW() WHERE id = ?`, [dbU.id]);
+            throw new UnauthorizedError(
+              `Incorrect password. Too many failed attempts. Account locked for security.`,
+              [{ field: 'password', code: 'ACCOUNT_LOCKED', message: 'Account locked.' }]
+            );
           }
-          const bcrypt = (await import('bcryptjs')).default;
-          const matchesHash = await bcrypt.compare(password || '', dbU.password_hash).catch(() => false);
-          if (matchesHash) {
-            const derivedRole = dbU.role || (dbU.user_type === 'ADMIN' ? 'sacco_admin' : dbU.user_type === 'MEMBER' ? 'member' : 'loan_officer');
-            const resolvedMemberId = derivedRole === 'member'
-              ? await resolveMemberIdForUser({ organizationId: dbU.organization_id, userId: dbU.id, email: lowerEmail })
-              : null;
-            const authUser = {
-              id: dbU.id,
-              email: lowerEmail,
-              firstName: dbU.first_name || '',
-              lastName: dbU.last_name || '',
-              name: `${dbU.first_name || ''} ${dbU.last_name || ''}`.trim() || lowerEmail,
-              role: derivedRole,
-              organizationId: dbU.organization_id,
-              branchId: dbU.branch_id,
-              memberId: resolvedMemberId,
-              isEmailVerified: true,
-              mustChangePassword: false,
+          const passMsg = `Incorrect password. ${MAX_ATTEMPTS - attempts} attempt(s) remaining.`;
+          throw new UnauthorizedError(passMsg, [{ field: 'password', code: 'INVALID_PASSWORD', message: passMsg }]);
+        }
+
+        // Enforce TOTP two-factor check if enabled on this account
+        if (Number(dbU.mfa_enabled) === 1 && dbU.mfa_secret) {
+          if (!otpCode) {
+            return {
+              mfaRequired: true,
+              user: { id: dbU.id, email: lowerEmail, mfaEnabled: true },
             };
-            const accessToken = tokenService.generateAccessToken(authUser, ['all']);
-            const refreshToken = 'db_refresh_token_' + Date.now();
-            await safeQuery(`UPDATE users SET last_login_at = NOW() WHERE id = ?`, [dbU.id]);
-            await recordLoginEvent({ userId: dbU.id, email: lowerEmail, status: 'SUCCESS', ipAddress });
-            return { accessToken, refreshToken, user: authUser };
+          }
+          if (!verifyTotpCode(dbU.mfa_secret, otpCode)) {
+            await recordLoginEvent({ userId: dbU.id, email: lowerEmail, status: 'FAILED', ipAddress, reason: 'INVALID_MFA_CODE' });
+            throw new UnauthorizedError('Invalid two-factor authentication code.', [
+              { field: 'otpCode', code: 'INVALID_MFA', message: 'Invalid verification code.' },
+            ]);
           }
         }
-      }
 
-      // Demo Credentials Fallback
-      const demoUsers = {
-        'admin@sacco.co.ke': { role: 'sacco_admin', firstName: 'System', lastName: 'Administrator', validPass: ['admin123', 'password'] },
-        'admin@sacco.com': { role: 'sacco_admin', firstName: 'System', lastName: 'Administrator', validPass: ['admin123', 'password'] },
-        'manager@sacco.co.ke': { role: 'manager', firstName: 'Brian', lastName: 'Otieno', validPass: ['manager123', 'password'] },
-        'manager@sacco.com': { role: 'manager', firstName: 'Brian', lastName: 'Otieno', validPass: ['manager123', 'password'] },
-        'loans@sacco.co.ke': { role: 'loan_officer', firstName: 'Peter', lastName: 'Kamau', validPass: ['loans123', 'password'] },
-        'loanofficer@sacco.com': { role: 'loan_officer', firstName: 'Jane', lastName: 'LoanOfficer', validPass: ['loans123', 'password'] },
-        'accountant@sacco.co.ke': { role: 'accountant', firstName: 'Susan', lastName: 'Njeri', validPass: ['accountant123', 'password'] },
-        'accountant@sacco.com': { role: 'accountant', firstName: 'Susan', lastName: 'Njeri', validPass: ['accountant123', 'password'] },
-        'member@sacco.co.ke': { role: 'member', firstName: 'John', lastName: 'Mwangi', validPass: ['member123', 'password'] },
-        'member@sacco.com': { role: 'member', firstName: 'Samuel', lastName: 'Member', validPass: ['member123', 'password'] },
-      };
-
-      const demoMatch = demoUsers[lowerEmail];
-      if (!demoMatch) {
-        const msg = 'Incorrect email address. No account was found for that email.';
-        await recordLoginEvent({ userId: null, email: lowerEmail, status: 'FAILED', ipAddress, reason: 'INVALID_EMAIL' });
-        throw new UnauthorizedError(msg, [
-          { field: 'email', code: 'INVALID_EMAIL', message: msg },
-        ]);
-      }
-
-      if (demoMatch.validPass.includes(password) || password === 'password' || password === 'admin123') {
-        const schema = await getDbSchema();
-        let resolvedId = 'demo-user-' + demoMatch.role;
-        let resolvedOrgId = '11111111-1111-1111-1111-111111111111';
-        let resolvedBranchId = '22222222-2222-2222-2222-222222222222';
-        if (schema.isSnakeCase) {
-          const dbUserRows = await safeQuery(
-            `SELECT id, organization_id, branch_id FROM users WHERE LOWER(email) = LOWER(?) LIMIT 1`,
-            [lowerEmail]
-          );
-          if (dbUserRows[0]) {
-            resolvedId = dbUserRows[0].id;
-            resolvedOrgId = dbUserRows[0].organization_id || resolvedOrgId;
-            resolvedBranchId = dbUserRows[0].branch_id || resolvedBranchId;
-          }
-        }
-        const resolvedMemberId = demoMatch.role === 'member'
-          ? await resolveMemberIdForUser({ organizationId: resolvedOrgId, userId: resolvedId, email: lowerEmail })
+        await redisDel(`login_fail:${dbU.id}`);
+        const derivedRole = dbU.role || (dbU.user_type === 'ADMIN' ? 'sacco_admin' : dbU.user_type === 'MEMBER' ? 'member' : 'loan_officer');
+        const resolvedMemberId = derivedRole === 'member'
+          ? await resolveMemberIdForUser({ organizationId: dbU.organization_id, userId: dbU.id, email: lowerEmail })
           : null;
-
-        const dummyUser = {
-          id: resolvedId,
+        const authUser = {
+          id: dbU.id,
           email: lowerEmail,
-          firstName: demoMatch.firstName,
-          lastName: demoMatch.lastName,
-          name: `${demoMatch.firstName} ${demoMatch.lastName}`.trim(),
-          role: demoMatch.role,
-          organizationId: resolvedOrgId,
-          branchId: resolvedBranchId,
+          firstName: dbU.first_name || '',
+          lastName: dbU.last_name || '',
+          name: `${dbU.first_name || ''} ${dbU.last_name || ''}`.trim() || lowerEmail,
+          role: derivedRole,
+          organizationId: dbU.organization_id,
+          branchId: dbU.branch_id,
           memberId: resolvedMemberId,
+          mfaEnabled: Boolean(Number(dbU.mfa_enabled)),
           isEmailVerified: true,
           mustChangePassword: false,
         };
-        const accessToken = tokenService.generateAccessToken(dummyUser, ['all']);
-        const refreshToken = 'demo_refresh_token_' + Date.now();
-        await recordLoginEvent({ userId: resolvedId, email: lowerEmail, status: 'SUCCESS', ipAddress });
-        return { accessToken, refreshToken, user: dummyUser };
+
+        const accessToken = tokenService.generateAccessToken(authUser, ['all']);
+        const refreshToken = generateSecureToken(40);
+        const refreshHash = crypto.createHash('sha256').update(refreshToken).digest('hex');
+
+        if (schema.tables.has('refresh_tokens')) {
+          await safeQuery(
+            `INSERT INTO refresh_tokens (id, user_id, token, is_revoked, expires_at, created_at)
+             VALUES (UUID(), ?, ?, 0, DATE_ADD(NOW(), INTERVAL 7 DAY), NOW())`,
+            [dbU.id, refreshHash]
+          );
+        } else {
+          await tokenService.generateRefreshToken(dbU.id, ipAddress);
+        }
+
+        await safeQuery(`UPDATE users SET last_login_at = NOW() WHERE id = ?`, [dbU.id]);
+        await recordLoginEvent({ userId: dbU.id, email: lowerEmail, status: 'SUCCESS', ipAddress });
+        return { accessToken, refreshToken, user: authUser };
       }
 
-      const demoPassMsg = 'Incorrect password. Please check your password and try again.';
-      await recordLoginEvent({ userId: null, email: lowerEmail, status: 'FAILED', ipAddress, reason: 'INVALID_PASSWORD' });
-      throw new UnauthorizedError(demoPassMsg, [
-        { field: 'password', code: 'INVALID_PASSWORD', message: demoPassMsg },
-      ]);
+      const msg = 'Incorrect email address or password.';
+      throw new UnauthorizedError(msg, [{ field: 'email', code: 'INVALID_CREDENTIALS', message: msg }]);
     }
 
     // Account lockout check
@@ -249,8 +252,10 @@ class AuthService {
       ]);
     }
 
-    // Password check
-    const isValid = user.comparePassword ? await user.comparePassword(password) : true;
+    // Password check (never skip verification when comparePassword is missing)
+    const isValid = user.comparePassword
+      ? await user.comparePassword(password)
+      : await bcrypt.compare(password || '', user.password || '');
     if (!isValid) {
       const attempts = (user.loginAttempts || 0) + 1;
       if (attempts >= MAX_ATTEMPTS) {
@@ -303,17 +308,64 @@ class AuthService {
    * Logout — blacklist access token and revoke refresh token
    */
   async logout(userId, accessToken, refreshToken) {
-    await Promise.all([
+    const schema = await getDbSchema();
+    const ops = [
       tokenService.blacklistAccessToken(accessToken),
       refreshToken ? tokenService.revokeRefreshToken(userId, refreshToken) : Promise.resolve(),
       tokenService.clearCachedPermissions(userId),
-    ]);
+    ];
+    if (schema.isSnakeCase && schema.tables.has('refresh_tokens') && refreshToken) {
+      const hash = crypto.createHash('sha256').update(String(refreshToken)).digest('hex');
+      ops.push(
+        safeQuery(`UPDATE refresh_tokens SET is_revoked = 1 WHERE user_id = ? AND (token = ? OR token = ?)`, [userId, hash, refreshToken])
+      );
+    }
+    await Promise.all(ops);
   }
 
   /**
    * Rotate refresh token and issue new access token
    */
   async refreshAccessToken(userId, refreshToken, ipAddress) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase && schema.tables.has('refresh_tokens')) {
+      const hash = crypto.createHash('sha256').update(String(refreshToken || '')).digest('hex');
+      const [row] = await safeQuery(
+        `SELECT * FROM refresh_tokens WHERE user_id = ? AND (token = ? OR token = ?) AND is_revoked = 0 AND expires_at > NOW() LIMIT 1`,
+        [userId, hash, refreshToken]
+      );
+      if (!row) throw new UnauthorizedError('Invalid or expired refresh token. Please log in again.');
+
+      const [dbU] = await safeQuery(
+        `SELECT id, organization_id, branch_id, email, first_name, last_name, role, status FROM users WHERE id = ? LIMIT 1`,
+        [userId]
+      );
+      if (!dbU || String(dbU.status).toUpperCase() !== 'ACTIVE') {
+        throw new UnauthorizedError('User account is not active.');
+      }
+
+      const authUser = {
+        id: dbU.id,
+        email: dbU.email,
+        firstName: dbU.first_name,
+        lastName: dbU.last_name,
+        role: dbU.role,
+        organizationId: dbU.organization_id,
+        branchId: dbU.branch_id,
+      };
+      const newAccessToken = tokenService.generateAccessToken(authUser, ['all']);
+      const newRefreshToken = generateSecureToken(40);
+      const newHash = crypto.createHash('sha256').update(newRefreshToken).digest('hex');
+
+      await safeQuery(`UPDATE refresh_tokens SET is_revoked = 1 WHERE id = ?`, [row.id]);
+      await safeQuery(
+        `INSERT INTO refresh_tokens (id, user_id, token, is_revoked, expires_at, created_at)
+         VALUES (UUID(), ?, ?, 0, DATE_ADD(NOW(), INTERVAL 7 DAY), NOW())`,
+        [dbU.id, newHash]
+      );
+      return { accessToken: newAccessToken, refreshToken: newRefreshToken };
+    }
+
     const stored = await tokenService.validateRefreshToken(userId, refreshToken);
     if (!stored) throw new UnauthorizedError('Invalid or expired refresh token. Please log in again.');
 
@@ -325,6 +377,49 @@ class AuthService {
     const newRefreshToken = await tokenService.rotateRefreshToken(userId, refreshToken, ipAddress);
 
     return { accessToken: newAccessToken, refreshToken: newRefreshToken };
+  }
+
+  async setupMfa(userId) {
+    const schema = await getDbSchema();
+    if (!schema.isSnakeCase) throw new AppError('MFA setup requires v2 schema.', 400);
+    const [u] = await safeQuery(`SELECT id, email, mfa_enabled FROM users WHERE id = ? LIMIT 1`, [userId]);
+    if (!u) throw new NotFoundError('User not found.');
+    const secret = generateTotpSecret(20);
+    await sequelize.query(`UPDATE users SET mfa_secret = ?, updated_at = NOW() WHERE id = ?`, {
+      replacements: [secret, userId],
+    });
+    const otpauthUrl = buildOtpAuthUri({ secret, email: u.email, issuer: 'Imara SACCO' });
+    return { secret, otpauthUrl, mfaEnabled: Boolean(Number(u.mfa_enabled)) };
+  }
+
+  async enableMfa(userId, code) {
+    const schema = await getDbSchema();
+    if (!schema.isSnakeCase) throw new AppError('MFA requires v2 schema.', 400);
+    const [u] = await safeQuery(`SELECT id, mfa_secret FROM users WHERE id = ? LIMIT 1`, [userId]);
+    if (!u || !u.mfa_secret) throw new AppError('Initiate MFA setup first before verifying a code.', 400);
+    if (!verifyTotpCode(u.mfa_secret, code)) {
+      throw new AppError('Invalid authentication code. Ensure device time is synced.', 400);
+    }
+    await sequelize.query(`UPDATE users SET mfa_enabled = 1, updated_at = NOW() WHERE id = ?`, {
+      replacements: [userId],
+    });
+    return { mfaEnabled: true };
+  }
+
+  async disableMfa(userId, currentPassword, code = null) {
+    const schema = await getDbSchema();
+    if (!schema.isSnakeCase) throw new AppError('MFA requires v2 schema.', 400);
+    const [u] = await safeQuery(`SELECT id, password_hash, mfa_secret, mfa_enabled FROM users WHERE id = ? LIMIT 1`, [userId]);
+    if (!u) throw new NotFoundError('User not found.');
+    const pwdOk = await bcrypt.compare(currentPassword || '', u.password_hash || '');
+    if (!pwdOk) throw new UnauthorizedError('Current password is incorrect.');
+    if (Number(u.mfa_enabled) === 1 && u.mfa_secret && code && !verifyTotpCode(u.mfa_secret, code)) {
+      throw new AppError('Invalid verification code.', 400);
+    }
+    await sequelize.query(`UPDATE users SET mfa_enabled = 0, mfa_secret = NULL, updated_at = NOW() WHERE id = ?`, {
+      replacements: [userId],
+    });
+    return { mfaEnabled: false };
   }
 
   /**
@@ -347,7 +442,40 @@ class AuthService {
    * Send password reset email
    */
   async forgotPassword(email) {
-    const user = await authRepository.findByEmail(email.toLowerCase());
+    const lowerEmail = String(email || '').trim().toLowerCase();
+    if (!lowerEmail) return;
+
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      const [u] = await safeQuery(
+        `SELECT id, email, first_name, status FROM users WHERE LOWER(email) = ? LIMIT 1`,
+        [lowerEmail]
+      );
+      if (!u || String(u.status).toUpperCase() === 'INACTIVE') return;
+
+      const resetToken = generateSecureToken();
+      const tokenHash = crypto.createHash('sha256').update(resetToken).digest('hex');
+
+      await sequelize.query(`UPDATE password_resets SET is_used = 1 WHERE LOWER(email) = ? AND is_used = 0`, {
+        replacements: [lowerEmail],
+      });
+      await sequelize.query(
+        `INSERT INTO password_resets (id, email, token, is_used, expires_at, created_at)
+         VALUES (UUID(), ?, ?, 0, DATE_ADD(NOW(), INTERVAL 2 HOUR), NOW())`,
+        { replacements: [lowerEmail, tokenHash] }
+      );
+
+      if (process.env.SMTP_HOST) {
+        await emailService
+          .sendPasswordResetEmail({ email: u.email, firstName: u.first_name || 'Member' }, resetToken)
+          .catch((e) => logger.warn(`Password reset email delivery notice: ${e.message}`));
+      } else {
+        logger.info(`Password reset token created in password_resets for ${lowerEmail} (SMTP_HOST not configured).`);
+      }
+      return;
+    }
+
+    const user = await authRepository.findByEmail(lowerEmail);
     if (!user) return; // Never reveal if email exists
 
     const resetToken = generateSecureToken();
@@ -362,6 +490,52 @@ class AuthService {
    * Reset password using token
    */
   async resetPassword(token, newPassword) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      const tokenHash = crypto.createHash('sha256').update(String(token || '')).digest('hex');
+      const [resetRow] = await safeQuery(
+        `SELECT * FROM password_resets
+         WHERE (token = ? OR token = ?) AND is_used = 0 AND expires_at > NOW()
+         ORDER BY created_at DESC LIMIT 1`,
+        [tokenHash, token]
+      );
+      if (!resetRow) throw new AppError('Invalid or expired password reset token.', 400);
+
+      const [u] = await safeQuery(
+        `SELECT id, email, first_name, last_name, role, organization_id FROM users WHERE LOWER(email) = ? LIMIT 1`,
+        [String(resetRow.email).toLowerCase()]
+      );
+      if (!u) throw new NotFoundError('Account associated with reset token not found.');
+
+      const bcryptRounds = parseInt(process.env.BCRYPT_ROUNDS, 10) || 12;
+      const hash = await bcrypt.hash(newPassword, bcryptRounds);
+
+      const t = await sequelize.transaction();
+      try {
+        await sequelize.query(
+          `UPDATE users
+           SET password_hash = ?, status = CASE WHEN status = 'LOCKED' THEN 'ACTIVE' ELSE status END, updated_at = NOW()
+           WHERE id = ?`,
+          { replacements: [hash, u.id], transaction: t }
+        );
+        await sequelize.query(
+          `UPDATE password_resets SET is_used = 1 WHERE id = ?`,
+          { replacements: [resetRow.id], transaction: t }
+        );
+        await sequelize.query(
+          `UPDATE refresh_tokens SET is_revoked = 1 WHERE user_id = ?`,
+          { replacements: [u.id], transaction: t }
+        );
+        await t.commit();
+      } catch (err) {
+        await t.rollback();
+        throw err;
+      }
+
+      await tokenService.clearCachedPermissions(u.id);
+      return { id: u.id, email: u.email, firstName: u.first_name, lastName: u.last_name, role: u.role };
+    }
+
     const user = await authRepository.findByPasswordResetToken(token);
     if (!user) throw new AppError('Invalid or expired password reset token.', 400);
 
@@ -380,6 +554,22 @@ class AuthService {
    * Change password (requires current password)
    */
   async changePassword(userId, currentPassword, newPassword) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      const [u] = await safeQuery(`SELECT id, password_hash FROM users WHERE id = ? LIMIT 1`, [userId]);
+      if (!u) throw new NotFoundError('User not found.');
+      const isValid = await bcrypt.compare(currentPassword || '', u.password_hash || '');
+      if (!isValid) throw new UnauthorizedError('Current password is incorrect.');
+
+      const bcryptRounds = parseInt(process.env.BCRYPT_ROUNDS, 10) || 12;
+      const hash = await bcrypt.hash(newPassword, bcryptRounds);
+      await sequelize.query(`UPDATE users SET password_hash = ?, updated_at = NOW() WHERE id = ?`, {
+        replacements: [hash, userId],
+      });
+      await tokenService.clearCachedPermissions(userId);
+      return;
+    }
+
     const user = await User.findByPk(userId);
     if (!user) throw new NotFoundError('User not found.');
 

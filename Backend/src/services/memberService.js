@@ -11,6 +11,8 @@ import logger from '../utils/logger.js';
 
 class MemberService {
   async selfRegister(data) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) return memberSnakeService.selfRegister(data);
     const { firstName, lastName, email, phone, nationalId, dateOfBirth, address, password } = data;
 
     // Check if email already exists
@@ -342,6 +344,8 @@ class MemberService {
   }
 
   async activate(id, organizationId, activatedBy) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) return memberSnakeService.activate(id, organizationId, activatedBy);
     const t = await sequelize.transaction();
     try {
       const member = await memberRepository.findOne({ where: { id, organizationId } });
@@ -428,6 +432,8 @@ class MemberService {
   }
 
   async suspend(id, organizationId, suspendedBy, reason) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) return memberSnakeService.suspend(id, organizationId, suspendedBy, reason);
     const member = await memberRepository.findOne({ where: { id, organizationId } });
     if (!member) throw new NotFoundError('Member not found.');
 
