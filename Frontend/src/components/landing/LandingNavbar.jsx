@@ -8,6 +8,9 @@ import { ROLES } from '../../constants/roles';
 const NAV_LINKS = [
   { label: 'Home', id: 'home' },
   { label: 'Features', id: 'features' },
+  { label: 'Workflow', id: 'workflow' },
+  { label: 'Requirements', id: 'requirements' },
+  { label: 'Support', id: 'support' },
   { label: 'About', id: 'about' },
 ];
 
@@ -82,13 +85,13 @@ const LandingNavbar = () => {
           </Link>
 
           {/* Desktop Navigation Links */}
-          <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-8">
+          <nav aria-label="Primary navigation" className="hidden md:flex items-center gap-4 lg:gap-7">
             {NAV_LINKS.map((item) => (
               <a
                 key={item.id}
                 href={`/#${item.id}`}
                 onClick={(e) => handleSectionClick(e, item.id)}
-                className="text-sm font-medium text-[#746C64] hover:text-[#292521] transition-colors relative py-1 after:absolute after:left-0 after:bottom-0 after:h-[1.5px] after:w-0 after:bg-[#79563F] hover:after:w-full after:transition-all after:duration-200"
+                className="text-sm font-medium text-[#746C64] hover:text-[#292521] whitespace-nowrap transition-colors relative py-1 after:absolute after:left-0 after:bottom-0 after:h-[1.5px] after:w-0 after:bg-[#79563F] hover:after:w-full after:transition-all after:duration-200"
               >
                 {item.label}
               </a>

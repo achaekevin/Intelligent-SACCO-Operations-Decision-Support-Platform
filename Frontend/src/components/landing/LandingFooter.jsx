@@ -42,8 +42,8 @@ const LandingFooter = () => {
               </div>
             </Link>
             <p className="text-sm text-[#FAF7F1]/80 leading-relaxed max-w-sm">
-              An intelligent cooperative banking platform built for disciplined member management,
-              automated credit scoring, and real-time financial oversight.
+              A cooperative banking and loan workflow platform built for disciplined member records,
+              rule-based policy checks, human-led appraisal, and real-time financial oversight.
             </p>
           </div>
 
@@ -69,6 +69,33 @@ const LandingFooter = () => {
                   className="text-[#FAF7F1]/85 hover:text-white transition-colors"
                 >
                   Features
+                </a>
+              </li>
+              <li>
+                <a
+                  href="/#workflow"
+                  onClick={(e) => handleAnchor(e, 'workflow')}
+                  className="text-[#FAF7F1]/85 hover:text-white transition-colors"
+                >
+                  Loan Workflow
+                </a>
+              </li>
+              <li>
+                <a
+                  href="/#requirements"
+                  onClick={(e) => handleAnchor(e, 'requirements')}
+                  className="text-[#FAF7F1]/85 hover:text-white transition-colors"
+                >
+                  Loan Requirements
+                </a>
+              </li>
+              <li>
+                <a
+                  href="/#support"
+                  onClick={(e) => handleAnchor(e, 'support')}
+                  className="text-[#FAF7F1]/85 hover:text-white transition-colors"
+                >
+                  Branches &amp; Support
                 </a>
               </li>
               <li>

@@ -16,6 +16,9 @@ import {
   formatCompactKES,
   fetchPublicLandingStats,
 } from '../../components/landing/publicStats';
+import LoanWorkflowSection from '../../components/landing/LoanWorkflowSection';
+import LoanRequirementsSection from '../../components/landing/LoanRequirementsSection';
+import InclusionBranchesSection from '../../components/landing/InclusionBranchesSection';
 
 const FEATURES = [
   {
@@ -44,15 +47,15 @@ const FEATURES = [
   },
   {
     index: '03',
-    highlight: '9-Factor Eligibility',
+    highlight: 'Policy & Approvals',
     title: 'Loan & Credit Management',
     icon: FileCheck2,
     image: '/assets/feature-loan-management.webp',
     imageAlt: 'African business owner and credit officers reviewing loan application documentation',
     imagePosition: 'object-top',
     description:
-      'Automate 9-factor credit eligibility checks, guarantor coverage validation, multi-level approval chains, and structured repayment schedules.',
-    meta: 'Eligibility Engine · Guarantors · Workflow Routing',
+      'Coordinate application capture, document checklists, rule-based eligibility checks, multi-level committee routing, and repayment schedules.',
+    meta: 'Document Checklist · Policy Rules · Audit Routing',
   },
   {
     index: '04',
@@ -68,24 +71,22 @@ const FEATURES = [
   },
 ];
 
-const HOW_IT_WORKS_STEPS = [
+const GOVERNANCE_ROLES = [
   {
-    step: '01',
-    title: 'Manage Members',
-    description:
-      'Register cooperative branches and onboard members with verified national IDs, share capital allocations, and role-governed access.',
+    role: 'Loan Officers',
+    duty: 'Intake, checklist screening, eligibility rule verification, and member follow-up.',
   },
   {
-    step: '02',
-    title: 'Process Financial Transactions',
-    description:
-      'Record daily counter deposits, process member withdrawals, evaluate loan eligibility, and route disbursements through structured policy rules.',
+    role: 'Credit Manager & Committee',
+    duty: 'Human-led appraisal review and delegated approval with mandatory reason codes.',
   },
   {
-    step: '03',
-    title: 'Monitor Performance',
-    description:
-      'Track portfolio health, early risk alerts, branch recovery rates, and statutory ledger balances from one executive view.',
+    role: 'Finance / Accounts',
+    duty: 'Independent disbursement confirmation and double-entry ledger reconciliation.',
+  },
+  {
+    role: 'Internal Audit & ICT',
+    duty: 'Least-privilege access control, 100% action audit trails, and verified backups.',
   },
 ];
 
@@ -96,14 +97,14 @@ const PLATFORM_BENEFITS = [
       'Unify multi-branch management desks, credit committees, accounting ledgers, and member self-service portals under one consistent system.',
   },
   {
-    title: 'Automated workflows',
+    title: 'Structured loan workflows',
     description:
-      'Replace manual spreadsheet handoffs with rule-driven loan eligibility checks, multi-tier sign-offs, and scheduled interest runs.',
+      'Replace manual spreadsheet and paper handoffs with document checklists, rule-driven eligibility checks, delegation sign-offs, and reason-coded decisions.',
   },
   {
     title: 'Secure transactions',
     description:
-      'Protect institutional funds with role-based permissions, fraud anomaly alerts, cryptographic document seals, and immutable audit trails.',
+      'Protect institutional funds with role-based permissions, exception alerts, cryptographic document seals, and immutable audit trails.',
   },
   {
     title: 'Operational insights',
@@ -135,7 +136,7 @@ const HERO_SLIDES = [
     src: '/assets/feature-loan-management.webp',
     alt: 'African business owner and credit officers reviewing loan application documentation',
     position: 'object-top',
-    label: 'Automated credit scoring & loan approvals',
+    label: 'Human-led appraisal & committee approvals',
   },
   {
     src: '/assets/feature-financial-analytics.webp',
@@ -228,11 +229,11 @@ const LandingPage = () => {
     }
   }, [location.hash]);
 
-  const handleExploreFeatures = () => {
-    const target = document.getElementById('features');
+  const handleExploreWorkflow = () => {
+    const target = document.getElementById('workflow');
     if (target) {
       target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      window.history.replaceState(null, '', '/#features');
+      window.history.replaceState(null, '', '/#workflow');
     }
   };
 
@@ -285,12 +286,12 @@ const LandingPage = () => {
             <div className="relative z-20 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 w-full">
               <div className="max-w-2xl space-y-6">
                   <h1 className="font-display text-3xl sm:text-4xl lg:text-[2.85rem] font-semibold tracking-tight text-white leading-[1.13] [text-shadow:0_2px_12px_rgba(25,18,14,0.65)]">
-                    Member savings, credit, and ledgers in one cooperative system.
+                    Member savings, loan workflows, and ledgers in one cooperative system.
                   </h1>
 
                   <p className="text-base sm:text-lg text-[#FAF7F1] leading-relaxed max-w-xl [text-shadow:0_1px_8px_rgba(25,18,14,0.6)]">
-                    Manage member registration, share capital, 9-factor loan eligibility, and
-                    multi-branch double-entry accounting from one shared record.
+                    Manage member registration, share capital, loan document checklists, rule-based
+                    eligibility checks, and multi-branch accounting from one shared record.
                   </p>
 
                   {/* Primary & Secondary Actions */}
@@ -304,19 +305,19 @@ const LandingPage = () => {
                     </Link>
                     <button
                       type="button"
-                      onClick={handleExploreFeatures}
+                      onClick={handleExploreWorkflow}
                       className="inline-flex items-center justify-center px-5 py-3 text-sm font-medium text-[#292521] bg-[#FAF7F1] border border-[#E8E1D8] hover:bg-white rounded-md transition-colors"
                     >
-                      Explore Features
+                      View Loan Workflow
                     </button>
                   </div>
 
                   {/* Secondary Member & Trust Line */}
                   <div className="pt-4 border-t border-[#FAF7F1]/25 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#FAF7F1]/90">
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[11px]">
-                      <span>9-Factor Credit Scoring</span>
+                      <span>Rule-Based Eligibility</span>
                       <span className="text-[#D7BE9D]">•</span>
-                      <span>Double-Entry Ledgers</span>
+                      <span>Document Checklists</span>
                       <span className="text-[#D7BE9D]">•</span>
                       <span>Full Audit Trail</span>
                     </div>
@@ -324,7 +325,7 @@ const LandingPage = () => {
                       to="/login"
                       className="font-medium text-white hover:text-[#FAF7F1] underline underline-offset-4 decoration-[#D7BE9D] transition-colors shrink-0"
                     >
-                      Existing member or staff? Sign in →
+                      Existing member or staff? Track loan or sign in →
                     </Link>
                   </div>
 
@@ -420,43 +421,14 @@ const LandingPage = () => {
             </div>
           </section>
 
-          {/* 3. HOW IT WORKS */}
-          <section
-            id="how-it-works"
-            className="scroll-mt-20 py-20 sm:py-24 bg-[#F8F6F2] border-b border-[#E8E1D8]"
-          >
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-              <div className="max-w-2xl mb-14">
-                <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-[#292521]">
-                  How the platform works across your SACCO
-                </h2>
-              </div>
+          {/* 3. INTERACTIVE 6-STAGE LOAN WORKFLOW */}
+          <LoanWorkflowSection />
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-8 md:gap-0 relative">
-                {HOW_IT_WORKS_STEPS.map((item, idx) => (
-                  <div
-                    key={item.step}
-                    className={`relative flex flex-col ${
-                      idx > 0 ? 'md:border-l md:border-[#E8E1D8] md:pl-8' : ''
-                    } ${idx < HOW_IT_WORKS_STEPS.length - 1 ? 'md:pr-8' : ''}`}
-                  >
-                    <div className="flex items-center gap-3 mb-4">
-                      <span className="inline-flex items-center justify-center w-8 h-8 rounded bg-white border border-[#E8E1D8] font-mono text-xs font-semibold text-[#493326]">
-                        {item.step}
-                      </span>
-                      <span className="h-px flex-1 bg-[#E8E1D8] md:hidden" aria-hidden="true" />
-                    </div>
-                    <h3 className="font-display text-lg font-semibold text-[#292521]">
-                      {item.title}
-                    </h3>
-                    <p className="text-sm text-[#746C64] leading-relaxed mt-2.5">
-                      {item.description}
-                    </p>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </section>
+          {/* 3A. LOAN REQUIREMENTS & DOCUMENT CHECKLIST EXPLORER */}
+          <LoanRequirementsSection
+            activeLoanProducts={liveStats.activeLoanProducts}
+            statsLoading={statsLoading}
+          />
 
           {/* 3B. LIVE PLATFORM STATISTICS */}
           <section
@@ -520,8 +492,19 @@ const LandingPage = () => {
                   </div>
                 ))}
               </div>
+
+              <p className="mt-5 text-xs text-[#746C64]">
+                Figures reflect live records posted to the core SACCO ledger across active branches.
+              </p>
             </div>
           </section>
+
+          {/* 3C. MEMBER INCLUSION, ASSISTED CHANNELS & ACTIVE BRANCHES */}
+          <InclusionBranchesSection
+            branches={publicStats.branches}
+            statsLoading={statsLoading}
+            organizationName={publicStats.organizationName}
+          />
 
           {/* 4. ABOUT & PLATFORM BENEFITS */}
           <section
@@ -579,6 +562,42 @@ const LandingPage = () => {
                           {benefit.description}
                         </p>
                       </div>
+                    </div>
+                  ))}
+                </div>
+              </div>
+
+              {/* Role Separation & Governance Accountability */}
+              <div className="mt-14 pt-12 border-t border-[#E8E1D8]">
+                <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-4 mb-6">
+                  <div>
+                    <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#79563F] font-medium">
+                      Governance &amp; Separation of Duties
+                    </span>
+                    <h3 className="font-display text-xl font-semibold text-[#292521] mt-1">
+                      Accountable roles across every loan decision
+                    </h3>
+                  </div>
+                  <div className="flex items-center gap-4 text-xs font-medium text-[#79563F]">
+                    <Link to="/privacy" className="underline underline-offset-4 hover:text-[#493326]">
+                      Privacy &amp; Data Protection
+                    </Link>
+                    <Link to="/terms" className="underline underline-offset-4 hover:text-[#493326]">
+                      Governance Terms
+                    </Link>
+                  </div>
+                </div>
+
+                <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                  {GOVERNANCE_ROLES.map((item) => (
+                    <div
+                      key={item.role}
+                      className="p-4 rounded-md bg-[#FAF7F1] border border-[#E8E1D8] space-y-1.5"
+                    >
+                      <p className="font-display text-sm font-semibold text-[#292521]">
+                        {item.role}
+                      </p>
+                      <p className="text-xs text-[#746C64] leading-relaxed">{item.duty}</p>
                     </div>
                   ))}
                 </div>
