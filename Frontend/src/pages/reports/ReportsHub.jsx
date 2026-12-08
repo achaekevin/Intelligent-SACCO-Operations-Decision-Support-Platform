@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { 
   FileText, Download, Calendar, Filter, TrendingUp,
-  Users, DollarSign, CreditCard, Receipt, FileBarChart
+  Users, DollarSign, CreditCard, Receipt, FileBarChart, ShieldCheck
 } from 'lucide-react'
 import PageHeader from '../../components/common/PageHeader'
 import Card from '../../components/common/Card'
@@ -116,6 +116,37 @@ const ReportsHub = () => {
       toast.error(error.response?.data?.message || 'Failed to generate financial report')
     } finally {
       setLoading({ ...loading, financial: false })
+    }
+  }
+
+  const handleSasraReport = async (format = 'json') => {
+    const loadKey = `sasra-${format}`
+    try {
+      setLoading({ ...loading, [loadKey]: true })
+      if (format === 'csv') {
+        const response = await api.get('/api/v1/reports/sasra?format=csv', { responseType: 'blob' })
+        const url = window.URL.createObjectURL(new Blob([response.data]))
+        const link = document.createElement('a')
+        link.href = url
+        link.setAttribute('download', `sasra-prudential-report-${new Date().toISOString().slice(0, 10)}.csv`)
+        document.body.appendChild(link)
+        link.click()
+        link.remove()
+        window.URL.revokeObjectURL(url)
+        toast.success('SASRA CSV report downloaded')
+        return
+      }
+      const response = await api.get('/api/v1/reports/sasra?format=json')
+      toast.success('SASRA compliance report generated')
+      setReportPreview({
+        title: 'SASRA Prudential & PAR Aging Compliance Report',
+        type: 'sasra',
+        payload: response.data?.data,
+      })
+    } catch (error) {
+      toast.error(error.response?.data?.message || 'Failed to generate SASRA report')
+    } finally {
+      setLoading({ ...loading, [loadKey]: false })
     }
   }
 
@@ -253,32 +284,71 @@ const ReportsHub = () => {
         </div>
       </Card>
 
-      {/* Financial Report Card */}
-      <Card className="mb-6 bg-[#FAF7F1] border-[#E8E1D8]">
-        <div className="flex items-start gap-4">
-          <div className="w-12 h-12 bg-[#79563F] rounded-lg flex items-center justify-center flex-shrink-0">
-            <FileBarChart className="w-6 h-6 text-white" />
-          </div>
-          
-          <div className="flex-1">
-            <h3 className="text-lg font-semibold text-[#292521] mb-2">
-              Financial Summary Report
-            </h3>
-            <p className="text-sm text-[#746C64] mb-4">
-              Comprehensive financial overview: deposits, withdrawals, loans, repayments, and balances
-            </p>
+      {/* Executive Financial & SASRA Regulatory Cards */}
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-6 mb-6">
+        <Card className="bg-[#FAF7F1] border-[#E8E1D8]">
+          <div className="flex items-start gap-4">
+            <div className="w-12 h-12 bg-[#79563F] rounded-lg flex items-center justify-center flex-shrink-0">
+              <FileBarChart className="w-6 h-6 text-white" />
+            </div>
             
-            <Button
-              size="sm"
-              onClick={handleFinancialReport}
-              disabled={loading.financial}
-            >
-              <TrendingUp className="w-4 h-4 mr-2" />
-              {loading.financial ? 'Generating...' : 'Generate Financial Report'}
-            </Button>
+            <div className="flex-1">
+              <h3 className="text-lg font-semibold text-[#292521] mb-2">
+                Financial Summary Report
+              </h3>
+              <p className="text-sm text-[#746C64] mb-4">
+                Comprehensive financial overview: deposits, withdrawals, loans, repayments, and balances
+              </p>
+              
+              <Button
+                size="sm"
+                onClick={handleFinancialReport}
+                disabled={loading.financial}
+              >
+                <TrendingUp className="w-4 h-4 mr-2" />
+                {loading.financial ? 'Generating...' : 'Generate Financial Report'}
+              </Button>
+            </div>
           </div>
-        </div>
-      </Card>
+        </Card>
+
+        <Card className="bg-[#FAF7F1] border-[#D7BE9D]">
+          <div className="flex items-start gap-4">
+            <div className="w-12 h-12 bg-[#493326] rounded-lg flex items-center justify-center flex-shrink-0">
+              <ShieldCheck className="w-6 h-6 text-white" />
+            </div>
+
+            <div className="flex-1">
+              <h3 className="text-lg font-semibold text-[#292521] mb-2">
+                SASRA Prudential &amp; PAR Compliance
+              </h3>
+              <p className="text-sm text-[#746C64] mb-4">
+                Regulatory PAR&gt;30 aging buckets, statutory loan loss provisioning, liquidity &amp; core capital adequacy ratios
+              </p>
+
+              <div className="flex flex-wrap gap-2">
+                <Button
+                  size="sm"
+                  onClick={() => handleSasraReport('json')}
+                  disabled={loading['sasra-json']}
+                >
+                  <ShieldCheck className="w-4 h-4 mr-1.5" />
+                  {loading['sasra-json'] ? 'Calculating...' : 'Preview Compliance'}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => handleSasraReport('csv')}
+                  disabled={loading['sasra-csv']}
+                >
+                  <Download className="w-3.5 h-3.5 mr-1.5" />
+                  {loading['sasra-csv'] ? 'Exporting...' : 'Export CSV'}
+                </Button>
+              </div>
+            </div>
+          </div>
+        </Card>
+      </div>
 
       {/* Report Cards */}
       <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
@@ -333,12 +403,73 @@ const ReportsHub = () => {
       {reportPreview && (
         <Card className="mt-6">
           <div className="flex items-center justify-between mb-3">
-            <h4 className="font-bold text-[#292521]">{reportPreview.title}</h4>
+            <h4 className="font-bold text-[#292521] dark:text-ivory">{reportPreview.title}</h4>
             <button onClick={() => setReportPreview(null)} className="text-xs font-bold text-[#79563F] hover:underline">Close Preview</button>
           </div>
-          <pre className="p-4 rounded-xl bg-[#FAF7F1] border text-xs overflow-x-auto max-h-96">
-            {JSON.stringify(reportPreview.payload, null, 2)}
-          </pre>
+
+          {reportPreview.type === 'sasra' && reportPreview.payload ? (
+            <div className="space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
+                <div className="p-3 rounded-xl bg-[#FAF7F1] dark:bg-ink-900 border border-[#E8E1D8] dark:border-ink-700">
+                  <p className="text-[#746C64]">PAR &gt; 30 Days Ratio</p>
+                  <p className={`text-lg font-bold mt-1 ${(reportPreview.payload.portfolio?.par30RatioPercent || 0) <= 5 ? 'text-[#287A52]' : 'text-[#B42318]'}`}>
+                    {reportPreview.payload.portfolio?.par30RatioPercent ?? 0}%
+                  </p>
+                  <p className="text-[11px] text-[#746C64]">SASRA target &le; 5%</p>
+                </div>
+                <div className="p-3 rounded-xl bg-[#FAF7F1] dark:bg-ink-900 border border-[#E8E1D8] dark:border-ink-700">
+                  <p className="text-[#746C64]">Statutory Liquidity Ratio</p>
+                  <p className={`text-lg font-bold mt-1 ${(reportPreview.payload.liquidity?.liquidityRatioPercent || 0) >= 15 ? 'text-[#287A52]' : 'text-[#A36A21]'}`}>
+                    {reportPreview.payload.liquidity?.liquidityRatioPercent ?? 0}%
+                  </p>
+                  <p className="text-[11px] text-[#746C64]">Minimum &ge; 15%</p>
+                </div>
+                <div className="p-3 rounded-xl bg-[#FAF7F1] dark:bg-ink-900 border border-[#E8E1D8] dark:border-ink-700">
+                  <p className="text-[#746C64]">Core Capital / Total Assets</p>
+                  <p className={`text-lg font-bold mt-1 ${(reportPreview.payload.capitalAdequacy?.coreCapitalToAssetsPercent || 0) >= 10 ? 'text-[#287A52]' : 'text-[#A36A21]'}`}>
+                    {reportPreview.payload.capitalAdequacy?.coreCapitalToAssetsPercent ?? 0}%
+                  </p>
+                  <p className="text-[11px] text-[#746C64]">Minimum &ge; 10%</p>
+                </div>
+                <div className="p-3 rounded-xl bg-[#FAF7F1] dark:bg-ink-900 border border-[#E8E1D8] dark:border-ink-700">
+                  <p className="text-[#746C64]">Required Provisioning</p>
+                  <p className="text-lg font-bold text-[#493326] dark:text-sand-300 mt-1">
+                    KES {Number(reportPreview.payload.portfolio?.totalProvisionRequired || 0).toLocaleString()}
+                  </p>
+                  <p className="text-[11px] text-[#746C64]">{reportPreview.payload.portfolio?.totalLoans || 0} active/overdue loans</p>
+                </div>
+              </div>
+
+              <div className="overflow-x-auto border border-[#E8E1D8] dark:border-ink-700 rounded-xl">
+                <table className="w-full text-xs">
+                  <thead className="bg-[#FAF7F1] dark:bg-ink-900 text-[#746C64] uppercase">
+                    <tr>
+                      <th className="text-left px-3 py-2">SASRA Classification Bucket</th>
+                      <th className="text-right px-3 py-2">Loans</th>
+                      <th className="text-right px-3 py-2">Outstanding (KES)</th>
+                      <th className="text-right px-3 py-2">Prov Rate</th>
+                      <th className="text-right px-3 py-2">Required Provision (KES)</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y divide-[#E8E1D8] dark:divide-ink-700">
+                    {(reportPreview.payload.agingBuckets || []).map((b) => (
+                      <tr key={b.key}>
+                        <td className="px-3 py-2 font-medium text-[#292521] dark:text-ivory">{b.label}</td>
+                        <td className="px-3 py-2 text-right">{b.count}</td>
+                        <td className="px-3 py-2 text-right">{Number(b.outstanding || 0).toLocaleString()}</td>
+                        <td className="px-3 py-2 text-right">{b.ratePercent}%</td>
+                        <td className="px-3 py-2 text-right font-semibold">{Number(b.provision || 0).toLocaleString()}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </div>
+          ) : (
+            <pre className="p-4 rounded-xl bg-[#FAF7F1] border text-xs overflow-x-auto max-h-96">
+              {JSON.stringify(reportPreview.payload, null, 2)}
+            </pre>
+          )}
         </Card>
       )}
 

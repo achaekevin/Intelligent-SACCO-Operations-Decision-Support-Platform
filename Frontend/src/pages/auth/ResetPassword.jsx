@@ -1,25 +1,57 @@
 import { useForm } from 'react-hook-form'
 import { yupResolver } from '@hookform/resolvers/yup'
 import * as yup from 'yup'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { toast } from 'react-toastify'
-import { Lock } from 'lucide-react'
+import { Lock, AlertCircle, ArrowLeft } from 'lucide-react'
 import { FormField, TextInput } from '../../components/forms/FormField'
 import Button from '../../components/common/Button'
+import api from '../../services/api'
 
 const schema = yup.object({
-  password: yup.string().min(8, 'At least 8 characters').required('Required'),
+  password: yup
+    .string()
+    .min(8, 'At least 8 characters')
+    .max(72, 'Maximum 72 characters')
+    .matches(/^(?=.*[a-z])(?=.*[A-Z])(?=.*\d)(?=.*[@$!%*?&])/, 'Include uppercase, lowercase, number, and symbol (@$!%*?&)')
+    .required('Required'),
   confirmPassword: yup.string().oneOf([yup.ref('password')], 'Passwords must match').required('Required'),
 })
 
 const ResetPassword = () => {
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
+  const token = searchParams.get('token') || ''
   const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm({ resolver: yupResolver(schema) })
 
-  const onSubmit = async () => {
-    await new Promise((r) => setTimeout(r, 800))
-    toast.success('Password reset successfully. Please log in.')
-    navigate('/login')
+  const onSubmit = async (data) => {
+    try {
+      await api.post('/api/v1/auth/reset-password', {
+        token,
+        newPassword: data.password,
+      })
+      toast.success('Password reset successfully. Please log in.')
+      navigate('/login')
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Reset link is invalid or has expired.')
+    }
+  }
+
+  if (!token) {
+    return (
+      <div className="space-y-4">
+        <div className="rounded-xl border border-[#F04438]/40 bg-[#FEF3F2] p-4 flex items-start gap-3 text-sm text-[#912018]">
+          <AlertCircle size={18} className="shrink-0 mt-0.5 text-[#B42318]" />
+          <div>
+            <p className="font-semibold">Missing password reset token</p>
+            <p className="mt-1 text-xs">Please open the reset link sent to your email or request a new one.</p>
+          </div>
+        </div>
+        <Link to="/forgot-password">
+          <Button variant="outline" className="w-full" icon={ArrowLeft}>Request New Reset Link</Button>
+        </Link>
+      </div>
+    )
   }
 
   return (

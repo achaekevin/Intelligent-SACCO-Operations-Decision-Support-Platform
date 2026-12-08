@@ -1,9 +1,10 @@
+import { useState, useEffect } from 'react'
 import { useForm } from 'react-hook-form'
 import { yupResolver } from '@hookform/resolvers/yup'
 import * as yup from 'yup'
 import { useDispatch } from 'react-redux'
 import { toast } from 'react-hot-toast'
-import { UserCheck, Mail, Phone, KeyRound } from 'lucide-react'
+import { UserCheck, Mail, Phone, KeyRound, ShieldCheck, ShieldOff, Copy } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import PageHeader from '../../components/common/PageHeader'
 import { FormField, TextInput } from '../../components/forms/FormField'
@@ -12,6 +13,7 @@ import { useAuth } from '../../hooks/useAuth'
 import { updateProfile, updateProfileState } from '../../redux/slices/authSlice'
 import { ROLE_LABELS } from '../../constants/roles'
 import { initials } from '../../utils/format'
+import api from '../../services/api'
 
 const schema = yup.object({
   name: yup.string().required('Name is required'),
@@ -26,6 +28,66 @@ const Profile = () => {
 
   const displayName = user?.name || `${user?.firstName || ''} ${user?.lastName || ''}`.trim() || user?.username || 'User'
   const userRoleLabel = ROLE_LABELS[user?.role] || user?.role || 'SACCO System User'
+
+  const [mfaEnabled, setMfaEnabled] = useState(Boolean(user?.mfaEnabled))
+  const [mfaSetupData, setMfaSetupData] = useState(null)
+  const [mfaCode, setMfaCode] = useState('')
+  const [disablePwd, setDisablePwd] = useState('')
+  const [mfaBusy, setMfaBusy] = useState(false)
+
+  useEffect(() => {
+    api.get('/api/v1/auth/me').then((res) => {
+      if (typeof res.data?.data?.mfaEnabled === 'boolean') {
+        setMfaEnabled(res.data.data.mfaEnabled)
+      }
+    }).catch(() => {})
+  }, [])
+
+  const startMfaSetup = async () => {
+    setMfaBusy(true)
+    try {
+      const res = await api.post('/api/v1/auth/mfa/setup')
+      setMfaSetupData(res.data?.data || null)
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Unable to start 2FA setup')
+    } finally {
+      setMfaBusy(false)
+    }
+  }
+
+  const confirmMfaEnable = async (e) => {
+    e.preventDefault()
+    setMfaBusy(true)
+    try {
+      await api.post('/api/v1/auth/mfa/enable', { code: mfaCode })
+      setMfaEnabled(true)
+      setMfaSetupData(null)
+      setMfaCode('')
+      dispatch(updateProfileState({ mfaEnabled: true }))
+      toast.success('Two-factor authentication enabled!')
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Invalid verification code')
+    } finally {
+      setMfaBusy(false)
+    }
+  }
+
+  const handleDisableMfa = async (e) => {
+    e.preventDefault()
+    setMfaBusy(true)
+    try {
+      await api.post('/api/v1/auth/mfa/disable', { currentPassword: disablePwd, code: mfaCode || undefined })
+      setMfaEnabled(false)
+      setDisablePwd('')
+      setMfaCode('')
+      dispatch(updateProfileState({ mfaEnabled: false }))
+      toast.success('Two-factor authentication disabled')
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Unable to disable 2FA')
+    } finally {
+      setMfaBusy(false)
+    }
+  }
 
   const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm({
     resolver: yupResolver(schema),
@@ -153,6 +215,94 @@ const Profile = () => {
             </Button>
           </div>
         </form>
+      </div>
+
+      {/* Two-Factor Authentication (TOTP) */}
+      <div className="bg-white dark:bg-ink-800 rounded-2xl p-6 shadow-card border border-ink-50 dark:border-ink-700 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="text-base font-bold text-ink-800 dark:text-ink-50 flex items-center gap-2">
+              <ShieldCheck size={18} className="text-[#493326] dark:text-[#D7BE9D]" />
+              Two-Factor Authentication (Authenticator App)
+            </h3>
+            <p className="text-xs text-ink-400">Add a 6-digit time-based one-time password (TOTP) when signing in.</p>
+          </div>
+          <span className={`px-3 py-1 rounded-full text-xs font-semibold ${mfaEnabled ? 'bg-[#EAF5EF] text-[#1D6B44]' : 'bg-[#FAF7F1] border border-[#E8E1D8] text-[#746C64]'}`}>
+            {mfaEnabled ? 'Enabled' : 'Not Enabled'}
+          </span>
+        </div>
+
+        {!mfaEnabled && !mfaSetupData && (
+          <Button variant="outline" icon={ShieldCheck} loading={mfaBusy} onClick={startMfaSetup}>
+            Set Up Two-Factor Authentication
+          </Button>
+        )}
+
+        {!mfaEnabled && mfaSetupData && (
+          <form onSubmit={confirmMfaEnable} className="p-4 rounded-xl bg-[#FAF7F1] dark:bg-ink-900 border border-[#D7BE9D] space-y-3">
+            <p className="text-xs text-[#292521] dark:text-ink-200">
+              1. Add this key in Google Authenticator, Microsoft Authenticator, or Authy:
+            </p>
+            <div className="flex items-center gap-2 bg-white dark:bg-ink-800 border border-[#E8E1D8] dark:border-ink-700 px-3 py-2 rounded-lg font-mono text-xs break-all">
+              <span className="flex-1 select-all">{mfaSetupData.secret}</span>
+              <button
+                type="button"
+                onClick={() => {
+                  window.navigator.clipboard?.writeText(mfaSetupData.secret)
+                  toast.success('Setup key copied')
+                }}
+                className="text-[#493326] hover:underline flex items-center gap-1 shrink-0"
+              >
+                <Copy size={13} /> Copy
+              </button>
+            </div>
+            <p className="text-[11px] text-[#746C64] break-all">URI: {mfaSetupData.otpauthUrl}</p>
+            <div className="flex flex-wrap items-center gap-3">
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                required
+                value={mfaCode}
+                onChange={(e) => setMfaCode(e.target.value)}
+                placeholder="Enter 6-digit code"
+                className="px-3 py-2 border rounded-lg text-sm font-mono tracking-widest bg-white dark:bg-ink-800"
+              />
+              <Button type="submit" loading={mfaBusy}>Verify &amp; Enable 2FA</Button>
+              <Button type="button" variant="outline" onClick={() => setMfaSetupData(null)}>Cancel</Button>
+            </div>
+          </form>
+        )}
+
+        {mfaEnabled && (
+          <form onSubmit={handleDisableMfa} className="p-4 rounded-xl bg-[#FEF3F2] dark:bg-[#B42318]/10 border border-[#F04438]/30 space-y-3">
+            <p className="text-xs font-medium text-[#912018] dark:text-[#FCA5A5]">
+              Enter your current password (and optional current 6-digit code) to turn off two-factor authentication.
+            </p>
+            <div className="flex flex-wrap items-center gap-3">
+              <input
+                type="password"
+                required
+                value={disablePwd}
+                onChange={(e) => setDisablePwd(e.target.value)}
+                placeholder="Current password"
+                className="px-3 py-2 border rounded-lg text-sm bg-white dark:bg-ink-800"
+              />
+              <input
+                type="text"
+                inputMode="numeric"
+                maxLength={6}
+                value={mfaCode}
+                onChange={(e) => setMfaCode(e.target.value)}
+                placeholder="OTP code (optional)"
+                className="px-3 py-2 border rounded-lg text-sm font-mono bg-white dark:bg-ink-800"
+              />
+              <Button type="submit" variant="outline" icon={ShieldOff} loading={mfaBusy}>
+                Disable 2FA
+              </Button>
+            </div>
+          </form>
+        )}
       </div>
     </div>
   )

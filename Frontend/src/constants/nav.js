@@ -2,6 +2,7 @@ import {
   LayoutDashboard, Users, Landmark, Banknote, HandCoins, ShieldCheck,
   ArrowLeftRight, Calculator, FileBarChart, Bell, ScrollText, Settings, UserCircle,
   BookOpen, Scale, CalendarClock, Receipt, Database, MessageSquareWarning, Package, HelpCircle,
+  Coins, UploadCloud, Repeat,
 } from 'lucide-react'
 import { ROLES } from './roles'
 
@@ -36,6 +37,9 @@ export const NAV_ITEMS = [
   { label: 'Trial Balance', path: '/accounting/trial-balance', icon: Scale, key: 'accounting' },
   { label: 'Profit & Loss', path: '/accounting/profit-and-loss', icon: FileBarChart, key: 'accounting' },
   { label: 'Balance Sheet', path: '/accounting/balance-sheet', icon: FileBarChart, key: 'accounting' },
+  { label: 'Dividends', path: '/operations/dividends', icon: Coins, key: 'enterpriseFinance' },
+  { label: 'Payroll Check-Off', path: '/operations/checkoff', icon: UploadCloud, key: 'accounting' },
+  { label: 'Standing Orders', path: '/operations/standing-orders', icon: Repeat, key: 'enterpriseFinance' },
 
   // Admin Platform Control
   { label: 'Staff & Roles', path: '/users', icon: Users, key: 'staffAdmin' },
@@ -60,6 +64,7 @@ export const MEMBER_NAV_ITEMS = [
   { label: 'Support & Complaints', path: '/portal/support', icon: HelpCircle },
   { label: 'Notifications', path: '/portal/notifications', icon: Bell },
   { label: 'Profile', path: '/portal/profile', icon: UserCircle },
+  { label: 'Standing Orders', path: '/portal/standing-orders', icon: Repeat },
 ]
 
 export { ROLES }

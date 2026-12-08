@@ -67,12 +67,25 @@ const authSlice = createSlice({
 export const { loginStart, loginSuccess, loginFailure, clearError, logout, updateProfileState } = authSlice.actions
 
 // Real API login
-export const loginUser = ({ email, password, rememberMe }) => async (dispatch) => {
+export const loginUser = ({ email, password, otpCode, companyWebsite, rememberMe }) => async (dispatch) => {
   dispatch(loginStart())
   
   try {
-    const response = await axios.post(`${API_URL}/auth/login`, { email, password })
-    const { user, accessToken } = response.data.data
+    const payload = {
+      email,
+      password,
+      ...(otpCode ? { otpCode } : {}),
+      ...(companyWebsite ? { companyWebsite } : {}),
+    }
+    const response = await axios.post(`${API_URL}/auth/login`, payload)
+    const data = response.data?.data || {}
+
+    if (data.mfaRequired) {
+      dispatch(loginFailure(null))
+      return { mfaRequired: true, user: data.user }
+    }
+
+    const { user, accessToken } = data
     
     dispatch(loginSuccess({ 
       user, 

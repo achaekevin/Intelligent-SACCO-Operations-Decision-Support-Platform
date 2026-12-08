@@ -3,9 +3,11 @@ import { useForm } from 'react-hook-form'
 import { yupResolver } from '@hookform/resolvers/yup'
 import * as yup from 'yup'
 import { Link } from 'react-router-dom'
+import { toast } from 'react-toastify'
 import { MailCheck, Mail, ArrowLeft } from 'lucide-react'
 import { FormField, TextInput } from '../../components/forms/FormField'
 import Button from '../../components/common/Button'
+import api from '../../services/api'
 
 const schema = yup.object({
   email: yup.string().email('Enter a valid email').required('Email is required'),
@@ -15,9 +17,16 @@ const ForgotPassword = () => {
   const [sent, setSent] = useState(false)
   const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm({ resolver: yupResolver(schema) })
 
-  const onSubmit = async () => {
-    await new Promise((r) => setTimeout(r, 800))
-    setSent(true)
+  const onSubmit = async (data) => {
+    try {
+      await api.post('/api/v1/auth/forgot-password', {
+        email: data.email,
+        companyWebsite: data.companyWebsite || '',
+      })
+      setSent(true)
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Unable to process password reset request right now.')
+    }
   }
 
   if (sent) {
@@ -46,6 +55,14 @@ const ForgotPassword = () => {
             <TextInput register={register} name="email" type="email" placeholder="you@sacco.co.ke" error={errors.email} style={{ paddingLeft: '2.5rem' }} />
           </div>
         </FormField>
+        <input
+          {...register('companyWebsite')}
+          type="text"
+          tabIndex={-1}
+          autoComplete="off"
+          aria-hidden="true"
+          className="sr-only"
+        />
         <Button type="submit" loading={isSubmitting} className="w-full">Send reset link</Button>
       </form>
       <Link to="/login" className="flex items-center justify-center gap-1.5 text-sm text-[#746C64] dark:text-ink-300 hover:text-[#493326] mt-5">

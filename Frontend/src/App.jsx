@@ -67,6 +67,9 @@ import InterestVerificationPage from './pages/accounting/InterestVerificationPag
 import UsersAndRoles from './pages/admin/UsersAndRoles'
 import BackupsPage from './pages/admin/BackupsPage'
 import ComplaintsDesk from './pages/operations/ComplaintsDesk'
+import DividendsManagement from './pages/operations/DividendsManagement'
+import EmployerCheckoff from './pages/operations/EmployerCheckoff'
+import StandingOrdersPage from './pages/operations/StandingOrdersPage'
 
 // Reports
 import ReportsHub from './pages/reports/ReportsHub'
@@ -196,6 +199,9 @@ function App() {
         <Route path="/users" element={<ProtectedRoute allowedRoles={ROUTE_ACCESS.staffAdmin}><UsersAndRoles /></ProtectedRoute>} />
         <Route path="/admin/backups" element={<ProtectedRoute allowedRoles={ROUTE_ACCESS.staffAdmin}><BackupsPage /></ProtectedRoute>} />
         <Route path="/operations/complaints" element={<ProtectedRoute allowedRoles={ROUTE_ACCESS.managerOps}><ComplaintsDesk /></ProtectedRoute>} />
+        <Route path="/operations/dividends" element={<ProtectedRoute allowedRoles={ROUTE_ACCESS.enterpriseFinance}><DividendsManagement /></ProtectedRoute>} />
+        <Route path="/operations/checkoff" element={<ProtectedRoute allowedRoles={ROUTE_ACCESS.accounting}><EmployerCheckoff /></ProtectedRoute>} />
+        <Route path="/operations/standing-orders" element={<ProtectedRoute allowedRoles={ROUTE_ACCESS.enterpriseFinance}><StandingOrdersPage staffMode /></ProtectedRoute>} />
 
         <Route path="/reports" element={<ProtectedRoute allowedRoles={ROUTE_ACCESS.reports}><ReportsHub /></ProtectedRoute>} />
 
@@ -226,6 +232,7 @@ function App() {
         <Route path="/portal/savings" element={<MemberSavings />} />
         <Route path="/portal/loans" element={<MemberLoans />} />
         <Route path="/portal/products" element={<MemberProducts />} />
+        <Route path="/portal/standing-orders" element={<StandingOrdersPage />} />
         <Route path="/portal/transactions" element={<MemberTransactions />} />
         <Route path="/portal/statements" element={<MemberStatements />} />
         <Route path="/portal/support" element={<MemberSupport />} />

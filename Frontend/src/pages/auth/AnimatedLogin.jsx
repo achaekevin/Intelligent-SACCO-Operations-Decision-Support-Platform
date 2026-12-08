@@ -16,6 +16,7 @@ const AnimatedLogin = () => {
   const navigate = useNavigate();
   const location = useLocation();
   const [showPassword, setShowPassword] = useState(false);
+  const [mfaRequired, setMfaRequired] = useState(false);
   const [currentSection, setCurrentSection] = useState(0);
   const [loginError, setLoginError] = useState(null);
 
@@ -64,10 +65,15 @@ const AnimatedLogin = () => {
     dispatch(clearError());
     clearErrors();
     try {
-      const user = await dispatch(loginUser(data));
-      const firstName = user.firstName || user.name?.split(' ')[0] || 'User';
+      const result = await dispatch(loginUser(data));
+      if (result?.mfaRequired) {
+        setMfaRequired(true);
+        toast.info('Enter the 6-digit code from your authenticator app.');
+        return;
+      }
+      const firstName = result.firstName || result.name?.split(' ')[0] || 'User';
       toast.success(`Welcome back, ${firstName}!`);
-      const dest = user.role === ROLES.MEMBER ? '/portal' : (location.state?.from?.pathname || '/dashboard');
+      const dest = result.role === ROLES.MEMBER ? '/portal' : (location.state?.from?.pathname || '/dashboard');
       navigate(dest, { replace: true });
     } catch (err) {
       const message = applyServerLoginError(err, setError);
@@ -363,6 +369,36 @@ const AnimatedLogin = () => {
               </label>
             </div>
 
+            {/* Optional Two-Factor Authenticator Code */}
+            {mfaRequired && (
+              <div>
+                <label className="block text-xs font-medium text-[#292521] dark:text-ink-200 mb-1">
+                  Authenticator 6-digit Code
+                </label>
+                <div className="relative">
+                  <Shield className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#746C64]" />
+                  <input
+                    {...register('otpCode')}
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={6}
+                    placeholder="000000"
+                    className="w-full bg-[#FAF7F1] dark:bg-ink-900 border border-[#E8E1D8] dark:border-ink-600 rounded-lg pl-10 pr-3 py-2.5 text-sm font-mono tracking-widest text-[#292521] dark:text-white focus:outline-none focus:ring-2 focus:ring-[#79563F]"
+                  />
+                </div>
+              </div>
+            )}
+
+            {/* Honeypot anti-bot field (hidden from real users) */}
+            <input
+              {...register('companyWebsite')}
+              type="text"
+              tabIndex={-1}
+              autoComplete="off"
+              aria-hidden="true"
+              className="sr-only"
+            />
+
             {/* Submit Button */}
             <motion.div
               initial={{ opacity: 0, y: 20 }}
@@ -374,7 +410,7 @@ const AnimatedLogin = () => {
                 disabled={isSubmitting}
                 className="w-full bg-[#493326] hover:bg-[#5E4232] text-white font-semibold py-2.5 text-sm rounded-lg transition-all disabled:opacity-50 disabled:cursor-not-allowed"
               >
-                {isSubmitting ? 'Signing in...' : 'Sign in'}
+                {isSubmitting ? 'Signing in...' : mfaRequired ? 'Verify & Sign in' : 'Sign in'}
               </button>
             </motion.div>
           </form>

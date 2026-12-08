@@ -80,6 +80,8 @@ const Login = () => {
   const [showPassword, setShowPassword] = useState(false)
   const [countyIndices, setCountyIndices] = useState([0, 12, 24, 36])
   const [loginError, setLoginError] = useState(null)
+  const [mfaRequired, setMfaRequired] = useState(false)
+  const [otpCode, setOtpCode] = useState('')
 
   const { register, handleSubmit, setError, clearErrors, formState: { errors, isSubmitting } } = useForm({
     resolver: yupResolver(loginSchema),
@@ -120,13 +122,26 @@ const Login = () => {
     dispatch(clearError())
     clearErrors()
     try {
-      const user = await dispatch(loginUser(data))
+      const payload = {
+        ...data,
+        ...(mfaRequired && otpCode.trim() ? { otpCode: otpCode.trim() } : {}),
+      }
+      const result = await dispatch(loginUser(payload))
+      if (result?.mfaRequired) {
+        setMfaRequired(true)
+        toast.info(result.message || 'Enter the 6-digit authenticator code to continue.')
+        return
+      }
+      const user = result
       const firstName = user.firstName || user.name?.split(' ')[0] || 'User'
       toast.success(`Welcome back, ${firstName}!`)
       const dest = user.role === ROLES.MEMBER ? '/portal' : (location.state?.from?.pathname || '/dashboard')
       navigate(dest, { replace: true })
     } catch (err) {
       const message = applyServerLoginError(err, setError)
+      if (/authenticator|otp|2fa|totp/i.test(message)) {
+        setMfaRequired(true)
+      }
       setLoginError(message)
       toast.error(message, { toastId: 'login-error' })
     }
@@ -302,6 +317,28 @@ const Login = () => {
                   Show password
                 </label>
               </div>
+
+              {/* Optional 6-digit Authenticator OTP when account requires 2FA */}
+              {mfaRequired && (
+                <div>
+                  <label className="block text-xs font-semibold text-[#292521] mb-1.5">
+                    Two-Factor Authenticator Code (6 digits)
+                  </label>
+                  <div className="relative">
+                    <Shield size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-[#746C64]" />
+                    <input
+                      type="text"
+                      inputMode="numeric"
+                      maxLength={6}
+                      value={otpCode}
+                      onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, '').slice(0, 6))}
+                      placeholder="123456"
+                      autoFocus
+                      className="w-full pl-9 pr-3 py-2 text-sm border border-[#E8E1D8] rounded-lg focus:outline-none focus:ring-2 focus:ring-[#79563F]/20 focus:border-[#79563F] bg-[#FAF7F1] text-[#292521] tracking-widest font-mono"
+                    />
+                  </div>
+                </div>
+              )}
 
               {/* Honeypot anti-bot field (hidden from real users) */}
               <input
