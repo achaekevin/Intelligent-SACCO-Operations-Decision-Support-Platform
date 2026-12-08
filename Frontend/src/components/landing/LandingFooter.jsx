@@ -130,7 +130,7 @@ const LandingFooter = () => {
               </li>
               <li className="flex items-start gap-2.5">
                 <MapPin size={16} className="text-[#D7BE9D] mt-0.5 shrink-0" />
-                <span>Upper Hill Financial District, Nairobi, Kenya</span>
+                <span>Kisii, Kenya</span>
               </li>
             </ul>
           </div>

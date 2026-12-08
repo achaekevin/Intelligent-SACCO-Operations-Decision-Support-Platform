@@ -123,7 +123,7 @@ const InclusionBranchesSection = ({
               >
                 +254 700 412 890
               </a>{' '}
-              or visit Upper Hill Financial District, Nairobi.
+              or visit our Kisii, Kenya office.
             </p>
           ) : (
             <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 pt-5">
