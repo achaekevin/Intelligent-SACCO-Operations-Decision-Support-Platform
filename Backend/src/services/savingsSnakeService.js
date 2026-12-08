@@ -138,7 +138,7 @@ class SavingsSnakeService {
     const t = await sequelize.transaction();
     try {
       const [accRows] = await sequelize.query(
-        `SELECT sa.*, m.branch_id FROM savings_accounts sa JOIN members m ON m.id = sa.member_id WHERE sa.id = ? AND m.organization_id = ? LIMIT 1`,
+        `SELECT sa.*, m.branch_id FROM savings_accounts sa JOIN members m ON m.id = sa.member_id WHERE sa.id = ? AND m.organization_id = ? LIMIT 1 FOR UPDATE`,
         { replacements: [accountId, organizationId], transaction: t }
       );
       const account = accRows?.[0];
@@ -195,7 +195,7 @@ class SavingsSnakeService {
          FROM savings_accounts sa
          JOIN members m ON m.id = sa.member_id
          LEFT JOIN savings_products sp ON sp.id = sa.product_id
-         WHERE sa.id = ? AND m.organization_id = ? LIMIT 1`,
+         WHERE sa.id = ? AND m.organization_id = ? LIMIT 1 FOR UPDATE`,
         { replacements: [accountId, organizationId], transaction: t }
       );
       const account = accRows?.[0];
@@ -245,10 +245,15 @@ class SavingsSnakeService {
 
     const t = await sequelize.transaction();
     try {
-      const [fromRows] = await sequelize.query(`SELECT sa.* FROM savings_accounts sa JOIN members m ON m.id = sa.member_id WHERE sa.id = ? AND m.organization_id = ?`, { replacements: [fromAccountId, organizationId], transaction: t });
-      const [toRows] = await sequelize.query(`SELECT sa.* FROM savings_accounts sa JOIN members m ON m.id = sa.member_id WHERE sa.id = ? AND m.organization_id = ?`, { replacements: [toAccountId, organizationId], transaction: t });
-      const fromAcc = fromRows?.[0];
-      const toAcc = toRows?.[0];
+      // Lock both accounts in deterministic ID order to avoid concurrent deadlocks
+      const [lockedRows] = await sequelize.query(
+        `SELECT sa.* FROM savings_accounts sa JOIN members m ON m.id = sa.member_id
+         WHERE sa.id IN (?, ?) AND m.organization_id = ?
+         ORDER BY sa.id ASC FOR UPDATE`,
+        { replacements: [fromAccountId, toAccountId, organizationId], transaction: t }
+      );
+      const fromAcc = lockedRows.find((r) => r.id === fromAccountId);
+      const toAcc = lockedRows.find((r) => r.id === toAccountId);
       if (!fromAcc) throw new NotFoundError('Source account not found.');
       if (!toAcc) throw new NotFoundError('Destination account not found.');
       if (parseFloat(fromAcc.balance) < parsedAmount) throw new AppError('Insufficient balance for transfer.', 400);

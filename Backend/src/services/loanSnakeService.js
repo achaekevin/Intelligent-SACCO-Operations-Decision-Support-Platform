@@ -870,7 +870,7 @@ class LoanSnakeService {
       // Credit savings account if account_credit
       if (disbursementMethod === 'account_credit') {
         const [savAcc] = await sequelize.query(
-          `SELECT id, balance FROM savings_accounts WHERE member_id = ? AND status = 'ACTIVE' ORDER BY created_at ASC LIMIT 1`,
+          `SELECT id, balance FROM savings_accounts WHERE member_id = ? AND status = 'ACTIVE' ORDER BY created_at ASC LIMIT 1 FOR UPDATE`,
           { replacements: [application.member_id], transaction: t }
         );
         if (savAcc?.length > 0) {
@@ -927,9 +927,18 @@ class LoanSnakeService {
 
     const t = await sequelize.transaction();
     try {
-      const [nextDueRows] = await sequelize.query(
-        `SELECT * FROM loan_schedules WHERE loan_id = ? AND status IN ('PENDING','PARTIAL','OVERDUE') ORDER BY installment_number ASC LIMIT 1`,
+      const [lockedLoans] = await sequelize.query(
+        `SELECT * FROM loans WHERE id = ? LIMIT 1 FOR UPDATE`,
         { replacements: [loan.id], transaction: t }
+      );
+      const lockedLoan = lockedLoans?.[0];
+      if (!lockedLoan || !['ACTIVE', 'RESTRUCTURED'].includes(lockedLoan.status)) {
+        throw new AppError('Only active/disbursed loans can receive repayments.', 400);
+      }
+
+      const [nextDueRows] = await sequelize.query(
+        `SELECT * FROM loan_schedules WHERE loan_id = ? AND status IN ('PENDING','PARTIAL','OVERDUE') ORDER BY installment_number ASC LIMIT 1 FOR UPDATE`,
+        { replacements: [lockedLoan.id], transaction: t }
       );
       const nextDue = nextDueRows?.[0];
       let principalPaid = parsedAmount;
@@ -965,10 +974,10 @@ class LoanSnakeService {
         { replacements: [loan.id, receiptNo, parsedAmount, principalPaid, interestPaid, dbMethod], transaction: t }
       );
 
-      const newBalance = Math.max(0, formatAmount(parseFloat(loan.balance_amount) - parsedAmount));
-      const newStatus = newBalance === 0 ? 'PAID_OFF' : loan.status;
+      const newBalance = Math.max(0, formatAmount(parseFloat(lockedLoan.balance_amount) - parsedAmount));
+      const newStatus = newBalance === 0 ? 'PAID_OFF' : lockedLoan.status;
       await sequelize.query(`UPDATE loans SET balance_amount = ?, status = ?, updated_at = NOW() WHERE id = ?`, {
-        replacements: [newBalance, newStatus, loan.id],
+        replacements: [newBalance, newStatus, lockedLoan.id],
         transaction: t,
       });
 
@@ -1049,6 +1058,39 @@ class LoanSnakeService {
       [memberId, organizationId]
     );
     if (!guarMember) throw new NotFoundError('Active guarantor member not found.');
+
+    // Enforce guarantor exposure limit against accumulated savings + share capital
+    const [savCap, shareCap, liveCommitted, stagedCommitted, multSetting] = await Promise.all([
+      safeScalar(`SELECT COALESCE(SUM(balance), 0) AS total FROM savings_accounts WHERE member_id = ? AND UPPER(status) = 'ACTIVE'`, [memberId]),
+      safeScalar(`SELECT COALESCE(SUM(total_amount), 0) AS total FROM share_accounts WHERE member_id = ? AND UPPER(status) = 'ACTIVE'`, [memberId]),
+      safeScalar(
+        `SELECT COALESCE(SUM(lg.guaranteed_amount), 0) AS total FROM loan_guarantors lg
+         JOIN loans l ON l.id = lg.loan_id
+         WHERE lg.guarantor_member_id = ? AND lg.status IN ('PENDING','ACCEPTED') AND l.status IN ('ACTIVE','RESTRUCTURED')`,
+        [memberId]
+      ),
+      safeScalar(
+        `SELECT COALESCE(SUM(sg.guaranteed_amount), 0) AS total FROM staged_loan_guarantors sg
+         JOIN loan_applications la ON la.id = sg.application_id
+         WHERE sg.guarantor_member_id = ? AND sg.status IN ('PENDING','ACCEPTED') AND la.status IN ('PENDING','UNDER_REVIEW','APPROVED')`,
+        [memberId]
+      ),
+      safeQuery(
+        `SELECT setting_value FROM organization_settings WHERE organization_id = ? AND setting_key = 'guarantor_exposure_multiplier' LIMIT 1`,
+        [organizationId]
+      ),
+    ]);
+
+    const guarantorDeposits = formatAmount(parseFloat(savCap || 0) + parseFloat(shareCap || 0));
+    const multiplier = parseFloat(multSetting[0]?.setting_value || '4');
+    const existingCommitted = formatAmount(parseFloat(liveCommitted || 0) + parseFloat(stagedCommitted || 0));
+    const requestedGuarantee = parseFloat(amountGuaranteed || 0);
+    if (guarantorDeposits > 0 && existingCommitted + requestedGuarantee > guarantorDeposits * multiplier) {
+      throw new AppError(
+        `Guarantor exposure limit exceeded. Max capacity (${multiplier}x savings/shares): KES ${formatAmount(guarantorDeposits * multiplier).toLocaleString()}, already pledged: KES ${existingCommitted.toLocaleString()}.`,
+        400
+      );
+    }
 
     const targetLoanId = loan?.id || application?.id;
     const gId = crypto.randomUUID();

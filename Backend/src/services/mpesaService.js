@@ -1,16 +1,16 @@
+import crypto from 'crypto';
 import axios from 'axios';
+import { sequelize } from '../models/index.js';
+import { AppError, NotFoundError } from '../utils/errors.js';
+import { formatAmount, getPagination } from '../utils/helpers.js';
+import { getDbSchema, safeQuery, safeScalar, ensureGovernanceTables, resolveOrganizationId } from '../utils/schemaHelper.js';
+import savingsSnakeService from './savingsSnakeService.js';
+import loanSnakeService from './loanSnakeService.js';
+import accountingSnakeService from './accountingSnakeService.js';
 import logger from '../utils/logger.js';
 
 /**
- * Safaricom Daraja API integration.
- *
- * Endpoints implemented:
- *  - STK Push (Lipa na M-Pesa Online)
- *  - Payment callback handler
- *  - Transaction status query
- *  - B2C disbursement
- *
- * Wire this into the savings/loan services to auto-reconcile incoming payments.
+ * Safaricom Daraja API integration + sacco_db idempotent payment auto-reconciliation.
  */
 class MpesaService {
   constructor() {
@@ -24,36 +24,31 @@ class MpesaService {
     this.callbackUrl = process.env.MPESA_CALLBACK_URL;
   }
 
-  /**
-   * Get OAuth 2.0 access token from Daraja
-   */
+  _assertConfigured() {
+    if (!this.consumerKey || !this.consumerSecret || !this.shortcode || !this.passkey || !this.callbackUrl) {
+      throw new AppError('M-Pesa Daraja credentials are not configured in server environment.', 400);
+    }
+  }
+
   async getAccessToken() {
+    this._assertConfigured();
     const credentials = Buffer.from(`${this.consumerKey}:${this.consumerSecret}`).toString('base64');
     const res = await axios.get(`${this.baseUrl}/oauth/v1/generate?grant_type=client_credentials`, {
       headers: { Authorization: `Basic ${credentials}` },
+      timeout: 15000,
     });
     return res.data.access_token;
   }
 
-  /**
-   * Generate STK Push password (Base64 of shortcode + passkey + timestamp)
-   */
   getPassword(timestamp) {
     return Buffer.from(`${this.shortcode}${this.passkey}${timestamp}`).toString('base64');
   }
 
   getTimestamp() {
-    return new Date().toISOString().replace(/[-T:\.Z]/g, '').slice(0, 14);
+    return new Date().toISOString().replace(/[-T:.Z]/g, '').slice(0, 14);
   }
 
-  /**
-   * Initiate STK Push (Lipa Na M-Pesa Online)
-   * @param {string} phoneNumber  - 254XXXXXXXXX format
-   * @param {number} amount       - Amount in KES
-   * @param {string} accountRef   - Account reference (member number / loan number)
-   * @param {string} description  - Transaction description
-   */
-  async stkPush({ phoneNumber, amount, accountRef, description = 'Payment' }) {
+  async stkPush({ organizationId, phoneNumber, amount, accountRef, description = 'Payment' }) {
     const token = await this.getAccessToken();
     const timestamp = this.getTimestamp();
 
@@ -73,27 +68,238 @@ class MpesaService {
 
     const res = await axios.post(`${this.baseUrl}/mpesa/stkpush/v1/processrequest`, payload, {
       headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+      timeout: 15000,
+    });
+
+    await this.recordStkInitiation(organizationId, {
+      phoneNumber,
+      amount: Math.ceil(amount),
+      accountRef,
+      checkoutRequestId: res.data.CheckoutRequestID,
+      merchantRequestId: res.data.MerchantRequestID,
     });
 
     logger.info(`STK Push initiated for ${phoneNumber}: ${res.data.CheckoutRequestID}`);
     return res.data;
   }
 
-  /**
-   * Handle STK Push callback from Safaricom
-   * Saves result and reconciles with a savings/loan transaction.
-   */
-  async handleCallback(organizationId, callbackData) {
-    const { Body: { stkCallback } } = callbackData;
-    const { CheckoutRequestID, ResultCode, ResultDesc, CallbackMetadata } = stkCallback;
+  async recordStkInitiation(organizationId, { phoneNumber, amount, accountRef, checkoutRequestId, merchantRequestId }) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      await ensureGovernanceTables();
+      const id = crypto.randomUUID();
+      await sequelize.query(
+        `INSERT INTO mpesa_transactions
+         (id, organization_id, transaction_type, amount, phone_number, account_reference, checkout_request_id, merchant_request_id, status, created_at)
+         VALUES (?, ?, 'STK_PUSH', ?, ?, ?, ?, ?, 'PENDING', NOW())`,
+        {
+          replacements: [id, organizationId, formatAmount(amount), phoneNumber, accountRef || null, checkoutRequestId || null, merchantRequestId || null],
+        }
+      );
+      return { id, checkoutRequestId };
+    }
 
     const { MpesaTransaction } = await import('../models/index.js');
+    const record = await MpesaTransaction.create({
+      organizationId,
+      phoneNumber,
+      amount,
+      checkoutRequestId,
+      merchantRequestId,
+      transactionType: 'stk_push',
+      status: 'pending',
+    });
+    return { id: record.id, checkoutRequestId };
+  }
 
-    const record = await MpesaTransaction.findOne({ where: { checkoutRequestId: CheckoutRequestID, organizationId } });
-    if (!record) {
-      logger.warn(`STK callback for unknown checkout request: ${CheckoutRequestID}`);
-      return;
+  async _resolveAccountTarget(organizationId, accountReference, phoneNumber = null) {
+    const ref = String(accountReference || '').trim();
+    if (ref) {
+      const [loan] = await safeQuery(
+        `SELECT l.id, l.loan_number, l.member_id, m.organization_id
+         FROM loans l
+         JOIN members m ON m.id = l.member_id
+         WHERE m.organization_id = ? AND UPPER(l.loan_number) = UPPER(?) AND l.status IN ('ACTIVE','RESTRUCTURED') LIMIT 1`,
+        [organizationId, ref]
+      );
+      if (loan) return { module: 'LOANS', entityId: loan.id, label: loan.loan_number };
+
+      const [savByAcc] = await safeQuery(
+        `SELECT sa.id, sa.account_number, m.organization_id
+         FROM savings_accounts sa
+         JOIN members m ON m.id = sa.member_id
+         WHERE m.organization_id = ? AND UPPER(sa.account_number) = UPPER(?) AND sa.status = 'ACTIVE' LIMIT 1`,
+        [organizationId, ref]
+      );
+      if (savByAcc) return { module: 'SAVINGS', entityId: savByAcc.id, label: savByAcc.account_number };
+
+      const [savByMemberNo] = await safeQuery(
+        `SELECT sa.id, sa.account_number, m.organization_id
+         FROM members m
+         JOIN savings_accounts sa ON sa.member_id = m.id
+         WHERE m.organization_id = ? AND UPPER(m.member_number) = UPPER(?) AND sa.status = 'ACTIVE'
+         ORDER BY sa.created_at ASC LIMIT 1`,
+        [organizationId, ref]
+      );
+      if (savByMemberNo) return { module: 'SAVINGS', entityId: savByMemberNo.id, label: savByMemberNo.account_number };
     }
+
+    if (phoneNumber) {
+      const last9 = String(phoneNumber).replace(/\D/g, '').slice(-9);
+      if (last9.length === 9) {
+        const [savByPhone] = await safeQuery(
+          `SELECT sa.id, sa.account_number
+           FROM members m
+           LEFT JOIN member_contacts mc ON mc.member_id = m.id AND mc.contact_type = 'PRIMARY_PHONE'
+           LEFT JOIN users u ON u.id = m.user_id
+           JOIN savings_accounts sa ON sa.member_id = m.id AND sa.status = 'ACTIVE'
+           WHERE m.organization_id = ? AND (mc.contact_value LIKE ? OR u.phone LIKE ?)
+           ORDER BY sa.created_at ASC LIMIT 1`,
+          [organizationId, `%${last9}`, `%${last9}`]
+        );
+        if (savByPhone) return { module: 'SAVINGS', entityId: savByPhone.id, label: savByPhone.account_number };
+      }
+    }
+
+    return null;
+  }
+
+  async _postMpesaGlEntry(organizationId, { module, amount, receipt, description }) {
+    try {
+      const creditCode = module === 'LOANS' ? '1100' : '2001';
+      await accountingSnakeService.post({
+        organizationId,
+        description: `M-Pesa ${receipt}: ${description}`,
+        lines: [
+          { accountCode: '1002', type: 'debit', amount },
+          { accountCode: creditCode, type: 'credit', amount },
+        ],
+      });
+    } catch (err) {
+      logger.warn(`M-Pesa auto GL posting skipped (${receipt}): ${err.message}`);
+    }
+  }
+
+  async reconcilePaymentRecord(organizationId, { mpesaTxId, amount, receiptNumber, accountReference, phoneNumber, processedBy = null }) {
+    const parsedAmount = formatAmount(amount);
+    if (parsedAmount <= 0) return { reconciled: false, reason: 'Invalid amount' };
+
+    const target = await this._resolveAccountTarget(organizationId, accountReference, phoneNumber);
+    if (!target) {
+      return { reconciled: false, reason: 'No matching active loan, savings account, or member reference found.' };
+    }
+
+    if (target.module === 'LOANS') {
+      await loanSnakeService.repay(target.entityId, organizationId, {
+        amount: parsedAmount,
+        paymentMethod: 'mpesa',
+        externalReference: receiptNumber,
+        processedBy,
+      });
+    } else {
+      await savingsSnakeService.deposit(organizationId, null, {
+        accountId: target.entityId,
+        amount: parsedAmount,
+        paymentMethod: 'mpesa',
+        externalReference: receiptNumber,
+        description: `M-Pesa Deposit (${receiptNumber})`,
+        processedBy,
+      });
+    }
+
+    await sequelize.query(
+      `UPDATE mpesa_transactions
+       SET status = 'RECONCILED', reconciled_module = ?, reconciled_entity_id = ?
+       WHERE id = ?`,
+      { replacements: [target.module, target.entityId, mpesaTxId] }
+    );
+
+    await this._postMpesaGlEntry(organizationId, {
+      module: target.module,
+      amount: parsedAmount,
+      receipt: receiptNumber || mpesaTxId,
+      description: `${target.module} auto-reconciliation (${target.label})`,
+    });
+
+    return { reconciled: true, module: target.module, entityId: target.entityId, label: target.label };
+  }
+
+  async handleCallback(organizationId, callbackData) {
+    const stkCallback = callbackData?.Body?.stkCallback;
+    if (!stkCallback?.CheckoutRequestID) {
+      logger.warn('Malformed M-Pesa STK callback payload ignored.');
+      return { ignored: true };
+    }
+
+    const { CheckoutRequestID, ResultCode, ResultDesc, CallbackMetadata } = stkCallback;
+    const schema = await getDbSchema();
+
+    if (schema.isSnakeCase) {
+      await ensureGovernanceTables();
+      const t = await sequelize.transaction();
+      let txRow = null;
+      try {
+        const [rows] = await sequelize.query(
+          `SELECT * FROM mpesa_transactions WHERE checkout_request_id = ? LIMIT 1 FOR UPDATE`,
+          { replacements: [CheckoutRequestID], transaction: t }
+        );
+        txRow = rows?.[0];
+        if (!txRow) {
+          await t.commit();
+          logger.warn(`STK callback for unknown checkout request: ${CheckoutRequestID}`);
+          return { notFound: true };
+        }
+        if (['COMPLETED', 'RECONCILED'].includes(String(txRow.status).toUpperCase())) {
+          await t.commit();
+          return { alreadyProcessed: true, status: txRow.status };
+        }
+
+        const meta = CallbackMetadata?.Item
+          ? Object.fromEntries(CallbackMetadata.Item.map((i) => [i.Name, i.Value]))
+          : {};
+        const nextStatus = Number(ResultCode) === 0 ? 'COMPLETED' : 'FAILED';
+
+        await sequelize.query(
+          `UPDATE mpesa_transactions
+           SET status = ?, mpesa_receipt_number = COALESCE(?, mpesa_receipt_number),
+               transaction_date = COALESCE(NOW(), transaction_date),
+               result_code = ?, result_desc = ?, raw_callback_payload = ?
+           WHERE id = ?`,
+          {
+            replacements: [
+              nextStatus,
+              meta.MpesaReceiptNumber || null,
+              String(ResultCode ?? ''),
+              String(ResultDesc || ''),
+              JSON.stringify(callbackData),
+              txRow.id,
+            ],
+            transaction: t,
+          }
+        );
+        await t.commit();
+
+        if (Number(ResultCode) === 0) {
+          const resolvedOrg = await resolveOrganizationId(txRow.organization_id || organizationId);
+          return await this.reconcilePaymentRecord(resolvedOrg, {
+            mpesaTxId: txRow.id,
+            amount: meta.Amount || txRow.amount,
+            receiptNumber: meta.MpesaReceiptNumber || CheckoutRequestID,
+            accountReference: txRow.account_reference,
+            phoneNumber: meta.PhoneNumber || txRow.phone_number,
+          });
+        }
+        return { failed: true, resultDesc: ResultDesc };
+      } catch (err) {
+        try { await t.rollback(); } catch { /* already committed/rolled back */ }
+        throw err;
+      }
+    }
+
+    const { MpesaTransaction } = await import('../models/index.js');
+    const record = await MpesaTransaction.findOne({ where: { checkoutRequestId: CheckoutRequestID, organizationId } });
+    if (!record) return;
+    if (['completed', 'reconciled'].includes(String(record.status).toLowerCase())) return { alreadyProcessed: true };
 
     if (ResultCode === 0 && CallbackMetadata?.Item) {
       const meta = Object.fromEntries(CallbackMetadata.Item.map((i) => [i.Name, i.Value]));
@@ -104,8 +310,6 @@ class MpesaService {
         resultDesc: ResultDesc,
         callbackPayload: callbackData,
       });
-      logger.info(`M-Pesa payment confirmed: ${meta.MpesaReceiptNumber} — KES ${meta.Amount}`);
-      // TODO: Link to a savings deposit or loan repayment here
     } else {
       await record.update({
         status: 'failed',
@@ -113,13 +317,143 @@ class MpesaService {
         resultDesc: ResultDesc,
         callbackPayload: callbackData,
       });
-      logger.warn(`STK Push failed for ${CheckoutRequestID}: ${ResultDesc}`);
     }
   }
 
-  /**
-   * Query the status of an STK Push transaction
-   */
+  async validateC2B(organizationId, payload = {}) {
+    const resolvedOrg = await resolveOrganizationId(organizationId);
+    const amount = parseFloat(payload.TransAmount || 0);
+    if (!resolvedOrg || !Number.isFinite(amount) || amount <= 0) {
+      return { ResultCode: 'C2B00013', ResultDesc: 'Rejected: Invalid Amount' };
+    }
+    const target = await this._resolveAccountTarget(resolvedOrg, payload.BillRefNumber, payload.MSISDN);
+    if (!target) {
+      return { ResultCode: 'C2B00012', ResultDesc: 'Rejected: Invalid Account Number' };
+    }
+    return { ResultCode: 0, ResultDesc: 'Accepted' };
+  }
+
+  async handleC2BConfirmation(organizationId, payload = {}) {
+    await ensureGovernanceTables();
+    const resolvedOrg = await resolveOrganizationId(organizationId);
+    const transId = String(payload.TransID || '').trim();
+    const amount = formatAmount(payload.TransAmount);
+    const phone = String(payload.MSISDN || '').trim();
+    const accountRef = String(payload.BillRefNumber || '').trim();
+
+    if (!transId || amount <= 0) {
+      throw new AppError('Invalid C2B confirmation payload.', 400);
+    }
+
+    const t = await sequelize.transaction();
+    let txId = crypto.randomUUID();
+    try {
+      const [existing] = await sequelize.query(
+        `SELECT id, status FROM mpesa_transactions WHERE mpesa_receipt_number = ? LIMIT 1 FOR UPDATE`,
+        { replacements: [transId], transaction: t }
+      );
+      if (existing?.[0]) {
+        await t.commit();
+        return { alreadyProcessed: true, status: existing[0].status, receipt: transId };
+      }
+
+      await sequelize.query(
+        `INSERT INTO mpesa_transactions
+         (id, organization_id, transaction_type, mpesa_receipt_number, transaction_date, amount, phone_number, account_reference, raw_callback_payload, status, created_at)
+         VALUES (?, ?, 'C2B_PAYBILL', ?, NOW(), ?, ?, ?, ?, 'COMPLETED', NOW())`,
+        {
+          replacements: [txId, resolvedOrg, transId, amount, phone, accountRef, JSON.stringify(payload)],
+          transaction: t,
+        }
+      );
+      await t.commit();
+    } catch (err) {
+      await t.rollback();
+      throw err;
+    }
+
+    const reconciled = await this.reconcilePaymentRecord(resolvedOrg, {
+      mpesaTxId: txId,
+      amount,
+      receiptNumber: transId,
+      accountReference: accountRef,
+      phoneNumber: phone,
+    });
+
+    return { id: txId, receipt: transId, amount, ...reconciled };
+  }
+
+  async listTransactions(organizationId, query = {}) {
+    const schema = await getDbSchema();
+    const { page, limit, offset } = getPagination(query);
+    if (schema.isSnakeCase) {
+      await ensureGovernanceTables();
+      const params = [organizationId];
+      let extra = '';
+      if (query.status) {
+        extra += ' AND UPPER(status) = ?';
+        params.push(String(query.status).toUpperCase());
+      }
+      const total = Number(
+        await safeScalar(
+          `SELECT COUNT(*) AS val FROM mpesa_transactions WHERE (organization_id = ? OR organization_id IS NULL) ${extra}`,
+          params
+        )
+      );
+      const rows = await safeQuery(
+        `SELECT * FROM mpesa_transactions WHERE (organization_id = ? OR organization_id IS NULL) ${extra} ORDER BY created_at DESC LIMIT ? OFFSET ?`,
+        [...params, limit, offset]
+      );
+      return { rows, count: total, page, limit };
+    }
+
+    const { MpesaTransaction } = await import('../models/index.js');
+    const where = { organizationId };
+    if (query.status) where.status = query.status;
+    const { count, rows } = await MpesaTransaction.findAndCountAll({
+      where, limit, offset, order: [['createdAt', 'DESC']],
+    });
+    return { rows, count, page, limit };
+  }
+
+  async getStatus(organizationId, checkoutRequestId) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      await ensureGovernanceTables();
+      const [row] = await safeQuery(
+        `SELECT * FROM mpesa_transactions WHERE checkout_request_id = ? AND (organization_id = ? OR organization_id IS NULL) LIMIT 1`,
+        [checkoutRequestId, organizationId]
+      );
+      return row || null;
+    }
+    const { MpesaTransaction } = await import('../models/index.js');
+    return MpesaTransaction.findOne({ where: { checkoutRequestId, organizationId } });
+  }
+
+  async reconcileManual(organizationId, txId, { accountReference = null, processedBy = null } = {}) {
+    await ensureGovernanceTables();
+    const [tx] = await safeQuery(
+      `SELECT * FROM mpesa_transactions WHERE id = ? AND (organization_id = ? OR organization_id IS NULL) LIMIT 1`,
+      [txId, organizationId]
+    );
+    if (!tx) throw new NotFoundError('M-Pesa transaction not found.');
+    if (String(tx.status).toUpperCase() === 'RECONCILED') {
+      return { alreadyReconciled: true, id: tx.id };
+    }
+    const result = await this.reconcilePaymentRecord(organizationId, {
+      mpesaTxId: tx.id,
+      amount: tx.amount,
+      receiptNumber: tx.mpesa_receipt_number || tx.id,
+      accountReference: accountReference || tx.account_reference,
+      phoneNumber: tx.phone_number,
+      processedBy,
+    });
+    if (!result.reconciled) {
+      throw new AppError(result.reason || 'Unable to match M-Pesa transaction to loan or savings account.', 400);
+    }
+    return { id: tx.id, ...result };
+  }
+
   async queryTransactionStatus(checkoutRequestId) {
     const token = await this.getAccessToken();
     const timestamp = this.getTimestamp();
@@ -131,13 +465,11 @@ class MpesaService {
       CheckoutRequestID: checkoutRequestId,
     }, {
       headers: { Authorization: `Bearer ${token}` },
+      timeout: 15000,
     });
     return res.data;
   }
 
-  /**
-   * B2C disbursement (for loan disbursements directly to member phones)
-   */
   async b2cPayment({ phoneNumber, amount, remarks, occasion = '' }) {
     const token = await this.getAccessToken();
 
@@ -155,6 +487,7 @@ class MpesaService {
       Occasion: occasion,
     }, {
       headers: { Authorization: `Bearer ${token}` },
+      timeout: 15000,
     });
 
     logger.info(`B2C initiated to ${phoneNumber}: KES ${amount}`);
