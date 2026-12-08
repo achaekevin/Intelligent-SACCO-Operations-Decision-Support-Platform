@@ -396,17 +396,11 @@ const AnimatedLogin = () => {
             </div>
           </div>
 
-          {/* Register Links */}
-          <div className="space-y-2">
-            <Link
-              to="/register"
-              className="block w-full text-center bg-[#F1ECE4] hover:bg-[#E8E1D8] dark:bg-ink-700 dark:hover:bg-ink-600 text-[#292521] dark:text-ink-100 font-medium py-2 text-xs rounded-lg transition"
-            >
-              Register your SACCO
-            </Link>
+          {/* Membership Link */}
+          <div>
             <Link
               to="/join-member"
-              className="block w-full text-center text-[#746C64] hover:text-[#493326] dark:text-ink-300 dark:hover:text-white text-xs font-medium transition"
+              className="block w-full text-center bg-[#F1ECE4] hover:bg-[#E8E1D8] dark:bg-ink-700 dark:hover:bg-ink-600 text-[#292521] dark:text-ink-100 font-medium py-2 text-xs rounded-lg transition"
             >
               Apply for Membership
             </Link>

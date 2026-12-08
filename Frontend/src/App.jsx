@@ -9,7 +9,6 @@ import MemberLayout from './layouts/MemberLayout'
 
 // Auth pages
 import Login from './pages/auth/AnimatedLogin'
-import Register from './pages/auth/Register'
 import MemberRegister from './pages/auth/MemberRegister'
 import ForgotPassword from './pages/auth/ForgotPassword'
 import ResetPassword from './pages/auth/ResetPassword'
@@ -125,7 +124,6 @@ function App() {
       {/* Auth */}
       <Route element={<AuthLayout />}>
         <Route path="/login" element={<Login />} />
-        <Route path="/register" element={<Register />} />
         <Route path="/join-member" element={<MemberRegister />} />
         <Route path="/forgot-password" element={<ForgotPassword />} />
         <Route path="/reset-password" element={<ResetPassword />} />

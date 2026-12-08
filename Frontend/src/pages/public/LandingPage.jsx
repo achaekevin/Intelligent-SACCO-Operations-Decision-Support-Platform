@@ -296,10 +296,10 @@ const LandingPage = () => {
                   {/* Primary & Secondary Actions */}
                   <div className="flex flex-wrap items-center gap-3.5 pt-1">
                     <Link
-                      to="/register"
+                      to="/join-member"
                       className="inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold text-white bg-[#493326] hover:bg-[#33231A] border border-[#D7BE9D]/40 rounded-md transition-colors"
                     >
-                      Register Your SACCO
+                      Apply for Membership
                       <ArrowRight size={16} />
                     </Link>
                     <button
@@ -321,10 +321,10 @@ const LandingPage = () => {
                       <span>Full Audit Trail</span>
                     </div>
                     <Link
-                      to="/join-member"
+                      to="/login"
                       className="font-medium text-white hover:text-[#FAF7F1] underline underline-offset-4 decoration-[#D7BE9D] transition-colors shrink-0"
                     >
-                      Member application →
+                      Existing member or staff? Sign in →
                     </Link>
                   </div>
 

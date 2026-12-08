@@ -11,7 +11,6 @@ const AuthLayout = () => {
   const isFullScreenPage = [
     '/',
     '/login',
-    '/register',
     '/join-member',
     '/verify-email',
   ].includes(normalizedPath)
