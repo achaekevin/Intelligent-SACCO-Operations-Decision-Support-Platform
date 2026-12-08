@@ -1,6 +1,6 @@
 import { Routes, Route } from 'react-router-dom'
 import ProtectedRoute from './routes/ProtectedRoute'
-import { ROUTE_ACCESS } from './constants/roles'
+import { ROLES, ROUTE_ACCESS } from './constants/roles'
 
 // Layouts
 import AuthLayout from './layouts/AuthLayout'
