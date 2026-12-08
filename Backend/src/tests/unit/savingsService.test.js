@@ -130,13 +130,13 @@ describe('SavingsService — reversal logic', () => {
 
 describe('SavingsService — transaction reference generation', () => {
   it('should generate unique references', async () => {
-    const { generateTransactionRef } = await import('../utils/helpers.js');
+    const { generateTransactionRef } = await import('../../utils/helpers.js');
     const refs = new Set(Array.from({ length: 1000 }, () => generateTransactionRef()));
     expect(refs.size).toBe(1000);
   });
 
   it('should start with TXN-', async () => {
-    const { generateTransactionRef } = await import('../utils/helpers.js');
+    const { generateTransactionRef } = await import('../../utils/helpers.js');
     expect(generateTransactionRef()).toMatch(/^TXN-/);
   });
 });

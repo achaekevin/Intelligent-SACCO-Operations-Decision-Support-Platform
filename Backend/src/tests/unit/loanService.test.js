@@ -54,7 +54,7 @@ function validateNotSelfGuarantee(borrowerId, guarantorId) {
 describe('LoanService — EMI calculations', () => {
   it('calculates correct EMI for reducing balance loan', () => {
     const { monthlyInstallment } = calcLoanFigures(120000, 12, 'reducing_balance', 12);
-    expect(monthlyInstallment).toBeCloseTo(10661, 0);
+    expect(monthlyInstallment).toBeCloseTo(10661.85, 1);
   });
 
   it('calculates correct flat rate interest', () => {

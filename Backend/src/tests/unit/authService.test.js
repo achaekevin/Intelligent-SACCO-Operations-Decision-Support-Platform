@@ -132,7 +132,7 @@ describe('AuthService', () => {
 
 // ─── Minimal inline service simulators (avoid heavy DI in unit tests) ──────
 
-const { UnauthorizedError } = await import('../utils/errors.js');
+const { UnauthorizedError } = await import('../../utils/errors.js');
 
 async function simulateLogin({ email, password, ipAddress }, repo, tokenService) {
   const MAX_ATTEMPTS = 5;
@@ -162,7 +162,7 @@ async function simulateLogin({ email, password, ipAddress }, repo, tokenService)
 }
 
 async function simulateChangePassword(user, currentPassword, newPassword) {
-  const { UnauthorizedError } = await import('../utils/errors.js');
+  const { UnauthorizedError } = await import('../../utils/errors.js');
   const valid = await user.comparePassword(currentPassword);
   if (!valid) throw new UnauthorizedError('Current password is incorrect.');
   await user.update({ password: newPassword, mustChangePassword: false });

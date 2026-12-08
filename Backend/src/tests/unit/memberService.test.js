@@ -23,7 +23,7 @@ const makeMember = (overrides = {}) => ({
 // ─── Tests ────────────────────────────────────────────────────────────────────
 describe('MemberService — registration logic', () => {
   it('should generate a correctly formatted member number', async () => {
-    const { generateMemberNumber } = await import('../utils/helpers.js');
+    const { generateMemberNumber } = await import('../../utils/helpers.js');
     expect(generateMemberNumber(1)).toBe(`MBR-${new Date().getFullYear()}0001`);
     expect(generateMemberNumber(99)).toBe(`MBR-${new Date().getFullYear()}0099`);
     expect(generateMemberNumber(1000)).toBe(`MBR-${new Date().getFullYear()}1000`);
@@ -69,19 +69,19 @@ describe('MemberService — activation and suspension', () => {
 
 describe('MemberService — account number generation', () => {
   it('should generate savings account number with SAV prefix', async () => {
-    const { generateAccountNumber } = await import('../utils/helpers.js');
+    const { generateAccountNumber } = await import('../../utils/helpers.js');
     const num = generateAccountNumber('SAV');
     expect(num).toMatch(/^SAV-/);
   });
 
   it('should generate share capital account number with SHR prefix', async () => {
-    const { generateAccountNumber } = await import('../utils/helpers.js');
+    const { generateAccountNumber } = await import('../../utils/helpers.js');
     const num = generateAccountNumber('SHR');
     expect(num).toMatch(/^SHR-/);
   });
 
   it('should generate unique account numbers', async () => {
-    const { generateAccountNumber } = await import('../utils/helpers.js');
+    const { generateAccountNumber } = await import('../../utils/helpers.js');
     const nums = new Set(Array.from({ length: 100 }, () => generateAccountNumber('SAV')));
     expect(nums.size).toBeGreaterThan(90); // at least 90% unique
   });
@@ -114,12 +114,12 @@ describe('MemberService — next of kin', () => {
 
 describe('MemberService — status management', () => {
   it('should correctly mask national ID', async () => {
-    const { maskString } = await import('../utils/helpers.js');
+    const { maskString } = await import('../../utils/helpers.js');
     expect(maskString('30123456', 4)).toBe('3012****');
   });
 
   it('should correctly mask phone number', async () => {
-    const { maskString } = await import('../utils/helpers.js');
+    const { maskString } = await import('../../utils/helpers.js');
     expect(maskString('+254712100001', 7)).toBe('+254712******');
   });
 });

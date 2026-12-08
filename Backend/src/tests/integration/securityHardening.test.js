@@ -1,4 +1,5 @@
 import { describe, it, expect, jest, afterAll } from '@jest/globals';
+import crypto from 'crypto';
 import fs from 'fs';
 import os from 'os';
 import path from 'path';
@@ -15,6 +16,10 @@ import {
   detectFileMagicMime,
   verifyUploadedFilesMiddleware,
   resolveContainedPath,
+  generateTotpSecret,
+  buildOtpAuthUri,
+  verifyTotpCode,
+  encryptBackupBuffer,
 } from '../../utils/security.js';
 import { sequelize } from '../../models/index.js';
 
@@ -220,6 +225,138 @@ describe('Security Hardening Verification', () => {
         .set('Authorization', `Bearer ${token}`)
         .send({ lines: [] });
       expect(res.status).toBe(400);
+    });
+  });
+
+  describe('2FA TOTP, Encrypted Backups, SASRA Compliance & Operations Hardening', () => {
+    const computeCurrentTotp = (base32Secret) => {
+      const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+      let bits = 0;
+      let val = 0;
+      const bytes = [];
+      for (const ch of base32Secret) {
+        const idx = alphabet.indexOf(ch);
+        if (idx === -1) continue;
+        val = (val << 5) | idx;
+        bits += 5;
+        if (bits >= 8) {
+          bytes.push((val >>> (bits - 8)) & 255);
+          bits -= 8;
+        }
+      }
+      const step = Math.floor(Date.now() / 1000 / 30);
+      const buf = Buffer.alloc(8);
+      let c = BigInt(step);
+      for (let i = 7; i >= 0; i -= 1) {
+        buf[i] = Number(c & 0xffn);
+        c >>= 8n;
+      }
+      const hmac = crypto.createHmac('sha1', Buffer.from(bytes)).update(buf).digest();
+      const offset = hmac[hmac.length - 1] & 0x0f;
+      const bin =
+        ((hmac[offset] & 0x7f) << 24) |
+        ((hmac[offset + 1] & 0xff) << 16) |
+        ((hmac[offset + 2] & 0xff) << 8) |
+        (hmac[offset + 3] & 0xff);
+      return String(bin % 1000000).padStart(6, '0');
+    };
+
+    it('generates RFC 6238 TOTP secrets, otpauth URIs, and validates 6-digit tokens', () => {
+      const secret = generateTotpSecret();
+      expect(secret).toMatch(/^[A-Z2-7]+$/);
+      const uri = buildOtpAuthUri({ secret, email: 'admin@imara.co.ke' });
+      expect(uri).toContain('otpauth://totp/');
+      expect(uri).toContain(secret);
+
+      const validCode = computeCurrentTotp(secret);
+      expect(verifyTotpCode(secret, validCode)).toBe(true);
+      expect(verifyTotpCode(secret, '000000' === validCode ? '000001' : '000000')).toBe(false);
+      expect(verifyTotpCode(secret, '1234')).toBe(false);
+    });
+
+    it('encrypts backup buffers with SACCOENC1 header when key is configured', () => {
+      const payload = Buffer.from(JSON.stringify({ members: 10 }), 'utf8');
+      const unencrypted = encryptBackupBuffer(payload, '');
+      expect(unencrypted.encrypted).toBe(false);
+      expect(unencrypted.data.equals(payload)).toBe(true);
+
+      const sealed = encryptBackupBuffer(payload, 'SaccoMasterBackupKey#2026');
+      expect(sealed.encrypted).toBe(true);
+      expect(sealed.data.subarray(0, 9).toString('utf8')).toBe('SACCOENC1');
+      expect(sealed.data.equals(payload)).toBe(false);
+    });
+
+    it('returns SASRA PAR & Capital Adequacy report JSON and CSV and blocks members', async () => {
+      const accountantToken = makeToken({ role: 'accountant', organizationId: orgA });
+      const memberToken = makeToken({ role: 'member', organizationId: orgA });
+
+      const forbiddenRes = await request(app)
+        .get('/api/v1/reports/sasra')
+        .set('Authorization', `Bearer ${memberToken}`);
+      expect(forbiddenRes.status).toBe(403);
+
+      const jsonRes = await request(app)
+        .get('/api/v1/reports/sasra?format=json')
+        .set('Authorization', `Bearer ${accountantToken}`);
+      expect(jsonRes.status).toBe(200);
+      expect(jsonRes.body.data).toHaveProperty('portfolio');
+      expect(jsonRes.body.data).toHaveProperty('liquidity');
+      expect(jsonRes.body.data).toHaveProperty('capitalAdequacy');
+      expect(Array.isArray(jsonRes.body.data.agingBuckets)).toBe(true);
+      expect(jsonRes.body.data.agingBuckets).toHaveLength(5);
+
+      const csvRes = await request(app)
+        .get('/api/v1/reports/sasra?format=csv')
+        .set('Authorization', `Bearer ${accountantToken}`);
+      expect(csvRes.status).toBe(200);
+      expect(csvRes.headers['content-type']).toContain('text/csv');
+    });
+
+    it('enforces validation and role checks across MFA, Dividends, Check-off, Standing Orders & M-Pesa', async () => {
+      const adminToken = makeToken({ role: 'sacco_admin', organizationId: orgA });
+      const memberToken = makeToken({ role: 'member', organizationId: orgA });
+
+      const badMfa = await request(app)
+        .post('/api/v1/auth/mfa/enable')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ code: '12' });
+      expect(badMfa.status).toBe(400);
+
+      const divMemberForbidden = await request(app)
+        .post('/api/v1/operations/dividends/declare')
+        .set('Authorization', `Bearer ${memberToken}`)
+        .send({ financialYear: 2025, dividendRate: 10 });
+      expect(divMemberForbidden.status).toBe(403);
+
+      const badDividendRate = await request(app)
+        .post('/api/v1/operations/dividends/declare')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ financialYear: 2025, dividendRate: 150 });
+      expect(badDividendRate.status).toBe(400);
+
+      const emptyCheckoff = await request(app)
+        .post('/api/v1/operations/checkoff/batches')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ employerName: 'ACME Corp', payrollMonth: '2026-12', rows: [] });
+      expect(emptyCheckoff.status).toBe(400);
+
+      const badStandingOrder = await request(app)
+        .post('/api/v1/operations/standing-orders')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ targetType: 'INVALID_TARGET', amount: 500 });
+      expect(badStandingOrder.status).toBe(400);
+
+      const badStk = await request(app)
+        .post('/api/v1/mpesa/stk-push')
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ phone: '123', amount: -5 });
+      expect(badStk.status).toBe(400);
+
+      const c2bBadAmount = await request(app)
+        .post('/api/v1/mpesa/c2b/validation')
+        .send({ TransAmount: 0, BillRefNumber: 'UNKNOWN', MSISDN: '254700000000' });
+      expect(c2bBadAmount.status).toBe(200);
+      expect(c2bBadAmount.body.ResultCode).toBe('C2B00013');
     });
   });
 });
