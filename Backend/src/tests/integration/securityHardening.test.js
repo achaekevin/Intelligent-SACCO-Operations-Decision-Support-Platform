@@ -372,5 +372,85 @@ describe('Security Hardening Verification', () => {
         expect(spaRes.headers['content-security-policy']).toContain('fonts.googleapis.com');
       }
     });
+
+    it('allows sacco_admin to create and permanently delete a user and denies all future access & old JWTs', async () => {
+      const [orgRows] = await sequelize.query(`SELECT id FROM organizations LIMIT 1`);
+      if (!orgRows?.length) return;
+      const realOrgId = orgRows[0].id;
+      const adminToken = makeToken({ role: 'sacco_admin', organizationId: realOrgId });
+      const tempEmail = `temp-revoked-${Date.now()}@sacco.co.ke`;
+      const tempPassword = 'TempUser@2026!';
+      let createdUserId = null;
+
+      try {
+        // 1. Self-deletion blocked
+        const selfDel = await request(app)
+          .delete('/api/v1/users/33333333-3333-4333-8333-333333333333')
+          .set('Authorization', `Bearer ${adminToken}`);
+        expect(selfDel.status).toBe(400);
+
+        // 2. Create user cleanly
+        const createRes = await request(app)
+          .post('/api/v1/users')
+          .set('Authorization', `Bearer ${adminToken}`)
+          .send({
+            firstName: 'Temp',
+            lastName: 'Staff',
+            email: tempEmail,
+            phone: '+254712999888',
+            role: 'loan_officer',
+            password: tempPassword,
+          });
+        expect(createRes.status).toBe(201);
+        createdUserId = createRes.body.data.id;
+
+        // 3. Log in as new user and confirm JWT works
+        const loginRes = await request(app)
+          .post('/api/v1/auth/login')
+          .send({ email: tempEmail, password: tempPassword });
+        expect(loginRes.status).toBe(200);
+        const { accessToken, refreshToken } = loginRes.body.data;
+
+        const meBefore = await request(app)
+          .get('/api/v1/auth/me')
+          .set('Authorization', `Bearer ${accessToken}`);
+        expect(meBefore.status).toBe(200);
+
+        // 4. Non-admin cannot delete
+        const memberDel = await request(app)
+          .delete(`/api/v1/users/${createdUserId}`)
+          .set('Authorization', `Bearer ${makeToken({ role: 'member', organizationId: realOrgId })}`);
+        expect(memberDel.status).toBe(403);
+
+        // 5. Admin permanently deletes user
+        const delRes = await request(app)
+          .delete(`/api/v1/users/${createdUserId}`)
+          .set('Authorization', `Bearer ${adminToken}`);
+        expect(delRes.status).toBe(200);
+
+        // 6. Existing unexpired JWT is immediately rejected
+        const meAfter = await request(app)
+          .get('/api/v1/auth/me')
+          .set('Authorization', `Bearer ${accessToken}`);
+        expect(meAfter.status).toBe(401);
+
+        // 7. Refresh token & future login attempts are permanently denied
+        const refreshAfter = await request(app)
+          .post('/api/v1/auth/refresh')
+          .send({ userId: createdUserId, refreshToken });
+        expect(refreshAfter.status).toBe(401);
+
+        const loginAfter = await request(app)
+          .post('/api/v1/auth/login')
+          .send({ email: tempEmail, password: tempPassword });
+        expect(loginAfter.status).toBe(401);
+      } finally {
+        if (createdUserId) {
+          await sequelize.query(`DELETE FROM users WHERE id = ?`, { replacements: [createdUserId] }).catch(() => {});
+          await sequelize.query(`DELETE FROM revoked_users WHERE user_id = ?`, { replacements: [createdUserId] }).catch(() => {});
+        }
+        await sequelize.query(`DELETE FROM audit_logs WHERE JSON_EXTRACT(new_values, '$.email') = ?`, { replacements: [tempEmail] }).catch(() => {});
+      }
+    });
   });
 });

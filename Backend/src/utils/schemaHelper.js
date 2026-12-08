@@ -531,6 +531,18 @@ export const ensureGovernanceTables = async () => {
       )
     `);
 
+    await sequelize.query(`
+      CREATE TABLE IF NOT EXISTS revoked_users (
+        user_id VARCHAR(36) PRIMARY KEY,
+        organization_id VARCHAR(36) NULL,
+        email VARCHAR(255) NOT NULL,
+        reason VARCHAR(120) NOT NULL DEFAULT 'DELETED_BY_ADMIN',
+        revoked_by VARCHAR(36) NULL,
+        revoked_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_revoked_users_email (email)
+      )
+    `);
+
     await ensureBaselineMasterData();
 
     governanceReady = true;

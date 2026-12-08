@@ -1,7 +1,7 @@
 import jwt from 'jsonwebtoken';
 import { UnauthorizedError, ForbiddenError } from '../utils/errors.js';
 import { redisGet } from '../config/redis.js';
-import { resolveMemberIdForUser } from '../utils/schemaHelper.js';
+import { getDbSchema, safeQuery, resolveMemberIdForUser } from '../utils/schemaHelper.js';
 import { getJwtAccessSecret } from '../utils/security.js';
 import { ROLES } from '../constants/index.js';
 
@@ -24,6 +24,30 @@ export const authenticate = async (req, res, next) => {
     const isBlacklisted = await redisGet(`blacklist:${token}`);
     if (isBlacklisted) {
       throw new UnauthorizedError('Token has been invalidated. Please log in again.');
+    }
+
+    // Enforce permanent denial for deleted or revoked users even on unexpired JWTs
+    if (decoded?.id) {
+      const isRevokedRedis = await redisGet(`revoked_user:${decoded.id}`);
+      if (isRevokedRedis) {
+        throw new UnauthorizedError('Your account has been permanently revoked. Access denied.');
+      }
+      const schema = await getDbSchema();
+      if (schema.isSnakeCase) {
+        if (schema.tables.has('revoked_users')) {
+          const revoked = await safeQuery(`SELECT user_id FROM revoked_users WHERE user_id = ? LIMIT 1`, [decoded.id]);
+          if (revoked.length > 0) {
+            throw new UnauthorizedError('Your account has been permanently removed. Access denied.');
+          }
+        }
+        const statusRows = await safeQuery(`SELECT status FROM users WHERE id = ? LIMIT 1`, [decoded.id]);
+        if (statusRows.length > 0) {
+          const st = String(statusRows[0].status || '').toUpperCase();
+          if (['INACTIVE', 'LOCKED', 'SUSPENDED', 'DELETED'].includes(st)) {
+            throw new UnauthorizedError('Your account is inactive or suspended. Access denied.');
+          }
+        }
+      }
     }
 
     req.user = decoded;

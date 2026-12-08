@@ -14,9 +14,6 @@ import {
 
 const router = Router();
 
-// Strict per-IP rate limit (max 5 attempts / 15 min) applied to ALL /auth routes
-router.use(authRateLimiter);
-
 /**
  * @swagger
  * tags:
@@ -57,7 +54,7 @@ router.post('/register', (req, res, next) =>
  *       200: { description: Login successful, returns access + refresh tokens }
  *       401: { description: Invalid credentials or account locked }
  */
-router.post('/login', honeypotGuard(['_gotcha', 'companyWebsite']), validate(loginSchema), auditLog('login', 'auth'), authController.login);
+router.post('/login', authRateLimiter, honeypotGuard(['_gotcha', 'companyWebsite']), validate(loginSchema), auditLog('login', 'auth'), authController.login);
 
 /**
  * @swagger
@@ -89,7 +86,7 @@ router.post('/logout', authenticate, auditLog('logout', 'auth'), authController.
  *       200: { description: New access token issued }
  *       401: { description: Invalid refresh token }
  */
-router.post('/refresh', authController.refresh);
+router.post('/refresh', authRateLimiter, authController.refresh);
 
 /**
  * @swagger
@@ -98,7 +95,7 @@ router.post('/refresh', authController.refresh);
  *     summary: Verify email with token from email link
  *     tags: [Auth]
  */
-router.post('/verify-email', validate(verifyEmailSchema), authController.verifyEmail);
+router.post('/verify-email', authRateLimiter, validate(verifyEmailSchema), authController.verifyEmail);
 
 /**
  * @swagger
@@ -117,7 +114,7 @@ router.post('/resend-verification', authenticate, authController.resendVerificat
  *     summary: Request password reset email
  *     tags: [Auth]
  */
-router.post('/forgot-password', honeypotGuard(['_gotcha', 'companyWebsite']), validate(forgotPasswordSchema), authController.forgotPassword);
+router.post('/forgot-password', authRateLimiter, honeypotGuard(['_gotcha', 'companyWebsite']), validate(forgotPasswordSchema), authController.forgotPassword);
 
 /**
  * @swagger
@@ -126,7 +123,7 @@ router.post('/forgot-password', honeypotGuard(['_gotcha', 'companyWebsite']), va
  *     summary: Reset password with token
  *     tags: [Auth]
  */
-router.post('/reset-password', validate(resetPasswordSchema), authController.resetPassword);
+router.post('/reset-password', authRateLimiter, validate(resetPasswordSchema), authController.resetPassword);
 
 /**
  * @swagger

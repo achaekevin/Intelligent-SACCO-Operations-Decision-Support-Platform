@@ -126,6 +126,17 @@ class AuthService {
         );
         const dbU = dbRows[0];
         if (!dbU) {
+          if (schema.tables.has('revoked_users')) {
+            const revokedRows = await safeQuery(
+              `SELECT user_id FROM revoked_users WHERE LOWER(email) = ? LIMIT 1`,
+              [lowerEmail]
+            );
+            if (revokedRows.length > 0) {
+              const revokedMsg = 'Your account has been permanently removed from this system. Access is denied.';
+              await recordLoginEvent({ userId: null, email: lowerEmail, status: 'FAILED', ipAddress, reason: 'REVOKED_ACCOUNT' });
+              throw new UnauthorizedError(revokedMsg, [{ field: 'email', code: 'ACCOUNT_REVOKED', message: revokedMsg }]);
+            }
+          }
           const msg = 'Incorrect email address. No account was found for that email.';
           await recordLoginEvent({ userId: null, email: lowerEmail, status: 'FAILED', ipAddress, reason: 'INVALID_EMAIL' });
           throw new UnauthorizedError(msg, [{ field: 'email', code: 'INVALID_EMAIL', message: msg }]);

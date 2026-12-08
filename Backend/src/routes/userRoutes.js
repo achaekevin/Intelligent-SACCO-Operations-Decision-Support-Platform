@@ -10,6 +10,7 @@ import { ConflictError } from '../utils/errors.js';
 import { ROLES } from '../constants/index.js';
 import { getDbSchema, safeQuery, safeScalar, ensureGovernanceTables } from '../utils/schemaHelper.js';
 import { generateSecureTempPassword } from '../utils/security.js';
+import { redisSet } from '../config/redis.js';
 import tokenService from '../services/tokenService.js';
 import emailService from '../services/emailService.js';
 import logger from '../utils/logger.js';
@@ -21,8 +22,8 @@ const createUserSchema = Joi.object({
   email:       Joi.string().email().required(),
   phone:       Joi.string().pattern(/^\+?[\d\s\-]{9,15}$/).required(),
   role:        Joi.string().valid(...Object.values(ROLES)).required(),
-  branchId:    Joi.string().uuid().optional().allow(null),
-  password:    Joi.string().min(8).optional(),
+  branchId:    Joi.string().uuid().optional().allow(null, ''),
+  password:    Joi.string().min(8).optional().allow(null, ''),
 });
 
 const updateUserSchema = Joi.object({
@@ -156,10 +157,25 @@ router.post('/', authorize(...admins), validate(createUserSchema), auditLog('cre
         }
       );
 
+      await sequelize.query(
+        `DELETE FROM revoked_users WHERE LOWER(email) = ?`,
+        { replacements: [email.toLowerCase()] }
+      );
+
       logger.info(`Staff user created in sacco_db: ${email} (${role}) by ${req.user.email}`);
       return createdResponse(res, {
         message: `Staff user ${firstName} ${lastName} (${role}) created.`,
-        data: { id, firstName, lastName, email: email.toLowerCase(), phone, role, branchId: branchId || req.user.branchId, status: 'active' },
+        data: {
+          id,
+          firstName,
+          lastName,
+          email: email.toLowerCase(),
+          phone,
+          role,
+          branchId: branchId || req.user.branchId,
+          status: 'active',
+          ...(!password ? { temporaryPassword: tempPassword } : {}),
+        },
       });
     }
 
@@ -322,18 +338,68 @@ router.patch('/:id/activate', authorize(...admins), auditLog('update', 'user'), 
  * @swagger
  * /users/{id}:
  *   delete:
- *     summary: Soft-delete a staff user
+ *     summary: Permanently delete a staff user and revoke all access
  *     tags: [Users]
  *     security: [{ bearerAuth: [] }]
  */
 router.delete('/:id', authorize(ROLES.SACCO_ADMIN), auditLog('delete', 'user'), async (req, res, next) => {
   try {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      await ensureGovernanceTables();
+      if (String(req.params.id) === String(req.user.id)) {
+        return res.status(400).json({ success: false, message: 'You cannot delete your own account.', errors: [] });
+      }
+
+      const [target] = await safeQuery(
+        `SELECT id, organization_id, email, first_name, last_name FROM users WHERE id = ? AND organization_id = ? LIMIT 1`,
+        [req.params.id, req.user.organizationId]
+      );
+      if (!target) return notFoundResponse(res, 'User not found.');
+
+      const t = await sequelize.transaction();
+      try {
+        await sequelize.query(
+          `INSERT INTO revoked_users (user_id, organization_id, email, reason, revoked_by, revoked_at)
+           VALUES (?, ?, ?, 'DELETED_BY_ADMIN', ?, NOW())
+           ON DUPLICATE KEY UPDATE reason = 'DELETED_BY_ADMIN', revoked_by = VALUES(revoked_by), revoked_at = NOW()`,
+          { replacements: [target.id, target.organization_id, target.email, req.user.id], transaction: t }
+        );
+        if (schema.tables.has('refresh_tokens')) {
+          await sequelize.query(`UPDATE refresh_tokens SET is_revoked = 1 WHERE user_id = ?`, {
+            replacements: [target.id],
+            transaction: t,
+          });
+        }
+        if (schema.tables.has('user_sessions')) {
+          await sequelize.query(`DELETE FROM user_sessions WHERE user_id = ?`, {
+            replacements: [target.id],
+            transaction: t,
+          });
+        }
+        await sequelize.query(`DELETE FROM users WHERE id = ? AND organization_id = ?`, {
+          replacements: [target.id, req.user.organizationId],
+          transaction: t,
+        });
+        await t.commit();
+      } catch (err) {
+        await t.rollback();
+        throw err;
+      }
+
+      await redisSet(`revoked_user:${target.id}`, { email: target.email, revokedAt: new Date().toISOString() }, 60 * 60 * 24 * 30);
+      await tokenService.clearCachedPermissions(target.id);
+      logger.info(`User ${target.email} (${target.id}) permanently deleted by ${req.user.email}`);
+      return successResponse(res, { message: `User ${target.first_name || ''} ${target.last_name || ''} (${target.email}) permanently deleted and access revoked.`.trim() });
+    }
+
     const user = await User.findOne({ where: { id: req.params.id, organizationId: req.user.organizationId } });
     if (!user) return notFoundResponse(res, 'User not found.');
     if (user.id === req.user.id) return res.status(400).json({ success: false, message: 'You cannot delete yourself.', errors: [] });
-    await user.destroy();
+    await user.destroy({ force: true });
+    await redisSet(`revoked_user:${user.id}`, { email: user.email, revokedAt: new Date().toISOString() }, 60 * 60 * 24 * 30);
     await tokenService.clearCachedPermissions(user.id);
-    return successResponse(res, { message: 'User deleted.' });
+    return successResponse(res, { message: 'User permanently deleted.' });
   } catch (err) { next(err); }
 });
 
