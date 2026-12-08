@@ -128,9 +128,12 @@ const LoanWorkflowSection = () => {
   return (
     <section
       id="workflow"
-      className="scroll-mt-20 py-20 sm:py-24 bg-[#F8F6F2] border-b border-[#E8E1D8]"
+      className="relative overflow-hidden scroll-mt-20 py-20 sm:py-24 bg-[#F8F6F2] border-b border-[#E8E1D8]"
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div className="pointer-events-none absolute top-12 right-12 w-96 h-96 rounded-full bg-[#D7BE9D]/35 blur-3xl" aria-hidden="true" />
+      <div className="pointer-events-none absolute bottom-10 left-1/3 w-80 h-80 rounded-full bg-[#79563F]/15 blur-3xl" aria-hidden="true" />
+
+      <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="max-w-2xl mb-12">
           <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#79563F] font-medium">
             SACCO Loan Workflow
@@ -207,7 +210,7 @@ const LoanWorkflowSection = () => {
           <div
             role="tabpanel"
             aria-label={current.title}
-            className="lg:col-span-7 bg-white border border-[#E8E1D8] rounded-lg p-6 sm:p-8 shadow-card space-y-6"
+            className="lg:col-span-7 landing-glass-ivory rounded-xl p-6 sm:p-8 space-y-6"
           >
             <div className="flex flex-wrap items-start justify-between gap-4 border-b border-[#E8E1D8] pb-5">
               <div className="flex items-start gap-3.5">
@@ -287,7 +290,7 @@ const LoanWorkflowSection = () => {
         </div>
 
         {/* Member Status Visibility Strip */}
-        <div className="mt-10 bg-white border border-[#E8E1D8] rounded-lg p-5 sm:p-6">
+        <div className="mt-10 landing-glass-ivory rounded-xl p-5 sm:p-6">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-2 mb-4">
             <p className="font-display text-sm font-semibold text-[#292521]">
               Plain-Language Status Milestones Visible to Members

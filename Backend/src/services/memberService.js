@@ -237,9 +237,9 @@ class MemberService {
           email: member.email,
           memberNumber: member.memberNumber,
         }, orgName).then(() => {
-          logger.info(`✅ Registration email sent successfully to ${member.email}`);
+          logger.info(`Registration email sent successfully to ${member.email}`);
         }).catch((e) => {
-          logger.error(`❌ Registration email failed for ${member.email}:`, e.message);
+          logger.error(`Registration email failed for ${member.email}:`, e.message);
         });
 
         // Send login credentials email 2 seconds later (Email #2)
@@ -251,9 +251,9 @@ class MemberService {
             email: member.email,
             memberNumber: member.memberNumber,
           }, data.email.toLowerCase(), tempPassword, orgName).then(() => {
-            logger.info(`✅ Login credentials sent successfully to ${member.email}`);
+            logger.info(`Login credentials sent successfully to ${member.email}`);
           }).catch((e) => {
-            logger.error(`❌ Login credentials email failed for ${member.email}:`, e.message);
+            logger.error(`Login credentials email failed for ${member.email}:`, e.message);
           });
         }, 2000);
 
@@ -273,9 +273,9 @@ class MemberService {
             },
             orgName
           ).then(() => {
-            logger.info(`✅ Admin notification sent successfully`);
+            logger.info(`Admin notification sent successfully`);
           }).catch((e) => {
-            logger.error(`❌ Admin notification email failed:`, e.message);
+            logger.error(`Admin notification email failed:`, e.message);
           });
         }, 4000);
       } else {

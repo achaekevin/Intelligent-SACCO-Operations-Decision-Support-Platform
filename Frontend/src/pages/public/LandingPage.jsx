@@ -277,19 +277,19 @@ const LandingPage = () => {
               className="absolute inset-0 z-10 pointer-events-none"
               style={{
                 background:
-                  'linear-gradient(100deg, rgba(41, 37, 33, 0.78) 0%, rgba(73, 51, 38, 0.56) 44%, rgba(73, 51, 38, 0.22) 72%, rgba(121, 86, 63, 0.10) 100%)',
+                  'linear-gradient(100deg, rgba(41, 37, 33, 0.56) 0%, rgba(73, 51, 38, 0.34) 48%, rgba(73, 51, 38, 0.14) 76%, rgba(121, 86, 63, 0.05) 100%)',
               }}
               aria-hidden="true"
             />
 
             {/* Foreground Hero Copy Overlaid Above Animations */}
             <div className="relative z-20 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 w-full">
-              <div className="max-w-2xl space-y-6">
-                  <h1 className="font-display text-3xl sm:text-4xl lg:text-[2.85rem] font-semibold tracking-tight text-white leading-[1.13] [text-shadow:0_2px_12px_rgba(25,18,14,0.65)]">
+              <div className="max-w-2xl landing-glass-hero rounded-2xl p-6 sm:p-8 lg:p-10 space-y-6">
+                  <h1 className="font-display text-3xl sm:text-4xl lg:text-[2.75rem] font-semibold tracking-tight text-white leading-[1.13] [text-shadow:0_2px_12px_rgba(25,18,14,0.45)]">
                     Member savings, loan workflows, and ledgers in one cooperative system.
                   </h1>
 
-                  <p className="text-base sm:text-lg text-[#FAF7F1] leading-relaxed max-w-xl [text-shadow:0_1px_8px_rgba(25,18,14,0.6)]">
+                  <p className="text-base sm:text-lg text-[#FAF7F1] leading-relaxed max-w-xl">
                     Manage member registration, share capital, loan document checklists, rule-based
                     eligibility checks, and multi-branch accounting from one shared record.
                   </p>
@@ -298,7 +298,7 @@ const LandingPage = () => {
                   <div className="flex flex-wrap items-center gap-3.5 pt-1">
                     <Link
                       to="/join-member"
-                      className="inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold text-white bg-[#493326] hover:bg-[#33231A] border border-[#D7BE9D]/40 rounded-md transition-colors"
+                      className="inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold text-white bg-[#493326]/95 hover:bg-[#33231A] border border-[#D7BE9D]/50 rounded-md transition-colors"
                     >
                       Apply for Membership
                       <ArrowRight size={16} />
@@ -306,14 +306,14 @@ const LandingPage = () => {
                     <button
                       type="button"
                       onClick={handleExploreWorkflow}
-                      className="inline-flex items-center justify-center px-5 py-3 text-sm font-medium text-[#292521] bg-[#FAF7F1] border border-[#E8E1D8] hover:bg-white rounded-md transition-colors"
+                      className="inline-flex items-center justify-center px-5 py-3 text-sm font-medium text-[#292521] bg-[#FAF7F1]/90 backdrop-blur-sm border border-white/75 hover:bg-white rounded-md transition-colors"
                     >
                       View Loan Workflow
                     </button>
                   </div>
 
                   {/* Secondary Member & Trust Line */}
-                  <div className="pt-4 border-t border-[#FAF7F1]/25 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#FAF7F1]/90">
+                  <div className="pt-4 border-t border-[#FAF7F1]/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#FAF7F1]/95">
                     <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[11px]">
                       <span>Rule-Based Eligibility</span>
                       <span className="text-[#D7BE9D]">•</span>
@@ -329,9 +329,9 @@ const LandingPage = () => {
                     </Link>
                   </div>
 
-                  {/* Subtle Slide Caption & Manual Indicator */}
-                  <div className="flex flex-wrap items-center justify-between gap-3 pt-1">
-                    <span className="font-mono text-[11px] text-[#D7BE9D]">
+                  {/* Frosted Slide Caption & Manual Indicator */}
+                  <div className="landing-glass-champagne rounded-full px-4 py-2 flex flex-wrap items-center justify-between gap-3">
+                    <span className="font-mono text-[11px] text-[#FAF7F1]">
                       0{heroSlideIdx + 1} / 0{HERO_SLIDES.length} · {activeHeroSlide.label}
                     </span>
                     <div className="flex items-center gap-1.5" role="group" aria-label="Hero showcase slides">
@@ -345,7 +345,7 @@ const LandingPage = () => {
                           className={`h-1.5 rounded-full transition-all ${
                             idx === heroSlideIdx
                               ? 'w-6 bg-[#D7BE9D]'
-                              : 'w-2 bg-[#FAF7F1]/40 hover:bg-[#FAF7F1]/75'
+                              : 'w-2 bg-[#FAF7F1]/45 hover:bg-[#FAF7F1]/80'
                           }`}
                         />
                       ))}
@@ -358,9 +358,13 @@ const LandingPage = () => {
           {/* 2. FEATURES SECTION */}
           <section
             id="features"
-            className="scroll-mt-20 py-20 sm:py-24 bg-[#FAF7F1] border-b border-[#E8E1D8]"
+            className="relative overflow-hidden scroll-mt-20 py-20 sm:py-24 bg-[#FAF7F1] border-b border-[#E8E1D8]"
           >
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            {/* Subtle Ambient Warmth for Frosted Depth */}
+            <div className="pointer-events-none absolute -top-24 -right-24 w-96 h-96 rounded-full bg-[#D7BE9D]/30 blur-3xl" aria-hidden="true" />
+            <div className="pointer-events-none absolute -bottom-24 -left-24 w-80 h-80 rounded-full bg-[#79563F]/15 blur-3xl" aria-hidden="true" />
+
+            <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
               <div className="max-w-2xl mb-12">
                 <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-[#292521]">
                   Core SACCO operational modules
@@ -371,14 +375,14 @@ const LandingPage = () => {
                 </p>
               </div>
 
-              {/* Hairline-divided 2x2 Architectural Grid */}
-              <div className="grid grid-cols-1 md:grid-cols-2 gap-px bg-[#E8E1D8] border border-[#E8E1D8] rounded-lg overflow-hidden">
+              {/* Frosted Glass Architectural Grid */}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-5 sm:gap-6">
                 {FEATURES.map((feature) => {
                   const Icon = feature.icon;
                   return (
                     <div
                       key={feature.title}
-                      className="p-7 sm:p-9 flex flex-col justify-between gap-6 transition-colors bg-white hover:bg-[#FAF7F1]"
+                      className="landing-glass-ivory rounded-xl p-6 sm:p-8 flex flex-col justify-between gap-6 transition-all hover:border-[#D7BE9D]/80"
                     >
                       <div className="space-y-4">
                         <div className="flex items-center justify-between">
@@ -387,7 +391,7 @@ const LandingPage = () => {
                           </span>
                           <Icon size={19} strokeWidth={1.75} className="text-[#493326]" />
                         </div>
-                        <div className="relative rounded-md overflow-hidden border border-[#E8E1D8] bg-[#F8F6F2]">
+                        <div className="relative rounded-lg overflow-hidden border border-[#E8E1D8] bg-[#F8F6F2]">
                           <img
                             src={feature.image}
                             alt={feature.imageAlt}
@@ -395,23 +399,21 @@ const LandingPage = () => {
                             loading="lazy"
                             decoding="async"
                           />
+                          <span className="landing-glass-pill absolute bottom-2.5 left-2.5 px-2.5 py-1 rounded text-[11px] font-mono font-medium text-[#292521]">
+                            {feature.highlight}
+                          </span>
                         </div>
                         <div>
-                          <div className="flex items-center justify-between gap-2">
-                            <h3 className="font-display text-lg font-semibold text-[#292521]">
-                              {feature.title}
-                            </h3>
-                            <span className="px-2 py-0.5 rounded bg-[#FAF7F1] border border-[#E8E1D8] text-[11px] font-mono text-[#79563F] shrink-0">
-                              {feature.highlight}
-                            </span>
-                          </div>
+                          <h3 className="font-display text-lg font-semibold text-[#292521]">
+                            {feature.title}
+                          </h3>
                           <p className="text-sm text-[#746C64] leading-relaxed mt-2">
                             {feature.description}
                           </p>
                         </div>
                       </div>
 
-                      <div className="pt-4 border-t border-[#E8E1D8] font-mono text-[11px] text-[#746C64]">
+                      <div className="pt-4 border-t border-[#E8E1D8]/80 font-mono text-[11px] text-[#746C64]">
                         {feature.meta}
                       </div>
                     </div>
@@ -433,9 +435,12 @@ const LandingPage = () => {
           {/* 3B. LIVE PLATFORM STATISTICS */}
           <section
             id="statistics"
-            className="scroll-mt-20 py-16 sm:py-20 bg-[#F1ECE4] border-b border-[#E8E1D8]"
+            className="relative overflow-hidden scroll-mt-20 py-16 sm:py-20 bg-[#F1ECE4] border-b border-[#E8E1D8]"
           >
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="pointer-events-none absolute -top-20 left-1/4 w-96 h-96 rounded-full bg-[#D7BE9D]/45 blur-3xl" aria-hidden="true" />
+            <div className="pointer-events-none absolute -bottom-24 right-1/5 w-80 h-80 rounded-full bg-[#79563F]/20 blur-3xl" aria-hidden="true" />
+
+            <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
               <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10">
                 <div>
                   <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-[#292521]">
@@ -480,7 +485,7 @@ const LandingPage = () => {
                 ].map((stat) => (
                   <div
                     key={stat.label}
-                    className="bg-white border border-[#E8E1D8] rounded-lg p-5 sm:p-6 shadow-card"
+                    className="landing-glass-stat rounded-xl p-5 sm:p-6"
                   >
                     <p className="font-mono text-[11px] uppercase tracking-[0.1em] text-[#746C64]">
                       {stat.label}
@@ -509,9 +514,12 @@ const LandingPage = () => {
           {/* 4. ABOUT & PLATFORM BENEFITS */}
           <section
             id="about"
-            className="scroll-mt-20 py-20 sm:py-24 bg-white border-b border-[#E8E1D8]"
+            className="relative overflow-hidden scroll-mt-20 py-20 sm:py-24 bg-[#FAF7F1] border-b border-[#E8E1D8]"
           >
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+            <div className="pointer-events-none absolute -bottom-24 right-10 w-96 h-96 rounded-full bg-[#D7BE9D]/35 blur-3xl" aria-hidden="true" />
+            <div className="pointer-events-none absolute top-10 -left-24 w-72 h-72 rounded-full bg-[#79563F]/15 blur-3xl" aria-hidden="true" />
+
+            <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-12 items-start">
                 {/* Left Editorial Narrative & Architectural Image */}
                 <div className="lg:col-span-5 space-y-6">
@@ -526,7 +534,7 @@ const LandingPage = () => {
                     </p>
                   </div>
 
-                  <figure className="border border-[#E8E1D8] rounded-lg overflow-hidden bg-[#FAF7F1]">
+                  <figure className="relative border border-[#E8E1D8] rounded-xl overflow-hidden bg-[#FAF7F1]">
                     <img
                       src="/assets/about-cooperative-meeting.webp"
                       alt="East African cooperative members reviewing financial ledger books during a SACCO group meeting"
@@ -534,8 +542,8 @@ const LandingPage = () => {
                       loading="lazy"
                       decoding="async"
                     />
-                    <figcaption className="bg-[#FAF7F1] px-4 py-3 border-t border-[#E8E1D8] flex items-center justify-between text-xs text-[#746C64]">
-                      <span>Cooperative member assembly</span>
+                    <figcaption className="landing-glass-pill px-4 py-3 border-t border-white/70 flex items-center justify-between text-xs text-[#292521]">
+                      <span className="font-medium">Cooperative member assembly</span>
                       <span className="font-mono text-[#79563F]">SASRA-aligned governance</span>
                     </figcaption>
                   </figure>
@@ -592,7 +600,7 @@ const LandingPage = () => {
                   {GOVERNANCE_ROLES.map((item) => (
                     <div
                       key={item.role}
-                      className="p-4 rounded-md bg-[#FAF7F1] border border-[#E8E1D8] space-y-1.5"
+                      className="landing-glass-ivory p-4 rounded-xl space-y-1.5"
                     >
                       <p className="font-display text-sm font-semibold text-[#292521]">
                         {item.role}

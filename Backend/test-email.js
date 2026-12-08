@@ -17,16 +17,16 @@ const __filename = fileURLToPath(import.meta.url);
 const __dirname = dirname(__filename);
 dotenv.config({ path: join(__dirname, '.env') });
 
-console.log('🔍 Email Configuration Test\n');
+console.log('Email Configuration Test\n');
 console.log('━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n');
 
 // Display configuration
-console.log('📧 SMTP Configuration:');
+console.log('SMTP Configuration:');
 console.log(`   Host: ${process.env.SMTP_HOST}`);
 console.log(`   Port: ${process.env.SMTP_PORT}`);
 console.log(`   Secure: ${process.env.SMTP_SECURE}`);
 console.log(`   User: ${process.env.SMTP_USER}`);
-console.log(`   Password: ${process.env.SMTP_PASSWORD ? '✅ Set' : '❌ Not Set'}`);
+console.log(`   Password: ${process.env.SMTP_PASSWORD ? 'Set' : 'Not Set'}`);
 console.log(`   From: ${process.env.EMAIL_FROM}`);
 console.log('\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n');
 
@@ -50,7 +50,7 @@ const testEmail = {
     <div style="font-family:Arial,sans-serif;max-width:600px;margin:0 auto;padding:20px;background:#f9fafb">
       <div style="background:#fff;padding:30px;border-radius:8px;box-shadow:0 1px 3px rgba(0,0,0,0.1)">
         <div style="text-align:center;margin-bottom:20px">
-          <h1 style="color:#0B4F4A;margin:0">✅ Email Test Successful!</h1>
+          <h1 style="color:#0B4F4A;margin:0">Email Test Successful!</h1>
         </div>
         <p style="font-size:16px;color:#374151">
           Congratulations! Your Imara SACCO email system is working correctly.
@@ -74,35 +74,35 @@ const testEmail = {
   `,
 };
 
-console.log('📤 Sending test email...\n');
+console.log('Sending test email...\n');
 
 // Send test email
 transporter.sendMail(testEmail, (error, info) => {
   if (error) {
-    console.log('❌ Email sending failed!\n');
+    console.log('Email sending failed!\n');
     console.log('Error details:');
     console.log(`   ${error.message}`);
-    console.log('\n🔧 Troubleshooting:');
+    console.log('\nTroubleshooting:');
     console.log('   1. Check your .env file has correct SMTP credentials');
     console.log('   2. Verify SMTP_PASSWORD is a Gmail App Password (not regular password)');
     console.log('   3. Make sure "Less secure app access" is enabled in Gmail');
     console.log('   4. Check if Gmail is blocking the login attempt');
     console.log('   5. Verify internet connection');
-    console.log('\n📖 Gmail App Password Guide:');
+    console.log('\nGmail App Password Guide:');
     console.log('   1. Go to: https://myaccount.google.com/apppasswords');
     console.log('   2. Create a new app password');
     console.log('   3. Copy the password to .env file (SMTP_PASSWORD)');
     process.exit(1);
   } else {
-    console.log('✅ Email sent successfully!\n');
-    console.log('📨 Message Details:');
+    console.log('Email sent successfully!\n');
+    console.log('Message Details:');
     console.log(`   Message ID: ${info.messageId}`);
     console.log(`   Response: ${info.response}`);
     console.log(`   Sent to: ${testEmail.to}`);
-    console.log('\n🎉 Your email configuration is working perfectly!');
-    console.log('\n📧 Check your inbox:');
+    console.log('\nYour email configuration is working perfectly!');
+    console.log('\nCheck your inbox:');
     console.log(`   ${testEmail.to}`);
-    console.log('\n✨ Member registration emails will now be sent automatically.');
+    console.log('\nMember registration emails will now be sent automatically.');
     console.log('\n━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━\n');
     process.exit(0);
   }

@@ -18,20 +18,20 @@ export const connectRedis = async () => {
 
     client.on('error', (err) => {
       if (!redisWarned) {
-        logger.warn(`⚠️ Redis notice: ${err.message}. System running with in-memory fallback.`);
+        logger.warn(`Redis notice: ${err.message}. System running with in-memory fallback.`);
         redisWarned = true;
       }
     });
 
-    client.on('connect', () => logger.info('✅ Redis connected successfully'));
-    client.on('ready', () => logger.info('✅ Redis client ready'));
+    client.on('connect', () => logger.info('Redis connected successfully'));
+    client.on('ready', () => logger.info('Redis client ready'));
 
     await client.connect();
     redisClient = client;
     return redisClient;
   } catch (err) {
     if (!redisWarned) {
-      logger.warn(`⚠️ Redis is not active locally (${err.message}). Caching running in safe fallback mode.`);
+      logger.warn(`Redis is not active locally (${err.message}). Caching running in safe fallback mode.`);
       redisWarned = true;
     }
     return null;

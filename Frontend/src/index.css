@@ -140,8 +140,16 @@ table {
   font-variant-numeric: tabular-nums;
 }
 
+/* Landing Page Scoped Glassmorphism Surfaces (with solid fallbacks) */
 .landing-glass-nav {
   background-color: #FAF7F1;
+}
+.landing-glass-nav-top {
+  background-color: #F8F6F2;
+}
+.landing-glass-hero {
+  background-color: rgba(41, 37, 33, 0.86);
+  border: 1px solid rgba(215, 190, 157, 0.35);
 }
 .landing-glass-ivory {
   background-color: #FFFFFF;
@@ -156,15 +164,55 @@ table {
   border: 1px solid #D7BE9D;
 }
 .landing-glass-champagne {
-  background-color: #3A271C;
-  border: 1px solid rgba(215, 190, 157, 0.45);
+  background-color: rgba(58, 39, 28, 0.88);
+  border: 1px solid rgba(215, 190, 157, 0.4);
 }
 
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
-  /* Retain subtle navigation translucency on sticky top header only */
+  .landing-glass-nav-top {
+    background-color: rgba(248, 246, 242, 0.78);
+    -webkit-backdrop-filter: blur(14px) saturate(150%);
+    backdrop-filter: blur(14px) saturate(150%);
+  }
   .landing-glass-nav {
-    background-color: rgba(250, 247, 241, 0.92);
-    -webkit-backdrop-filter: blur(8px);
-    backdrop-filter: blur(8px);
+    background-color: rgba(250, 247, 241, 0.72);
+    -webkit-backdrop-filter: blur(16px) saturate(160%);
+    backdrop-filter: blur(16px) saturate(160%);
+    box-shadow: 0 8px 24px -12px rgba(41, 37, 33, 0.16), inset 0 -1px 0 rgba(215, 190, 157, 0.4);
+  }
+  .landing-glass-hero {
+    background-color: rgba(36, 26, 20, 0.48);
+    border-color: rgba(215, 190, 157, 0.34);
+    -webkit-backdrop-filter: blur(16px) saturate(145%);
+    backdrop-filter: blur(16px) saturate(145%);
+    box-shadow: 0 24px 48px -12px rgba(25, 18, 14, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+  }
+  .landing-glass-ivory {
+    background-color: rgba(255, 255, 255, 0.66);
+    border-color: rgba(255, 255, 255, 0.74);
+    -webkit-backdrop-filter: blur(14px) saturate(150%);
+    backdrop-filter: blur(14px) saturate(150%);
+    box-shadow: 0 12px 30px -10px rgba(73, 51, 38, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.88);
+  }
+  .landing-glass-stat {
+    background-color: rgba(255, 255, 255, 0.62);
+    border-color: rgba(255, 255, 255, 0.72);
+    -webkit-backdrop-filter: blur(14px) saturate(155%);
+    backdrop-filter: blur(14px) saturate(155%);
+    box-shadow: 0 10px 26px -8px rgba(73, 51, 38, 0.09), inset 0 1px 0 rgba(255, 255, 255, 0.86);
+  }
+  .landing-glass-pill {
+    background-color: rgba(250, 247, 241, 0.74);
+    border-color: rgba(255, 255, 255, 0.78);
+    -webkit-backdrop-filter: blur(12px) saturate(160%);
+    backdrop-filter: blur(12px) saturate(160%);
+    box-shadow: 0 4px 14px rgba(25, 18, 14, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+  }
+  .landing-glass-champagne {
+    background-color: rgba(41, 37, 33, 0.44);
+    border-color: rgba(215, 190, 157, 0.36);
+    -webkit-backdrop-filter: blur(14px) saturate(150%);
+    backdrop-filter: blur(14px) saturate(150%);
+    box-shadow: 0 10px 24px -8px rgba(25, 18, 14, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.16);
   }
 }

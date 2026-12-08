@@ -38,9 +38,9 @@ const sequelize = new Sequelize(
 export const connectDatabase = async () => {
   try {
     await sequelize.authenticate();
-    logger.info('✅ MySQL database connection established successfully');
+    logger.info('MySQL database connection established successfully');
   } catch (error) {
-    logger.warn(`⚠️ MySQL connection notice: ${error.message}. Ensure MySQL server is running or update credentials in .env.`);
+    logger.warn(`MySQL connection notice: ${error.message}. Ensure MySQL server is running or update credentials in .env.`);
   }
 };
 

@@ -65,7 +65,7 @@ const RegisterMember = () => {
   };
 
   const onSubmit = async (data) => {
-    console.log('🔥 onSubmit called!', data);
+    console.log('onSubmit called!', data);
     alert('Form submitted! Check console.');
     
     let loadingToast;
@@ -382,7 +382,7 @@ const RegisterMember = () => {
             <Button 
               type="submit" 
               loading={isSubmitting}
-              onClick={() => console.log('🔘 Button clicked!')}
+              onClick={() => console.log('Button clicked!')}
             >
               {isSubmitting ? 'Registering...' : 'Register Member'}
             </Button>

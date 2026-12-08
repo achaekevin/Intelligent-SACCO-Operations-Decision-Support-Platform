@@ -40,9 +40,12 @@ const InclusionBranchesSection = ({
   return (
     <section
       id="support"
-      className="scroll-mt-20 py-20 sm:py-24 bg-[#F8F6F2] border-b border-[#E8E1D8]"
+      className="relative overflow-hidden scroll-mt-20 py-20 sm:py-24 bg-[#F8F6F2] border-b border-[#E8E1D8]"
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-14">
+      <div className="pointer-events-none absolute top-10 -left-16 w-80 h-80 rounded-full bg-[#D7BE9D]/35 blur-3xl" aria-hidden="true" />
+      <div className="pointer-events-none absolute bottom-10 -right-16 w-96 h-96 rounded-full bg-[#79563F]/15 blur-3xl" aria-hidden="true" />
+
+      <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-14">
         <div>
           <div className="max-w-2xl mb-10">
             <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#79563F] font-medium">
@@ -63,7 +66,7 @@ const InclusionBranchesSection = ({
               return (
                 <div
                   key={channel.title}
-                  className="bg-white border border-[#E8E1D8] rounded-lg p-6 flex flex-col justify-between gap-6 shadow-card"
+                  className="landing-glass-ivory rounded-xl p-6 flex flex-col justify-between gap-6"
                 >
                   <div className="space-y-3">
                     <div className="flex items-center justify-between">
@@ -96,7 +99,7 @@ const InclusionBranchesSection = ({
         </div>
 
         {/* Live Branch Directory from /public/stats */}
-        <div className="bg-white border border-[#E8E1D8] rounded-lg p-6 sm:p-8 shadow-card">
+        <div className="landing-glass-ivory rounded-xl p-6 sm:p-8">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-5 border-b border-[#E8E1D8]">
             <div>
               <h3 className="font-display text-lg font-semibold text-[#292521]">

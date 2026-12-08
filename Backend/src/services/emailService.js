@@ -185,7 +185,7 @@ class EmailService {
               <p style="margin:4px 0;font-size:18px;color:#dc2626;font-family:monospace;background:#fff;padding:8px;border-radius:4px;font-weight:bold">${tempPassword}</p>
             </div>
             <div style="background:#fef2f2;padding:15px;border-radius:6px;margin:20px 0;border-left:4px solid #dc2626">
-              <p style="margin:0;font-size:14px;color:#991b1b;font-weight:600">🔒 Important Security Notice:</p>
+              <p style="margin:0;font-size:14px;color:#991b1b;font-weight:600">Important Security Notice:</p>
               <p style="margin:8px 0 0 0;font-size:14px;color:#991b1b">
                 • You will be required to change this password on your first login<br>
                 • Do not share your password with anyone<br>

@@ -20,7 +20,7 @@ async function getActiveOrganizationIds() {
  * Initialises all scheduled background jobs supporting both sacco_db and Sequelize schemas.
  */
 export const initJobs = () => {
-  logger.info('⏰  Initialising scheduled jobs...');
+  logger.info('Initialising scheduled jobs...');
 
   // Monthly interest accrual (00:05 on the 1st of every month)
   cron.schedule('5 0 1 * *', async () => {
@@ -167,5 +167,5 @@ export const initJobs = () => {
     }
   }, { timezone: process.env.TZ || 'Africa/Nairobi' });
 
-  logger.info('✅ All scheduled jobs initialised');
+  logger.info('All scheduled jobs initialised');
 };

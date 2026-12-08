@@ -18,7 +18,7 @@ const initQueues = async () => {
     interestQueue = new Queue('interest_accrual', { connection: redisConnection });
     return true;
   } catch (error) {
-    logger.warn('⚠️  BullMQ queues disabled (Redis < 5.0.0 required)');
+    logger.warn('BullMQ queues disabled (Redis < 5.0.0 required)');
     return false;
   }
 };
@@ -62,7 +62,7 @@ export const startWorkers = async () => {
     // Initialize queues first
     const initialized = await initQueues();
     if (!initialized) {
-      logger.warn('⚠️  BullMQ workers disabled - background jobs will not run');
+      logger.warn('BullMQ workers disabled - background jobs will not run');
       return;
     }
 
@@ -95,8 +95,8 @@ export const startWorkers = async () => {
       });
     });
 
-    logger.info('✅ BullMQ workers started');
+    logger.info('BullMQ workers started');
   } catch (error) {
-    logger.warn('⚠️  BullMQ workers disabled - background jobs will not run');
+    logger.warn('BullMQ workers disabled - background jobs will not run');
   }
 };

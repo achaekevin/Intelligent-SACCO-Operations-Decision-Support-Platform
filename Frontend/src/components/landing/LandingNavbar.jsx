@@ -61,8 +61,8 @@ const LandingNavbar = () => {
     <header
       className={`sticky top-0 z-40 transition-all duration-200 border-b ${
         scrolled
-          ? 'landing-glass-nav border-[#D7BE9D]/70 shadow-sm'
-          : 'bg-[#F8F6F2]/95 border-[#E8E1D8]'
+          ? 'landing-glass-nav border-[#D7BE9D]/60'
+          : 'landing-glass-nav-top border-[#E8E1D8]/80'
       }`}
     >
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">

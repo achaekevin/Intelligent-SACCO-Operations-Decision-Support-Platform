@@ -198,7 +198,7 @@ const AnimatedLogin = () => {
                   <motion.div
                     key={idx}
                     variants={slideLeft}
-                    className="bg-[#493326] rounded-xl p-5 border border-[#D7BE9D]/45"
+                    className="landing-glass-champagne rounded-xl p-5"
                   >
                     <feature.icon size={28} className="text-[#D7BE9D] mb-3" />
                     <h3 className="text-white font-semibold mb-1 text-sm">{feature.title}</h3>
@@ -222,7 +222,7 @@ const AnimatedLogin = () => {
                   <motion.div
                     key={idx}
                     variants={fadeIn}
-                    className="bg-[#493326] rounded-xl px-6 py-4 border border-[#D7BE9D]/45 flex items-center gap-3"
+                    className="landing-glass-champagne rounded-xl px-6 py-4 flex items-center gap-3"
                   >
                     <badge.icon size={24} className="text-[#D7BE9D]" />
                     <div className="text-white font-medium text-sm">{badge.label}</div>

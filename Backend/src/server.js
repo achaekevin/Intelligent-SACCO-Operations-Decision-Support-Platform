@@ -22,7 +22,7 @@ const PORT = parseInt(process.env.PORT) || 5000;
 
 const bootstrap = async () => {
   try {
-    logger.info(`🚀  Starting ${process.env.APP_NAME || 'SACCO System'} in ${process.env.NODE_ENV} mode...`);
+    logger.info(`Starting ${process.env.APP_NAME || 'SACCO System'} in ${process.env.NODE_ENV} mode...`);
 
     // 1. Database
     await connectDatabase();
@@ -65,9 +65,9 @@ const bootstrap = async () => {
 
     // 8. Listen
     httpServer.listen(PORT, () => {
-      logger.info(`✅  Server listening on port ${PORT}`);
-      logger.info(`📚  API docs: http://localhost:${PORT}/api-docs`);
-      logger.info(`🔌  Socket.IO ready`);
+      logger.info(`Server listening on port ${PORT}`);
+      logger.info(`API docs: http://localhost:${PORT}/api-docs`);
+      logger.info(`Socket.IO ready`);
     });
 
     // ─── Graceful Shutdown ──────────────────────────────────────
@@ -77,14 +77,14 @@ const bootstrap = async () => {
         try {
           const { sequelize } = await import('./models/index.js');
           await sequelize.close();
-          logger.info('✅  Database connection closed');
+          logger.info('Database connection closed');
           const { getRedisClient } = await import('./config/redis.js');
           await getRedisClient().quit();
-          logger.info('✅  Redis connection closed');
+          logger.info('Redis connection closed');
         } catch (err) {
           logger.error('Error during shutdown:', err);
         }
-        logger.info('✅  Server shut down. Goodbye.');
+        logger.info('Server shut down. Goodbye.');
         process.exit(0);
       });
 
@@ -109,7 +109,7 @@ const bootstrap = async () => {
 
     return { app, httpServer, io };
   } catch (err) {
-    logger.error('❌  Fatal startup error:', err);
+    logger.error('Fatal startup error:', err);
     process.exit(1);
   }
 };

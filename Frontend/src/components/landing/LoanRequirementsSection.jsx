@@ -76,9 +76,12 @@ const LoanRequirementsSection = ({ activeLoanProducts = 0, statsLoading = false 
   return (
     <section
       id="requirements"
-      className="scroll-mt-20 py-20 sm:py-24 bg-white border-b border-[#E8E1D8]"
+      className="relative overflow-hidden scroll-mt-20 py-20 sm:py-24 bg-[#FAF7F1] border-b border-[#E8E1D8]"
     >
-      <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+      <div className="pointer-events-none absolute -top-20 left-12 w-80 h-80 rounded-full bg-[#D7BE9D]/35 blur-3xl" aria-hidden="true" />
+      <div className="pointer-events-none absolute -bottom-24 right-10 w-96 h-96 rounded-full bg-[#79563F]/15 blur-3xl" aria-hidden="true" />
+
+      <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4 mb-10">
           <div className="max-w-2xl">
             <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#79563F] font-medium">
@@ -139,7 +142,7 @@ const LoanRequirementsSection = ({ activeLoanProducts = 0, statsLoading = false 
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6 lg:gap-8 items-start">
           {/* Left: Product Policy Summary */}
-          <div className="lg:col-span-5 bg-[#FAF7F1] border border-[#E8E1D8] rounded-lg p-6 space-y-5">
+          <div className="lg:col-span-5 landing-glass-stat rounded-xl p-6 space-y-5">
             <div>
               <span className="font-mono text-[11px] uppercase tracking-wider text-[#79563F] font-medium">
                 Policy Parameters ({activeProduct.code})
@@ -191,7 +194,7 @@ const LoanRequirementsSection = ({ activeLoanProducts = 0, statsLoading = false 
           </div>
 
           {/* Right: Interactive Pre-Submission Document Checklist */}
-          <div className="lg:col-span-7 bg-white border border-[#E8E1D8] rounded-lg p-6 sm:p-7 shadow-card space-y-5">
+          <div className="lg:col-span-7 landing-glass-ivory rounded-xl p-6 sm:p-7 space-y-5">
             <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E8E1D8] pb-4">
               <div>
                 <h3 className="font-display text-lg font-semibold text-[#292521]">

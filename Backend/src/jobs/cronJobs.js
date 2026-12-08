@@ -135,5 +135,5 @@ export const startCronJobs = () => {
     }
   });
 
-  logger.info('✅ Cron jobs scheduled');
+  logger.info('Cron jobs scheduled');
 };

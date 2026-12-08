@@ -123,7 +123,7 @@ const createApp = () => {
   // ─── Swagger Docs ─────────────────────────────────────────────
   if (process.env.NODE_ENV !== 'production') {
     setupSwagger(app);
-    logger.info('📚 Swagger docs available at /api-docs');
+    logger.info('Swagger docs available at /api-docs');
   }
 
   // ─── API Routes ───────────────────────────────────────────────
