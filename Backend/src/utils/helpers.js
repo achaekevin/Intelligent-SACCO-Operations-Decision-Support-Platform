@@ -10,10 +10,10 @@ export const generateMemberNumber = (sequence) => {
 };
 
 /**
- * Generate a unique transaction reference e.g. TXN-1718000000000-A3F2
+ * Generate a unique transaction reference e.g. TXN-1718000000000-A3F2B1C4
  */
 export const generateTransactionRef = () =>
-  `TXN-${Date.now()}-${crypto.randomBytes(2).toString('hex').toUpperCase()}`;
+  `TXN-${Date.now()}-${crypto.randomBytes(4).toString('hex').toUpperCase()}`;
 
 /**
  * Generate a unique account number e.g. SAV-1718000000000

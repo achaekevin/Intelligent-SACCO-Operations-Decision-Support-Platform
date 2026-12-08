@@ -60,6 +60,9 @@ yarn-error.log*
 Backend/.env
 Backend/logs/*.log
 Backend/uploads/
+Backend/backups/
+*.gz
+*.enc
 
 # Frontend specific
 Frontend/.env

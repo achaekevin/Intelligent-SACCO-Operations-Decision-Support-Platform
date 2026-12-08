@@ -389,6 +389,145 @@ export const ensureGovernanceTables = async () => {
       }
     }
 
+    // Additive columns on mpesa_transactions for multi-tenant STK + auto-reconciliation
+    const [mpesaCols] = await sequelize.query(
+      `SELECT COLUMN_NAME FROM information_schema.COLUMNS
+       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'mpesa_transactions'`
+    );
+    if (mpesaCols && mpesaCols.length > 0) {
+      const mSet = new Set(mpesaCols.map((c) => c.COLUMN_NAME));
+      const additiveMpesa = [
+        ['organization_id', 'VARCHAR(36) NULL'],
+        ['checkout_request_id', 'VARCHAR(120) NULL'],
+        ['merchant_request_id', 'VARCHAR(120) NULL'],
+        ['result_code', 'VARCHAR(20) NULL'],
+        ['result_desc', 'VARCHAR(255) NULL'],
+        ['reconciled_module', 'VARCHAR(40) NULL'],
+        ['reconciled_entity_id', 'VARCHAR(36) NULL'],
+      ];
+      for (const [col, def] of additiveMpesa) {
+        if (!mSet.has(col)) {
+          await sequelize.query(`ALTER TABLE mpesa_transactions ADD COLUMN ${col} ${def}`);
+        }
+      }
+    }
+
+    // Enterprise workflow persistence tables (additive only)
+    await sequelize.query(`
+      CREATE TABLE IF NOT EXISTS enterprise_documents (
+        id VARCHAR(36) PRIMARY KEY,
+        organization_id VARCHAR(36) NOT NULL,
+        member_id VARCHAR(36) NOT NULL,
+        title VARCHAR(200) NOT NULL,
+        document_type VARCHAR(60) NOT NULL DEFAULT 'AGREEMENT',
+        file_name VARCHAR(255) NULL,
+        approval_status ENUM('PENDING','APPROVED','REJECTED') NOT NULL DEFAULT 'PENDING',
+        signature_hash VARCHAR(128) NULL,
+        signed_by VARCHAR(150) NULL,
+        signer_id VARCHAR(36) NULL,
+        signed_at TIMESTAMP NULL,
+        review_history JSON NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        INDEX idx_ent_doc_org_mem (organization_id, member_id)
+      )
+    `);
+
+    await sequelize.query(`
+      CREATE TABLE IF NOT EXISTS internal_messages (
+        id VARCHAR(36) PRIMARY KEY,
+        organization_id VARCHAR(36) NOT NULL,
+        entity_type VARCHAR(64) NOT NULL,
+        entity_id VARCHAR(100) NOT NULL,
+        sender_id VARCHAR(36) NULL,
+        sender_role VARCHAR(50) NULL,
+        sender_name VARCHAR(150) NOT NULL,
+        recipient_role VARCHAR(50) NOT NULL DEFAULT 'ALL',
+        message_text TEXT NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_int_msg_entity (organization_id, entity_type, entity_id)
+      )
+    `);
+
+    await sequelize.query(`
+      CREATE TABLE IF NOT EXISTS employer_checkoff_batches (
+        id VARCHAR(36) PRIMARY KEY,
+        organization_id VARCHAR(36) NOT NULL,
+        batch_number VARCHAR(60) NOT NULL,
+        employer_name VARCHAR(150) NOT NULL,
+        payroll_month VARCHAR(20) NOT NULL,
+        total_amount DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+        total_rows INT NOT NULL DEFAULT 0,
+        processed_rows INT NOT NULL DEFAULT 0,
+        failed_rows INT NOT NULL DEFAULT 0,
+        status ENUM('UPLOADED','PROCESSED','PARTIAL','FAILED') NOT NULL DEFAULT 'UPLOADED',
+        uploaded_by VARCHAR(36) NOT NULL,
+        approved_by VARCHAR(36) NULL,
+        notes TEXT NULL,
+        rows_payload JSON NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        processed_at TIMESTAMP NULL,
+        INDEX idx_checkoff_org (organization_id, created_at)
+      )
+    `);
+
+    await sequelize.query(`
+      CREATE TABLE IF NOT EXISTS standing_orders (
+        id VARCHAR(36) PRIMARY KEY,
+        organization_id VARCHAR(36) NOT NULL,
+        member_id VARCHAR(36) NOT NULL,
+        source_account_id VARCHAR(36) NOT NULL,
+        target_type ENUM('LOAN_REPAYMENT','SAVINGS_TRANSFER','SHARE_PURCHASE') NOT NULL,
+        target_id VARCHAR(36) NOT NULL,
+        amount DECIMAL(15,2) NOT NULL,
+        frequency ENUM('WEEKLY','MONTHLY') NOT NULL DEFAULT 'MONTHLY',
+        next_run_date DATE NOT NULL,
+        last_run_at TIMESTAMP NULL,
+        status ENUM('ACTIVE','PAUSED','CANCELLED') NOT NULL DEFAULT 'ACTIVE',
+        created_by VARCHAR(36) NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        INDEX idx_so_org_mem (organization_id, member_id),
+        INDEX idx_so_due (organization_id, status, next_run_date)
+      )
+    `);
+
+    await sequelize.query(`
+      CREATE TABLE IF NOT EXISTS automation_job_runs (
+        id VARCHAR(36) PRIMARY KEY,
+        organization_id VARCHAR(36) NOT NULL,
+        job_id VARCHAR(64) NOT NULL,
+        job_name VARCHAR(150) NOT NULL,
+        run_date_key VARCHAR(20) NOT NULL,
+        records_affected INT NOT NULL DEFAULT 0,
+        summary TEXT NULL,
+        status ENUM('SUCCESS','SKIPPED','FAILED') NOT NULL DEFAULT 'SUCCESS',
+        triggered_by VARCHAR(36) NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_job_runs_org (organization_id, job_id, run_date_key)
+      )
+    `);
+
+    await sequelize.query(`
+      CREATE TABLE IF NOT EXISTS dividend_declarations (
+        id VARCHAR(36) PRIMARY KEY,
+        organization_id VARCHAR(36) NOT NULL,
+        financial_year INT NOT NULL,
+        dividend_rate DECIMAL(5,2) NOT NULL,
+        withholding_tax_rate DECIMAL(5,2) NOT NULL DEFAULT 5.00,
+        total_gross DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+        total_tax DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+        total_net DECIMAL(15,2) NOT NULL DEFAULT 0.00,
+        member_count INT NOT NULL DEFAULT 0,
+        status ENUM('DECLARED','APPROVED','PAID') NOT NULL DEFAULT 'DECLARED',
+        declared_by VARCHAR(36) NOT NULL,
+        approved_by VARCHAR(36) NULL,
+        paid_at TIMESTAMP NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE KEY uq_div_org_yr (organization_id, financial_year)
+      )
+    `);
+
     await ensureBaselineMasterData();
 
     governanceReady = true;

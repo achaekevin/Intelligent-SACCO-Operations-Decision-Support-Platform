@@ -1,5 +1,9 @@
 import { Router } from 'express';
 import crypto from 'crypto';
+import fs from 'fs';
+import path from 'path';
+import zlib from 'zlib';
+import { fileURLToPath } from 'url';
 import { sequelize } from '../models/index.js';
 import { authenticate, authorize, tenantIsolation } from '../middlewares/auth.js';
 import { auditLog } from '../middlewares/auditLog.js';
@@ -7,9 +11,12 @@ import { successResponse, createdResponse } from '../utils/response.js';
 import { ROLES } from '../constants/index.js';
 import { getDbSchema, safeQuery, safeScalar, ensureGovernanceTables } from '../utils/schemaHelper.js';
 import validate from '../middlewares/validate.js';
-import { sanitizeTextFields } from '../utils/security.js';
+import { sanitizeTextFields, encryptBackupBuffer, resolveContainedPath } from '../utils/security.js';
 import { adminSettingsSchema, backupCreateSchema, workflowUpdateSchema } from '../validators/operationsValidator.js';
 import { AppError, NotFoundError, ForbiddenError } from '../utils/errors.js';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const BACKUP_ARCHIVE_DIR = path.join(__dirname, '../../backups');
 
 const router = Router();
 router.use(authenticate, tenantIsolation, authorize(ROLES.SACCO_ADMIN));
@@ -372,24 +379,53 @@ router.post('/backups', validate(backupCreateSchema), sanitizeTextFields(['notes
       journalEntries: await safeScalar(`SELECT COUNT(*) AS total FROM journal_entries WHERE organization_id = ?`, [orgId]),
       auditLogs: await safeScalar(`SELECT COUNT(*) AS total FROM audit_logs al INNER JOIN users u ON u.id = al.user_id WHERE u.organization_id = ?`, [orgId]),
     };
+
+    const payload = {
+      generatedAt: new Date().toISOString(),
+      scope,
+      counts,
+      organization: (await safeQuery(`SELECT * FROM organizations WHERE id = ?`, [orgId]))[0] || null,
+      branches: await safeQuery(`SELECT * FROM branches WHERE organization_id = ?`, [orgId]),
+      settings: await safeQuery(`SELECT setting_key, setting_value, data_type FROM organization_settings WHERE organization_id = ?`, [orgId]),
+      usersSummary: await safeQuery(`SELECT id, email, first_name, last_name, role, status, mfa_enabled, last_login_at FROM users WHERE organization_id = ?`, [orgId]),
+      members: scope === 'FINANCIAL_ONLY' ? [] : await safeQuery(`SELECT * FROM members WHERE organization_id = ?`, [orgId]),
+      savingsProducts: await safeQuery(`SELECT * FROM savings_products WHERE organization_id = ?`, [orgId]),
+      savingsAccounts: scope === 'MEMBERS_ONLY' ? [] : await safeQuery(`SELECT sa.* FROM savings_accounts sa JOIN members m ON m.id = sa.member_id WHERE m.organization_id = ?`, [orgId]),
+      loanProducts: await safeQuery(`SELECT * FROM loan_products WHERE organization_id = ?`, [orgId]),
+      loans: scope === 'MEMBERS_ONLY' ? [] : await safeQuery(`SELECT l.* FROM loans l JOIN members m ON m.id = l.member_id WHERE m.organization_id = ?`, [orgId]),
+      chartOfAccounts: scope === 'MEMBERS_ONLY' ? [] : await safeQuery(`SELECT * FROM chart_of_accounts WHERE organization_id = ?`, [orgId]),
+      journalEntries: scope === 'MEMBERS_ONLY' ? [] : await safeQuery(`SELECT * FROM journal_entries WHERE organization_id = ?`, [orgId]),
+    };
+
+    const jsonBuf = Buffer.from(JSON.stringify(payload, null, 2), 'utf8');
+    const gzipped = zlib.gzipSync(jsonBuf);
+    const { encrypted, data: archiveBuf } = encryptBackupBuffer(gzipped);
+    const checksum = crypto.createHash('sha256').update(archiveBuf).digest('hex');
+
     const id = crypto.randomUUID();
     const ref = `BKP-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${String(crypto.randomInt(1000, 10000))}`;
-    const fileName = `${ref.toLowerCase()}.json`;
+    const fileName = `${ref.toLowerCase()}.json.gz${encrypted ? '.enc' : ''}`;
+
+    fs.mkdirSync(BACKUP_ARCHIVE_DIR, { recursive: true });
+    const filePath = resolveContainedPath(BACKUP_ARCHIVE_DIR, fileName);
+    fs.writeFileSync(filePath, archiveBuf);
+
+    const recordMeta = { ...counts, sha256: checksum, encrypted, sizeBytes: archiveBuf.length };
 
     await sequelize.query(
       `INSERT INTO backup_logs (id, organization_id, backup_ref, scope, record_counts, status, created_by, file_name, notes, created_at)
        VALUES (?, ?, ?, ?, ?, 'COMPLETED', ?, ?, ?, NOW())`,
       {
         replacements: [
-          id, orgId, ref, scope, JSON.stringify(counts), req.user.id, fileName,
-          req.body.notes || 'Manual administrative snapshot created',
+          id, orgId, ref, scope, JSON.stringify(recordMeta), req.user.id, fileName,
+          req.body.notes || (encrypted ? 'Encrypted compressed archive snapshot' : 'Compressed archive snapshot'),
         ],
       }
     );
-    await writeAudit(req.user.id, 'BACKUP_CREATED', 'backup_logs', id, { backupRef: ref, counts });
+    await writeAudit(req.user.id, 'BACKUP_CREATED', 'backup_logs', id, { backupRef: ref, counts: recordMeta });
     return createdResponse(res, {
-      message: `Backup snapshot ${ref} verified and recorded.`,
-      data: { id, backupRef: ref, fileName, scope, recordCounts: counts, status: 'COMPLETED' },
+      message: `Backup archive ${ref} created (${archiveBuf.length} bytes).`,
+      data: { id, backupRef: ref, fileName, scope, recordCounts: recordMeta, encrypted, status: 'COMPLETED' },
     });
   } catch (err) { next(err); }
 });
@@ -401,6 +437,28 @@ router.get('/backups/:id/download', async (req, res, next) => {
       [req.params.id, req.user.organizationId]
     );
     if (!bkp) throw new NotFoundError('Backup record not found.');
+
+    if (bkp.file_name) {
+      try {
+        const archivePath = resolveContainedPath(BACKUP_ARCHIVE_DIR, bkp.file_name);
+        if (fs.existsSync(archivePath)) {
+          const archiveData = fs.readFileSync(archivePath);
+          const meta = typeof bkp.record_counts === 'string' ? JSON.parse(bkp.record_counts || '{}') : (bkp.record_counts || {});
+          if (meta.sha256) {
+            const actualHash = crypto.createHash('sha256').update(archiveData).digest('hex');
+            if (actualHash !== meta.sha256) {
+              throw new AppError('Backup archive integrity checksum mismatch.', 500);
+            }
+          }
+          res.setHeader('Content-Type', bkp.file_name.endsWith('.enc') ? 'application/octet-stream' : 'application/gzip');
+          res.setHeader('Content-Disposition', `attachment; filename="${bkp.file_name}"`);
+          return res.send(archiveData);
+        }
+      } catch (fsErr) {
+        if (fsErr instanceof AppError) throw fsErr;
+      }
+    }
+
     const orgId = req.user.organizationId;
     const snapshot = {
       backupRef: bkp.backup_ref,

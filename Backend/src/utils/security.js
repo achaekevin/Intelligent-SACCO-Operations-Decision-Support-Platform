@@ -290,3 +290,105 @@ export function resolveContainedPath(baseDir, untrustedName) {
   }
   return resolvedTarget;
 }
+
+const BASE32_ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+
+/**
+ * Generate a RFC 4648 Base32 secret for RFC 6238 TOTP two-factor authentication.
+ */
+export function generateTotpSecret(byteLength = 20) {
+  const buf = crypto.randomBytes(byteLength);
+  let bits = 0;
+  let value = 0;
+  let output = '';
+  for (let i = 0; i < buf.length; i += 1) {
+    value = (value << 8) | buf[i];
+    bits += 8;
+    while (bits >= 5) {
+      output += BASE32_ALPHABET[(value >>> (bits - 5)) & 31];
+      bits -= 5;
+    }
+  }
+  if (bits > 0) {
+    output += BASE32_ALPHABET[(value << (5 - bits)) & 31];
+  }
+  return output;
+}
+
+function decodeBase32(base32) {
+  const clean = String(base32 || '').toUpperCase().replace(/[^A-Z2-7]/g, '');
+  let bits = 0;
+  let value = 0;
+  const bytes = [];
+  for (let i = 0; i < clean.length; i += 1) {
+    const idx = BASE32_ALPHABET.indexOf(clean[i]);
+    if (idx === -1) continue;
+    value = (value << 5) | idx;
+    bits += 5;
+    if (bits >= 8) {
+      bytes.push((value >>> (bits - 8)) & 255);
+      bits -= 8;
+    }
+  }
+  return Buffer.from(bytes);
+}
+
+function hotp(secretBuf, counter) {
+  const counterBuf = Buffer.alloc(8);
+  let c = BigInt(counter);
+  for (let i = 7; i >= 0; i -= 1) {
+    counterBuf[i] = Number(c & 0xffn);
+    c >>= 8n;
+  }
+  const hmac = crypto.createHmac('sha1', secretBuf).update(counterBuf).digest();
+  const offset = hmac[hmac.length - 1] & 0x0f;
+  const binary =
+    ((hmac[offset] & 0x7f) << 24) |
+    ((hmac[offset + 1] & 0xff) << 16) |
+    ((hmac[offset + 2] & 0xff) << 8) |
+    (hmac[offset + 3] & 0xff);
+  return String(binary % 1000000).padStart(6, '0');
+}
+
+/**
+ * Build standard otpauth:// URI compatible with Google Authenticator / Authy.
+ */
+export function buildOtpAuthUri({ secret, email, issuer = 'Imara SACCO' }) {
+  const encIssuer = encodeURIComponent(issuer);
+  const encAccount = encodeURIComponent(email);
+  return `otpauth://totp/${encIssuer}:${encAccount}?secret=${secret}&issuer=${encIssuer}&algorithm=SHA1&digits=6&period=30`;
+}
+
+/**
+ * Verify a 6-digit RFC 6238 TOTP code with +-1 step clock drift tolerance.
+ */
+export function verifyTotpCode(base32Secret, code, windowSteps = 1) {
+  const cleanCode = String(code || '').replace(/\s+/g, '');
+  if (!/^\d{6}$/.test(cleanCode)) return false;
+  const secretBuf = decodeBase32(base32Secret);
+  if (secretBuf.length === 0) return false;
+
+  const currentStep = Math.floor(Date.now() / 1000 / 30);
+  const codeBuf = Buffer.from(cleanCode);
+  for (let w = -windowSteps; w <= windowSteps; w += 1) {
+    const candidate = Buffer.from(hotp(secretBuf, currentStep + w));
+    if (candidate.length === codeBuf.length && crypto.timingSafeEqual(candidate, codeBuf)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * Encrypt buffer using AES-256-GCM when BACKUP_ENCRYPTION_KEY is provided.
+ */
+export function encryptBackupBuffer(plainBuf, keyString = process.env.BACKUP_ENCRYPTION_KEY) {
+  if (!keyString || !keyString.trim()) return { encrypted: false, data: plainBuf };
+  const key = crypto.createHash('sha256').update(keyString.trim()).digest();
+  const iv = crypto.randomBytes(12);
+  const cipher = crypto.createCipheriv('aes-256-gcm', key, iv);
+  const encrypted = Buffer.concat([cipher.update(plainBuf), cipher.final()]);
+  const tag = cipher.getAuthTag();
+  return { encrypted: true, data: Buffer.concat([Buffer.from('SACCOENC1'), iv, tag, encrypted]) };
+}
+
