@@ -30,8 +30,9 @@ const MemberList = () => {
     
     setLoading(memberId)
     try {
+      const apiRoot = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1').replace(/\/api\/v1\/?$/, '')
       await axios.patch(
-        `${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/v1/members/${memberId}/activate`,
+        `${apiRoot}/api/v1/members/${memberId}/activate`,
         {},
         { headers: { Authorization: `Bearer ${localStorage.getItem('accessToken')}` } }
       )
@@ -50,8 +51,9 @@ const MemberList = () => {
 
     setLoading(memberId)
     try {
+      const apiRoot = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1').replace(/\/api\/v1\/?$/, '')
       await axios.patch(
-        `${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/v1/members/${memberId}/suspend`,
+        `${apiRoot}/api/v1/members/${memberId}/suspend`,
         { reason },
         { headers: { Authorization: `Bearer ${localStorage.getItem('accessToken')}` } }
       )

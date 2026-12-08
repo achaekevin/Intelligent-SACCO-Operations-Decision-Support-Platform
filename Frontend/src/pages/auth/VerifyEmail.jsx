@@ -21,8 +21,9 @@ const VerifyEmail = () => {
       }
 
       try {
+        const apiRoot = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1').replace(/\/api\/v1\/?$/, '')
         const response = await axios.post(
-          `${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/v1/auth/verify-email`,
+          `${apiRoot}/api/v1/auth/verify-email`,
           { token }
         )
         setStatus('success')

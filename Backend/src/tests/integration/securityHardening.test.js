@@ -358,5 +358,19 @@ describe('Security Hardening Verification', () => {
       expect(c2bBadAmount.status).toBe(200);
       expect(c2bBadAmount.body.ResultCode).toBe('C2B00013');
     });
+
+    it('keeps unknown /api routes returning JSON 404 while serving SPA index for UI routes', async () => {
+      const apiMissing = await request(app).get('/api/v1/non-existent-endpoint');
+      expect(apiMissing.status).toBe(404);
+      expect(apiMissing.body.success).toBe(false);
+
+      const distIndex = path.resolve(process.cwd(), '../Frontend/dist/index.html');
+      if (fs.existsSync(distIndex)) {
+        const spaRes = await request(app).get('/dashboard');
+        expect(spaRes.status).toBe(200);
+        expect(spaRes.headers['content-type']).toContain('text/html');
+        expect(spaRes.headers['content-security-policy']).toContain('fonts.googleapis.com');
+      }
+    });
   });
 });

@@ -92,8 +92,9 @@ const RegisterMember = () => {
       
       console.log('Using branchId:', branchId);
       
+      const apiRoot = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1').replace(/\/api\/v1\/?$/, '');
       const memberRes = await axios.post(
-        `${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/v1/members`,
+        `${apiRoot}/api/v1/members`,
         {
           firstName: data.firstName,
           lastName: data.lastName,
@@ -122,7 +123,7 @@ const RegisterMember = () => {
         
         try {
           await axios.post(
-            `${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/v1/members/${memberId}/documents`,
+            `${apiRoot}/api/v1/members/${memberId}/documents`,
             formData,
             { 
               headers: { 
@@ -144,7 +145,7 @@ const RegisterMember = () => {
         const kinLastName = kinNames.slice(1).join(' ') || kinNames[0];
         
         await axios.post(
-          `${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/v1/members/${memberId}/next-of-kin`,
+          `${apiRoot}/api/v1/members/${memberId}/next-of-kin`,
           {
             firstName: kinFirstName,
             lastName: kinLastName,
@@ -169,7 +170,7 @@ const RegisterMember = () => {
           const benefLastName = benefNames.slice(1).join(' ') || benefNames[0];
           
           await axios.post(
-            `${import.meta.env.VITE_API_URL || 'http://localhost:5000'}/api/v1/members/${memberId}/next-of-kin`,
+            `${apiRoot}/api/v1/members/${memberId}/next-of-kin`,
             {
               firstName: benefFirstName,
               lastName: benefLastName,

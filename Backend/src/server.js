@@ -37,9 +37,16 @@ const bootstrap = async () => {
     const httpServer = http.createServer(app);
 
     // 5. Socket.IO
+    const socketOrigins = [
+      ...(process.env.CORS_ORIGINS || process.env.FRONTEND_URL || 'http://localhost:5173,http://localhost:5174')
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean),
+      ...(process.env.RENDER_EXTERNAL_URL ? [process.env.RENDER_EXTERNAL_URL.trim()] : []),
+    ];
     const io = new SocketServer(httpServer, {
       cors: {
-        origin: (process.env.CORS_ORIGINS || process.env.FRONTEND_URL || 'http://localhost:5173').split(','),
+        origin: socketOrigins,
         credentials: true,
       },
       transports: ['websocket', 'polling'],

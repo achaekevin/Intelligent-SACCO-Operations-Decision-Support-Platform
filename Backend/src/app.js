@@ -6,6 +6,7 @@ import rateLimit from 'express-rate-limit';
 import cookieParser from 'cookie-parser';
 import compression from 'compression';
 import hpp from 'hpp';
+import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
@@ -42,9 +43,11 @@ const createApp = () => {
     contentSecurityPolicy: {
       directives: {
         defaultSrc: ["'self'"],
-        styleSrc: ["'self'", "'unsafe-inline'"],
+        styleSrc: ["'self'", "'unsafe-inline'", 'https://fonts.googleapis.com'],
+        fontSrc: ["'self'", 'data:', 'https://fonts.gstatic.com'],
         scriptSrc: ["'self'"],
-        imgSrc: ["'self'", 'data:'],
+        imgSrc: ["'self'", 'data:', 'blob:'],
+        connectSrc: ["'self'", 'ws:', 'wss:'],
         objectSrc: ["'none'"],
         baseUri: ["'self'"],
         formAction: ["'self'"],
@@ -67,10 +70,13 @@ const createApp = () => {
   // ─── CORS ─────────────────────────────────────────────────────
   app.use(cors({
     origin: (origin, callback) => {
-      const allowed = (process.env.CORS_ORIGINS || process.env.FRONTEND_URL || 'http://localhost:5174')
-        .split(',')
-        .map((s) => s.trim())
-        .filter(Boolean);
+      const allowed = [
+        ...(process.env.CORS_ORIGINS || process.env.FRONTEND_URL || 'http://localhost:5174')
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean),
+        ...(process.env.RENDER_EXTERNAL_URL ? [process.env.RENDER_EXTERNAL_URL.trim()] : []),
+      ];
       // Allow all requests in development (including network access)
       if (!origin || allowed.includes(origin) || process.env.NODE_ENV === 'development') {
         return callback(null, true);
@@ -122,6 +128,31 @@ const createApp = () => {
 
   // ─── API Routes ───────────────────────────────────────────────
   app.use('/api/v1', apiRoutes);
+
+  // ─── Serve Built Frontend SPA (Single-Service Production Host) ─
+  const frontendDistPath = path.resolve(__dirname, '../../Frontend/dist');
+  const frontendIndexPath = path.join(frontendDistPath, 'index.html');
+  if (fs.existsSync(frontendIndexPath)) {
+    app.use(express.static(frontendDistPath, {
+      maxAge: '7d',
+      setHeaders: (res, filePath) => {
+        if (filePath.endsWith('index.html')) {
+          res.setHeader('Cache-Control', 'no-cache');
+        }
+      },
+    }));
+
+    app.get('*', (req, res, next) => {
+      if (
+        req.path.startsWith('/api') ||
+        req.path.startsWith('/uploads') ||
+        req.path.startsWith('/socket.io')
+      ) {
+        return next();
+      }
+      return res.sendFile(frontendIndexPath);
+    });
+  }
 
   // ─── 404 Handler ──────────────────────────────────────────────
   app.use((req, res) => {

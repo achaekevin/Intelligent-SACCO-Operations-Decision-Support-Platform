@@ -1,0 +1,15 @@
+{
+  "name": "imara-sacco-platform",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Imara SACCO Management Platform (Single-Service Backend + Built React SPA)",
+  "scripts": {
+    "install:all": "npm install --prefix Backend && npm install --prefix Frontend --include=dev",
+    "build": "npm install --prefix Backend && npm install --prefix Frontend --include=dev && npm run build --prefix Frontend",
+    "start": "npm start --prefix Backend",
+    "test": "npm test --prefix Backend"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}
