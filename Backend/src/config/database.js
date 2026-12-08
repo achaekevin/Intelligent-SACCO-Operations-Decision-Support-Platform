@@ -14,7 +14,7 @@ const sequelize = new Sequelize(
     dialect: 'mysql',
     logging: process.env.NODE_ENV === 'development' ? (msg) => logger.debug(msg) : false,
     pool: {
-      max: 10,
+      max: parseInt(process.env.DB_POOL_MAX, 10) || 10,
       min: 0,
       acquire: 30000,
       idle: 10000,
@@ -27,8 +27,8 @@ const sequelize = new Sequelize(
     },
     dialectOptions: {
       charset: 'utf8mb4',
-      collate: 'utf8mb4_unicode_ci',
-      ...(process.env.NODE_ENV === 'production' && {
+      connectTimeout: parseInt(process.env.DB_CONNECT_TIMEOUT, 10) || 15000,
+      ...((process.env.DB_SSL === 'true' || process.env.NODE_ENV === 'production') && {
         ssl: { rejectUnauthorized: false },
       }),
     },

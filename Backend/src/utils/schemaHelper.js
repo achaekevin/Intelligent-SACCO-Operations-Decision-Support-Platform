@@ -44,7 +44,10 @@ export const safeQuery = async (sql, replacements = []) => {
 
 export const safeScalar = async (sql, replacements = [], field = 'val') => {
   const rows = await safeQuery(sql, replacements);
-  return rows[0]?.[field] ?? 0;
+  if (!rows[0]) return 0;
+  if (Object.prototype.hasOwnProperty.call(rows[0], field)) return rows[0][field] ?? 0;
+  const firstVal = Object.values(rows[0])[0];
+  return firstVal ?? 0;
 };
 
 export const resolveOrganizationId = async (preferredOrgId = null) => {
