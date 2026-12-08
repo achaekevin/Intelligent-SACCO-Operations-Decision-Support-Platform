@@ -73,8 +73,8 @@ export const resolveMemberIdForUser = async ({ organizationId, userId, email, me
     if (email) {
       const byContact = await safeQuery(
         `SELECT m.id FROM members m
-         LEFT JOIN member_contacts mc ON mc.member_id = m.id
-         WHERE m.organization_id = ? AND LOWER(mc.email) = LOWER(?) LIMIT 1`,
+         LEFT JOIN member_contacts mc ON mc.member_id = m.id AND mc.contact_type = 'EMAIL'
+         WHERE m.organization_id = ? AND LOWER(mc.contact_value) = LOWER(?) LIMIT 1`,
         [orgId, email]
       );
       if (byContact[0]?.id) return byContact[0].id;

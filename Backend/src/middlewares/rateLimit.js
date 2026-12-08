@@ -84,7 +84,7 @@ export const createAuthRateLimiter = () =>
     limit: AUTH_RATE_LIMIT_MAX,
     standardHeaders: 'draft-7',
     legacyHeaders: false,
-    skipSuccessfulRequests: false,
+    skipSuccessfulRequests: true,
     skipFailedRequests: false,
     skip: () => false,
     validate: {
