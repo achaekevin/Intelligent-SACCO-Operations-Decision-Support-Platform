@@ -40,5 +40,6 @@ router.get('/transactions', authorize(...financeManagement), auditLog('export', 
 router.get('/statement/:memberId', requireSelfOrRoles(allStaff, 'memberId'), auditLog('export', 'report'), reportController.memberStatement);
 router.get('/statement', requireSelfOrRoles(allStaff, 'memberId'), auditLog('export', 'report'), reportController.memberStatement); // For current user
 router.get('/financial', authorize(...financeManagement), auditLog('export', 'report'), reportController.financialReport);
+router.get('/sasra', authorize(...financeManagement), auditLog('export', 'report'), reportController.sasraReport);
 
 export default router;

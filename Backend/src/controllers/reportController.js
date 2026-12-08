@@ -114,6 +114,20 @@ class ReportsController {
     } catch (err) { next(err); }
   }
 
+  async sasraReport(req, res, next) {
+    try {
+      const { format = 'json' } = req.query;
+      if (format === 'csv') {
+        const csv = await reportService.sasraCSV(req.user.organizationId);
+        res.setHeader('Content-Type', 'text/csv');
+        res.setHeader('Content-Disposition', `attachment; filename="sasra-par-report-${Date.now()}.csv"`);
+        return res.send(csv);
+      }
+      const data = await reportService.getSasraComplianceReport(req.user.organizationId);
+      return successResponse(res, { data, message: 'SASRA PAR compliance report generated.' });
+    } catch (err) { next(err); }
+  }
+
   async list(req, res, next) {
     try {
       return successResponse(res, {
@@ -125,6 +139,7 @@ class ReportsController {
           { name: 'Member Statement',    endpoint: '/api/v1/reports/statement/:memberId', formats: ['json', 'pdf'] },
           { name: 'Transactions Report', endpoint: '/api/v1/reports/transactions', formats: ['json', 'csv'] },
           { name: 'Financial Report',    endpoint: '/api/v1/reports/financial',    formats: ['json'] },
+          { name: 'SASRA PAR Report',    endpoint: '/api/v1/reports/sasra',        formats: ['json', 'csv'] },
         ],
       });
     } catch (err) { next(err); }

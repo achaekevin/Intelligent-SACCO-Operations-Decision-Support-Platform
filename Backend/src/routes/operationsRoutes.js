@@ -13,11 +13,49 @@ import {
 } from '../validators/operationsValidator.js';
 import { successResponse, createdResponse } from '../utils/response.js';
 import { ROLES } from '../constants/index.js';
+import Joi from 'joi';
 import {
   getDbSchema, safeQuery, safeScalar, ensureGovernanceTables, resolveMemberIdForUser,
 } from '../utils/schemaHelper.js';
 import approvalService from '../services/approvalService.js';
+import dividendService from '../services/dividendService.js';
+import checkoffService from '../services/checkoffService.js';
+import standingOrderService from '../services/standingOrderService.js';
 import { AppError, ForbiddenError, NotFoundError } from '../utils/errors.js';
+
+const declareDividendSchema = Joi.object({
+  financialYear: Joi.number().integer().min(2000).max(2100).required(),
+  dividendRate: Joi.number().positive().max(100).required(),
+  withholdingTaxRate: Joi.number().min(0).max(50).default(5),
+});
+
+const uploadCheckoffSchema = Joi.object({
+  employerName: Joi.string().min(2).max(150).required(),
+  payrollMonth: Joi.string().min(4).max(20).required(),
+  notes: Joi.string().max(500).optional().allow('', null),
+  rows: Joi.array().min(1).max(2000).items(
+    Joi.object({
+      memberNumber: Joi.string().required(),
+      savingsAmount: Joi.number().min(0).default(0),
+      loanRepaymentAmount: Joi.number().min(0).default(0),
+      loanNumber: Joi.string().optional().allow('', null),
+    })
+  ).required(),
+});
+
+const createStandingOrderSchema = Joi.object({
+  memberId: Joi.string().uuid().optional(),
+  sourceAccountId: Joi.string().uuid().required(),
+  targetType: Joi.string().valid('LOAN_REPAYMENT', 'SAVINGS_TRANSFER', 'SHARE_PURCHASE').required(),
+  targetId: Joi.string().uuid().required(),
+  amount: Joi.number().positive().max(10000000).required(),
+  frequency: Joi.string().valid('WEEKLY', 'MONTHLY').default('MONTHLY'),
+  nextRunDate: Joi.date().optional(),
+});
+
+const standingOrderStatusSchema = Joi.object({
+  status: Joi.string().valid('ACTIVE', 'PAUSED', 'CANCELLED').required(),
+});
 
 const router = Router();
 router.use(authenticate, tenantIsolation);
@@ -309,5 +347,228 @@ router.get('/my-dividends', async (req, res, next) => {
     return successResponse(res, { data: { shareAccounts, dividends, totalShareCapital } });
   } catch (err) { next(err); }
 });
+
+// ─── Annual Dividend Management (Admin / Accountant / Manager Maker-Checker) ──
+router.get('/dividends', authorize(...managersAndAdmin, ROLES.ACCOUNTANT), async (req, res, next) => {
+  try {
+    const data = await dividendService.listDeclarations(req.user.organizationId);
+    return successResponse(res, { data });
+  } catch (err) { next(err); }
+});
+
+router.post(
+  '/dividends/declare',
+  authorize(ROLES.ACCOUNTANT, ROLES.SACCO_ADMIN),
+  validate(declareDividendSchema),
+  auditLog('create', 'dividend_declaration'),
+  async (req, res, next) => {
+    try {
+      const data = await dividendService.declareDividends(req.user.organizationId, {
+        ...req.body,
+        declaredBy: req.user.id,
+      });
+      return createdResponse(res, { message: `Dividends for FY ${data.financialYear} declared.`, data });
+    } catch (err) { next(err); }
+  }
+);
+
+router.post(
+  '/dividends/:id/approve-payout',
+  authorize(...managersAndAdmin),
+  auditLog('approve', 'dividend_declaration'),
+  async (req, res, next) => {
+    try {
+      const data = await dividendService.approveAndPayDividends(req.params.id, req.user.organizationId, req.user);
+      return successResponse(res, { message: `FY ${data.financialYear} dividends paid out to ${data.paidCount} member(s).`, data });
+    } catch (err) { next(err); }
+  }
+);
+
+// ─── Employer Check-Off Payroll Deduction Batches ─────────────────────────────
+router.get('/checkoff/batches', authorize(...managersAndAdmin, ROLES.ACCOUNTANT), async (req, res, next) => {
+  try {
+    const data = await checkoffService.listBatches(req.user.organizationId);
+    return successResponse(res, { data });
+  } catch (err) { next(err); }
+});
+
+router.post(
+  '/checkoff/batches',
+  authorize(ROLES.ACCOUNTANT, ROLES.SACCO_ADMIN),
+  validate(uploadCheckoffSchema),
+  sanitizeTextFields(['employerName', 'payrollMonth', 'notes']),
+  auditLog('create', 'employer_checkoff_batch'),
+  async (req, res, next) => {
+    try {
+      const data = await checkoffService.uploadBatch(req.user.organizationId, {
+        ...req.body,
+        uploadedBy: req.user.id,
+      });
+      return createdResponse(res, { message: `Check-off batch ${data.batchNumber} uploaded.`, data });
+    } catch (err) { next(err); }
+  }
+);
+
+router.post(
+  '/checkoff/batches/:id/process',
+  authorize(...managersAndAdmin, ROLES.ACCOUNTANT),
+  auditLog('approve', 'employer_checkoff_batch'),
+  async (req, res, next) => {
+    try {
+      const data = await checkoffService.processBatch(req.params.id, req.user.organizationId, req.user);
+      return successResponse(res, { message: `Batch ${data.batchNumber} processed (${data.processedRows} succeeded, ${data.failedRows} failed).`, data });
+    } catch (err) { next(err); }
+  }
+);
+
+// ─── Member Standing Orders & Auto-Recovery ───────────────────────────────────
+router.get('/standing-orders/options', async (req, res, next) => {
+  try {
+    await ensureGovernanceTables();
+    const orgId = req.user.organizationId;
+    let memberId = req.query.memberId || null;
+
+    if (req.user.role === ROLES.MEMBER) {
+      memberId = await resolveMemberIdForUser({
+        organizationId: orgId,
+        userId: req.user.id,
+        email: req.user.email,
+        memberId: req.user.memberId,
+      });
+      if (!memberId) {
+        return successResponse(res, {
+          data: { members: [], savingsAccounts: [], loans: [], shareAccounts: [] },
+        });
+      }
+    }
+
+    const members = req.user.role === ROLES.MEMBER
+      ? []
+      : await safeQuery(
+          `SELECT id, member_number, first_name, last_name
+           FROM members
+           WHERE organization_id = ? AND UPPER(status) = 'ACTIVE'
+           ORDER BY member_number ASC LIMIT 300`,
+          [orgId]
+        );
+
+    const accParams = memberId ? [orgId, memberId] : [orgId];
+    const memClause = memberId ? 'AND m.id = ?' : '';
+
+    const [savingsAccounts, loans, shareAccounts] = await Promise.all([
+      safeQuery(
+        `SELECT sa.id, sa.member_id, sa.account_number, sa.balance, sp.name AS product_name,
+                m.member_number, m.first_name, m.last_name
+         FROM savings_accounts sa
+         JOIN members m ON m.id = sa.member_id
+         LEFT JOIN savings_products sp ON sp.id = sa.product_id
+         WHERE m.organization_id = ? ${memClause} AND UPPER(sa.status) = 'ACTIVE'
+         ORDER BY sa.account_number ASC LIMIT 300`,
+        accParams
+      ),
+      safeQuery(
+        `SELECT l.id, l.member_id, l.loan_number, l.outstanding_balance, lp.name AS product_name,
+                m.member_number, m.first_name, m.last_name
+         FROM loans l
+         JOIN members m ON m.id = l.member_id
+         LEFT JOIN loan_products lp ON lp.id = l.loan_product_id
+         WHERE m.organization_id = ? ${memClause} AND l.status IN ('ACTIVE','RESTRUCTURED')
+         ORDER BY l.created_at DESC LIMIT 300`,
+        accParams
+      ),
+      safeQuery(
+        `SELECT sh.id, sh.member_id, sh.account_number, sh.total_amount,
+                m.member_number, m.first_name, m.last_name
+         FROM share_accounts sh
+         JOIN members m ON m.id = sh.member_id
+         WHERE m.organization_id = ? ${memClause} AND UPPER(sh.status) = 'ACTIVE'
+         ORDER BY sh.account_number ASC LIMIT 300`,
+        accParams
+      ),
+    ]);
+
+    return successResponse(res, {
+      data: { members, savingsAccounts, loans, shareAccounts },
+    });
+  } catch (err) { next(err); }
+});
+
+router.get('/standing-orders', async (req, res, next) => {
+  try {
+    let memberIdFilter = null;
+    if (req.user.role === ROLES.MEMBER) {
+      memberIdFilter = await resolveMemberIdForUser({
+        organizationId: req.user.organizationId,
+        userId: req.user.id,
+        email: req.user.email,
+        memberId: req.user.memberId,
+      });
+      if (!memberIdFilter) return successResponse(res, { data: [] });
+    }
+    const data = await standingOrderService.listOrders(req.user.organizationId, memberIdFilter);
+    return successResponse(res, { data });
+  } catch (err) { next(err); }
+});
+
+router.post(
+  '/standing-orders',
+  authorize(ROLES.MEMBER, ROLES.ACCOUNTANT, ROLES.MANAGER, ROLES.SACCO_ADMIN),
+  validate(createStandingOrderSchema),
+  auditLog('create', 'standing_order'),
+  async (req, res, next) => {
+    try {
+      let targetMemberId = req.body.memberId;
+      if (req.user.role === ROLES.MEMBER || !targetMemberId) {
+        targetMemberId = await resolveMemberIdForUser({
+          organizationId: req.user.organizationId,
+          userId: req.user.id,
+          email: req.user.email,
+          memberId: req.user.memberId,
+        });
+      }
+      if (!targetMemberId) throw new AppError('Valid memberId is required.', 400);
+      const data = await standingOrderService.createOrder(req.user.organizationId, {
+        ...req.body,
+        memberId: targetMemberId,
+        createdBy: req.user.id,
+      });
+      return createdResponse(res, { message: 'Standing order scheduled successfully.', data });
+    } catch (err) { next(err); }
+  }
+);
+
+router.patch(
+  '/standing-orders/:id/status',
+  authorize(ROLES.MEMBER, ROLES.ACCOUNTANT, ROLES.MANAGER, ROLES.SACCO_ADMIN),
+  validate(standingOrderStatusSchema),
+  auditLog('update', 'standing_order'),
+  async (req, res, next) => {
+    try {
+      let ownershipMemberId = null;
+      if (req.user.role === ROLES.MEMBER) {
+        ownershipMemberId = await resolveMemberIdForUser({
+          organizationId: req.user.organizationId,
+          userId: req.user.id,
+          email: req.user.email,
+          memberId: req.user.memberId,
+        });
+      }
+      const data = await standingOrderService.updateStatus(req.params.id, req.user.organizationId, req.body.status, ownershipMemberId);
+      return successResponse(res, { message: `Standing order marked ${data.status.toLowerCase()}.`, data });
+    } catch (err) { next(err); }
+  }
+);
+
+router.post(
+  '/standing-orders/execute-due',
+  authorize(...managersAndAdmin, ROLES.ACCOUNTANT),
+  auditLog('execute', 'standing_order'),
+  async (req, res, next) => {
+    try {
+      const data = await standingOrderService.executeDueOrders(req.user.organizationId, req.user.id);
+      return successResponse(res, { message: `Executed ${data.executedCount} due standing order(s).`, data });
+    } catch (err) { next(err); }
+  }
+);
 
 export default router;

@@ -631,6 +631,144 @@ class ReportService {
       generatedAt: new Date()
     };
   }
+
+  // ─── SASRA Regulatory & PAR Aging Compliance Report ────────────────
+  async getSasraComplianceReport(organizationId) {
+    const schema = await getDbSchema();
+    if (!schema.isSnakeCase) {
+      return {
+        asOfDate: new Date().toISOString().slice(0, 10),
+        portfolio: { totalOutstanding: 0, totalLoans: 0, par30Amount: 0, par30RatioPercent: 0, totalProvisionRequired: 0 },
+        agingBuckets: [],
+        liquidity: { liquidAssets: 0, withdrawableDeposits: 0, liquidityRatioPercent: 0, statutoryMinLiquidityPercent: 15 },
+        capitalAdequacy: { coreCapital: 0, totalAssets: 0, coreCapitalToAssetsPercent: 0, statutoryMinPercent: 10 },
+        classifiedLoans: [],
+      };
+    }
+
+    const { safeQuery } = await import('../utils/schemaHelper.js');
+    const loanRows = await safeQuery(
+      `SELECT l.id, l.loan_number, l.principal_amount, l.balance_amount, l.status, l.disbursed_at,
+              m.member_number, m.first_name, m.last_name,
+              COALESCE((
+                SELECT DATEDIFF(CURDATE(), MIN(ls.due_date))
+                FROM loan_schedules ls
+                WHERE ls.loan_id = l.id AND ls.status IN ('PENDING','PARTIAL','OVERDUE') AND ls.due_date < CURDATE()
+              ), 0) AS days_past_due
+       FROM loans l
+       JOIN members m ON m.id = l.member_id
+       WHERE m.organization_id = ? AND l.status IN ('ACTIVE','DEFAULTED','RESTRUCTURED') AND l.balance_amount > 0
+       ORDER BY days_past_due DESC, l.balance_amount DESC`,
+      [organizationId]
+    );
+
+    const buckets = [
+      { key: 'PERFORMING', label: 'Normal / Performing (0 days)', minDays: 0, maxDays: 0, ratePercent: 1, count: 0, outstanding: 0, provision: 0 },
+      { key: 'WATCH', label: 'Watch (1 - 30 days)', minDays: 1, maxDays: 30, ratePercent: 5, count: 0, outstanding: 0, provision: 0 },
+      { key: 'SUBSTANDARD', label: 'Substandard (31 - 90 days)', minDays: 31, maxDays: 90, ratePercent: 25, count: 0, outstanding: 0, provision: 0 },
+      { key: 'DOUBTFUL', label: 'Doubtful (91 - 180 days)', minDays: 91, maxDays: 180, ratePercent: 50, count: 0, outstanding: 0, provision: 0 },
+      { key: 'LOSS', label: 'Loss (> 180 days)', minDays: 181, maxDays: 999999, ratePercent: 100, count: 0, outstanding: 0, provision: 0 },
+    ];
+
+    let totalOutstanding = 0;
+    let par30Amount = 0;
+    let totalProvisionRequired = 0;
+    const classifiedLoans = [];
+
+    for (const r of loanRows) {
+      const bal = parseFloat(r.balance_amount || 0);
+      const dpd = Math.max(0, parseInt(r.days_past_due || 0, 10));
+      const bucket = buckets.find((b) => dpd >= b.minDays && dpd <= b.maxDays) || buckets[0];
+      const prov = parseFloat((bal * (bucket.ratePercent / 100)).toFixed(2));
+
+      bucket.count += 1;
+      bucket.outstanding = parseFloat((bucket.outstanding + bal).toFixed(2));
+      bucket.provision = parseFloat((bucket.provision + prov).toFixed(2));
+
+      totalOutstanding += bal;
+      if (dpd > 30) par30Amount += bal;
+      totalProvisionRequired += prov;
+
+      classifiedLoans.push({
+        id: r.id,
+        loanNumber: r.loan_number,
+        memberNumber: r.member_number,
+        memberName: `${r.first_name || ''} ${r.last_name || ''}`.trim(),
+        outstandingBalance: bal,
+        daysPastDue: dpd,
+        classification: bucket.key,
+        provisionRatePercent: bucket.ratePercent,
+        provisionRequired: prov,
+      });
+    }
+
+    // Derive Liquidity & Capital Adequacy from live savings, share capital, and general ledger
+    const [totalSavings, totalShares, liquidGlBal, totalAssetsGl] = await Promise.all([
+      safeScalar(`SELECT COALESCE(SUM(sa.balance), 0) AS total FROM savings_accounts sa JOIN members m ON m.id = sa.member_id WHERE m.organization_id = ? AND sa.status = 'ACTIVE'`, [organizationId]),
+      safeScalar(`SELECT COALESCE(SUM(sh.total_amount), 0) AS total FROM share_accounts sh JOIN members m ON m.id = sh.member_id WHERE m.organization_id = ? AND sh.status = 'ACTIVE'`, [organizationId]),
+      safeScalar(
+        `SELECT COALESCE(SUM(
+          COALESCE((SELECT gl.balance FROM general_ledger gl WHERE gl.account_id = coa.id ORDER BY gl.created_at DESC LIMIT 1), 0)
+         ), 0) AS total
+         FROM chart_of_accounts coa
+         WHERE coa.organization_id = ? AND coa.account_code IN ('1001','1002') AND coa.is_active = 1`,
+        [organizationId]
+      ),
+      safeScalar(
+        `SELECT COALESCE(SUM(
+          COALESCE((SELECT gl.balance FROM general_ledger gl WHERE gl.account_id = coa.id ORDER BY gl.created_at DESC LIMIT 1), 0)
+         ), 0) AS total
+         FROM chart_of_accounts coa
+         WHERE coa.organization_id = ? AND coa.account_type = 'ASSET' AND coa.is_active = 1`,
+        [organizationId]
+      ),
+    ]);
+
+    const savNum = parseFloat(totalSavings || 0);
+    const shareNum = parseFloat(totalShares || 0);
+    const liquidAssets = parseFloat(liquidGlBal || 0);
+    const effectiveAssets = Math.max(parseFloat(totalAssetsGl || 0), totalOutstanding + liquidAssets, 0);
+
+    return {
+      asOfDate: new Date().toISOString().slice(0, 10),
+      portfolio: {
+        totalLoans: loanRows.length,
+        totalOutstanding: parseFloat(totalOutstanding.toFixed(2)),
+        par30Amount: parseFloat(par30Amount.toFixed(2)),
+        par30RatioPercent: totalOutstanding > 0 ? parseFloat(((par30Amount / totalOutstanding) * 100).toFixed(2)) : 0,
+        totalProvisionRequired: parseFloat(totalProvisionRequired.toFixed(2)),
+      },
+      agingBuckets: buckets,
+      liquidity: {
+        liquidAssets: parseFloat(liquidAssets.toFixed(2)),
+        withdrawableDeposits: savNum,
+        liquidityRatioPercent: savNum > 0 ? parseFloat(((liquidAssets / savNum) * 100).toFixed(2)) : 0,
+        statutoryMinLiquidityPercent: 15,
+      },
+      capitalAdequacy: {
+        coreCapital: shareNum,
+        totalAssets: parseFloat(effectiveAssets.toFixed(2)),
+        coreCapitalToAssetsPercent: effectiveAssets > 0 ? parseFloat(((shareNum / effectiveAssets) * 100).toFixed(2)) : 0,
+        statutoryMinPercent: 10,
+      },
+      classifiedLoans,
+      generatedAt: new Date().toISOString(),
+    };
+  }
+
+  async sasraCSV(organizationId) {
+    const report = await this.getSasraComplianceReport(organizationId);
+    return this.generateCSV(report.classifiedLoans, [
+      { label: 'Loan No', key: 'loanNumber' },
+      { label: 'Member No', key: 'memberNumber' },
+      { label: 'Member Name', key: 'memberName' },
+      { label: 'Outstanding (KES)', key: (r) => r.outstandingBalance.toFixed(2) },
+      { label: 'Days Past Due', key: 'daysPastDue' },
+      { label: 'SASRA Classification', key: 'classification' },
+      { label: 'Provision Rate (%)', key: 'provisionRatePercent' },
+      { label: 'Provision Required (KES)', key: (r) => r.provisionRequired.toFixed(2) },
+    ]);
+  }
 }
 
 export default new ReportService();
