@@ -4,9 +4,10 @@ import { authenticate } from '../middlewares/auth.js';
 import validate from '../middlewares/validate.js';
 import { auditLog } from '../middlewares/auditLog.js';
 import authRateLimiter from '../middlewares/rateLimit.js';
-import { honeypotGuard, sanitizeTextFields } from '../utils/security.js';
+import { ForbiddenError } from '../utils/errors.js';
+import { honeypotGuard } from '../utils/security.js';
 import {
-  registerOrgSchema, loginSchema, forgotPasswordSchema,
+  loginSchema, forgotPasswordSchema,
   resetPasswordSchema, changePasswordSchema, verifyEmailSchema,
 } from '../validators/authValidator.js';
 
@@ -26,30 +27,14 @@ router.use(authRateLimiter);
  * @swagger
  * /auth/register:
  *   post:
- *     summary: Register a new SACCO organization with admin account
+ *     summary: Register a new SACCO organization (Disabled for public self-service)
  *     tags: [Auth]
- *     requestBody:
- *       required: true
- *       content:
- *         application/json:
- *           schema:
- *             type: object
- *             required: [orgName, orgCode, orgEmail, orgPhone, adminFirstName, adminLastName, adminEmail, adminPhone, adminPassword]
- *             properties:
- *               orgName: { type: string, example: "Umoja SACCO" }
- *               orgCode: { type: string, example: "UMOJA001" }
- *               orgEmail: { type: string, format: email }
- *               orgPhone: { type: string, example: "+254712345678" }
- *               adminFirstName: { type: string }
- *               adminLastName: { type: string }
- *               adminEmail: { type: string, format: email }
- *               adminPhone: { type: string }
- *               adminPassword: { type: string, format: password }
  *     responses:
- *       201: { description: Organization registered successfully }
- *       409: { description: Duplicate email or code }
+ *       403: { description: Public SACCO registration is disabled }
  */
-router.post('/register', honeypotGuard(['_gotcha', 'companyWebsite']), validate(registerOrgSchema), sanitizeTextFields(['orgName', 'orgCode', 'adminFirstName', 'adminLastName']), auditLog('register', 'auth'), authController.register);
+router.post('/register', (req, res, next) =>
+  next(new ForbiddenError('Public SACCO registration is disabled. New organizations must be provisioned by an administrator.'))
+);
 
 /**
  * @swagger

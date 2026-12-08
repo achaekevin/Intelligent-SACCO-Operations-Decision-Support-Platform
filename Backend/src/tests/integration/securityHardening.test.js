@@ -186,6 +186,18 @@ describe('Security Hardening Verification', () => {
       expect(patchStatus.status).toBe(403);
     });
 
+    it('disables public SACCO organization self-registration endpoints', async () => {
+      const orgReg = await request(app)
+        .post('/api/v1/organizations/register')
+        .send({ name: 'Rogue SACCO' });
+      expect(orgReg.status).toBe(403);
+
+      const authReg = await request(app)
+        .post('/api/v1/auth/register')
+        .send({ orgName: 'Rogue SACCO' });
+      expect(authReg.status).toBe(403);
+    });
+
     it('rejects honeypot bot login attempts cleanly', async () => {
       const res = await request(app)
         .post('/api/v1/auth/login')

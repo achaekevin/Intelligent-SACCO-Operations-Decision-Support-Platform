@@ -4,9 +4,10 @@ import { authenticate, authorize, tenantIsolation } from '../middlewares/auth.js
 import { auditLog } from '../middlewares/auditLog.js';
 import validate from '../middlewares/validate.js';
 import authRateLimiter from '../middlewares/rateLimit.js';
-import { honeypotGuard, sanitizeTextFields } from '../utils/security.js';
+import { ForbiddenError } from '../utils/errors.js';
+import { sanitizeTextFields } from '../utils/security.js';
 import {
-  registerOrganizationSchema, updateOrganizationSchema,
+  updateOrganizationSchema,
   updateOrganizationStatusSchema, updateOrganizationSettingsSchema,
 } from '../validators/organizationValidator.js';
 import { ROLES } from '../constants/index.js';
@@ -24,33 +25,13 @@ const router = Router();
  * @swagger
  * /organizations/register:
  *   post:
- *     summary: Register a new SACCO (Public endpoint)
+ *     summary: Register a new SACCO (Disabled for public self-service)
  *     tags: [Organizations]
- *     requestBody:
- *       required: true
- *       content:
- *         application/json:
- *           schema:
- *             type: object
- *             required: [name, email, phone, address, adminFirstName, adminLastName, adminEmail, adminPhone, adminPassword]
- *             properties:
- *               name: { type: string }
- *               email: { type: string }
- *               phone: { type: string }
- *               address: { type: string }
- *               adminFirstName: { type: string }
- *               adminLastName: { type: string }
- *               adminEmail: { type: string }
- *               adminPhone: { type: string }
- *               adminPassword: { type: string }
+ *     responses:
+ *       403: { description: Public SACCO registration is disabled }
  */
-router.post(
-  '/register',
-  authRateLimiter,
-  honeypotGuard(['_gotcha', 'companyWebsite']),
-  validate(registerOrganizationSchema),
-  sanitizeTextFields(['name', 'address', 'adminFirstName', 'adminLastName']),
-  organizationController.register
+router.post('/register', authRateLimiter, (req, res, next) =>
+  next(new ForbiddenError('Public SACCO registration is disabled. New organizations must be provisioned by an administrator.'))
 );
 
 /**
