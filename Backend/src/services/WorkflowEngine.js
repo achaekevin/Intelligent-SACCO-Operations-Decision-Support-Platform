@@ -1,5 +1,6 @@
-// Workflow Automation Engine Service
-// In-memory / persistent workflow store supporting configurable approval chains
+import crypto from 'crypto';
+import { sequelize } from '../models/index.js';
+import { getDbSchema, safeQuery, ensureGovernanceTables } from '../utils/schemaHelper.js';
 
 export class WorkflowEngine {
   static workflows = [
@@ -47,18 +48,63 @@ export class WorkflowEngine {
 
   static instances = [];
 
-  static getWorkflows() {
-    return this.workflows;
+  static async getWorkflows() {
+    const schema = await getDbSchema();
+    if (!schema.isSnakeCase || !schema.tables.has('workflows')) return this.workflows;
+
+    await ensureGovernanceTables();
+    const wfs = await safeQuery(`SELECT * FROM workflows ORDER BY created_at ASC`);
+    const steps = await safeQuery(
+      `SELECT ws.*, r.name AS role_name, r.code AS role_code
+       FROM workflow_steps ws
+       LEFT JOIN roles r ON r.id = ws.approver_role_id
+       ORDER BY ws.step_order ASC`
+    );
+
+    if (wfs.length === 0) return this.workflows;
+
+    return wfs.map((w) => {
+      const wfSteps = steps
+        .filter((s) => s.workflow_id === w.id)
+        .map((s) => ({ level: s.step_order, role: s.role_code || s.role_name || 'MANAGER', label: s.step_name }));
+      return {
+        id: w.id,
+        name: w.name,
+        code: w.code,
+        entityType: w.module || 'LOAN',
+        isActive: Boolean(w.is_active),
+        steps: wfSteps.length > 0 ? wfSteps : [{ level: 1, role: 'MANAGER', label: 'Manager Review' }],
+      };
+    });
   }
 
-  static createWorkflow(newWf) {
-    const wf = {
-      id: `wf_${Date.now()}`,
-      ...newWf,
-      createdAt: new Date().toISOString(),
-    };
-    this.workflows.push(wf);
-    return wf;
+  static async createWorkflow(newWf) {
+    const schema = await getDbSchema();
+    if (!schema.isSnakeCase || !schema.tables.has('workflows')) {
+      const wf = { id: `wf_${Date.now()}`, ...newWf, createdAt: new Date().toISOString() };
+      this.workflows.push(wf);
+      return wf;
+    }
+
+    await ensureGovernanceTables();
+    const id = crypto.randomUUID();
+    const code = (newWf.code || `WF_${String(newWf.entityType || 'GEN').toUpperCase()}_${Date.now().toString().slice(-4)}`).slice(0, 50);
+    await sequelize.query(
+      `INSERT INTO workflows (id, name, code, module, is_active, created_at) VALUES (?, ?, ?, ?, 1, NOW())`,
+      { replacements: [id, newWf.name, code, String(newWf.entityType || 'LOANS').toUpperCase()] }
+    );
+
+    const stepList = Array.isArray(newWf.steps) ? newWf.steps : [];
+    for (let i = 0; i < stepList.length; i++) {
+      const st = stepList[i];
+      await sequelize.query(
+        `INSERT INTO workflow_steps (id, workflow_id, step_order, step_name, approver_role_id, created_at)
+         VALUES (UUID(), ?, ?, ?, NULL, NOW())`,
+        { replacements: [id, st.level || i + 1, `${st.label || st.role || 'Approval Step'}`] }
+      );
+    }
+
+    return { id, code, name: newWf.name, entityType: newWf.entityType, steps: stepList, createdAt: new Date().toISOString() };
   }
 
   static updateWorkflow(id, updated) {
@@ -142,12 +188,31 @@ export class WorkflowEngine {
     return inst;
   }
 
-  static getPendingInstances(roleFilter = null) {
-    let pending = this.instances.filter((i) => i.status === 'IN_PROGRESS');
-    if (roleFilter) {
-      pending = pending.filter((i) => i.currentRole === roleFilter);
+  static async getPendingInstances(roleFilter = null) {
+    const schema = await getDbSchema();
+    if (!schema.isSnakeCase || !schema.tables.has('workflow_instances')) {
+      let pending = this.instances.filter((i) => i.status === 'IN_PROGRESS');
+      if (roleFilter) pending = pending.filter((i) => i.currentRole === roleFilter);
+      return pending;
     }
-    return pending;
+
+    const rows = await safeQuery(
+      `SELECT wi.*, w.name AS workflowName, w.module AS workflowModule
+       FROM workflow_instances wi
+       LEFT JOIN workflows w ON w.id = wi.workflow_id
+       WHERE wi.status = 'IN_PROGRESS'
+       ORDER BY wi.created_at DESC LIMIT 100`
+    );
+    return rows.map((r) => ({
+      instanceId: r.id,
+      workflowId: r.workflow_id,
+      workflowName: r.workflowName || 'Approval Workflow',
+      entityType: r.entity_type,
+      entityId: r.entity_id,
+      currentStepIndex: Math.max(0, Number(r.current_step_order || 1) - 1),
+      status: r.status,
+      createdAt: r.created_at,
+    }));
   }
 }
 

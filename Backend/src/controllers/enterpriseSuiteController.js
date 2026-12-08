@@ -47,32 +47,59 @@ export const evaluateLoanEligibility = async (req, res, next) => {
   }
 };
 
-export const getWorkflows = (req, res) => {
-  res.json({ success: true, data: WorkflowEngine.getWorkflows() });
+export const getWorkflows = async (req, res, next) => {
+  try {
+    const data = await WorkflowEngine.getWorkflows();
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
 };
 
-export const createWorkflow = (req, res) => {
-  const wf = WorkflowEngine.createWorkflow(req.body);
-  res.status(201).json({ success: true, data: wf });
+export const createWorkflow = async (req, res, next) => {
+  try {
+    const wf = await WorkflowEngine.createWorkflow(req.body);
+    res.status(201).json({ success: true, data: wf });
+  } catch (err) {
+    next(err);
+  }
 };
 
-export const getPendingWorkflows = (req, res) => {
-  const { role } = req.query;
-  res.json({ success: true, data: WorkflowEngine.getPendingInstances(role) });
+export const getPendingWorkflows = async (req, res, next) => {
+  try {
+    const { role } = req.query;
+    const data = await WorkflowEngine.getPendingInstances(role);
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
 };
 
-export const getRules = (req, res) => {
-  res.json({ success: true, data: RuleEngine.getRules() });
+export const getRules = async (req, res, next) => {
+  try {
+    const data = await RuleEngine.getRules();
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
 };
 
-export const createRule = (req, res) => {
-  const rule = RuleEngine.createRule(req.body);
-  res.status(201).json({ success: true, data: rule });
+export const createRule = async (req, res, next) => {
+  try {
+    const rule = await RuleEngine.createRule(req.body);
+    res.status(201).json({ success: true, data: rule });
+  } catch (err) {
+    next(err);
+  }
 };
 
-export const toggleRule = (req, res) => {
-  const rule = RuleEngine.toggleRule(req.params.id);
-  res.json({ success: true, data: rule });
+export const toggleRule = async (req, res, next) => {
+  try {
+    const rule = await RuleEngine.toggleRule(req.params.id);
+    res.json({ success: true, data: rule });
+  } catch (err) {
+    next(err);
+  }
 };
 
 export const getComplianceSummary = async (req, res, next) => {
@@ -86,20 +113,29 @@ export const getComplianceSummary = async (req, res, next) => {
 
 export const getMemberDocuments = async (req, res, next) => {
   try {
-    await assertEnterpriseMemberInOrg(req.params.memberId, req.user?.organizationId);
-    const docs = DocumentWorkflowService.getMemberDocuments(req.params.memberId, req.user?.organizationId);
+    const requestedId = req.params.memberId;
+    const isStaffCaller = ['sacco_admin', 'manager', 'loan_officer', 'accountant'].includes(req.user?.role);
+    const staffSelfView = isStaffCaller && String(requestedId) === String(req.user?.id);
+    if (!staffSelfView) {
+      await assertEnterpriseMemberInOrg(requestedId, req.user?.organizationId);
+    }
+    const docs = await DocumentWorkflowService.getMemberDocuments(requestedId, req.user?.organizationId, staffSelfView);
     res.json({ success: true, data: docs });
   } catch (err) {
     next(err);
   }
 };
 
-export const signDocument = (req, res) => {
-  const { docId } = req.body;
-  const signerName = req.user?.name || `${req.user?.firstName || ''} ${req.user?.lastName || ''}`.trim() || req.user?.email || 'Authenticated Staff';
-  const signerId = req.user?.id;
-  const doc = DocumentWorkflowService.signDocument(docId, signerName, signerId, req.user?.organizationId);
-  res.json({ success: true, data: doc });
+export const signDocument = async (req, res, next) => {
+  try {
+    const { docId } = req.body;
+    const signerName = req.user?.name || `${req.user?.firstName || ''} ${req.user?.lastName || ''}`.trim() || req.user?.email || 'Authenticated Staff';
+    const signerId = req.user?.id;
+    const doc = await DocumentWorkflowService.signDocument(docId, signerName, signerId, req.user?.organizationId);
+    res.json({ success: true, data: doc });
+  } catch (err) {
+    next(err);
+  }
 };
 
 export const getMemberTimeline = async (req, res, next) => {
@@ -180,23 +216,37 @@ export const processBatchApprovals = async (req, res, next) => {
   }
 };
 
-export const getProducts = (req, res) => {
-  const { type } = req.query;
-  res.json({ success: true, data: ProductBuilderService.getProducts(type, req.user?.organizationId) });
+export const getProducts = async (req, res, next) => {
+  try {
+    const { type } = req.query;
+    const data = await ProductBuilderService.getProducts(type, req.user?.organizationId);
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
 };
 
-export const createProduct = (req, res) => {
-  const prod = ProductBuilderService.createProduct(req.body, req.user?.organizationId);
-  res.status(201).json({ success: true, data: prod });
+export const createProduct = async (req, res, next) => {
+  try {
+    const prod = await ProductBuilderService.createProduct(req.body, req.user?.organizationId);
+    res.status(201).json({ success: true, data: prod });
+  } catch (err) {
+    next(err);
+  }
 };
 
-export const getAutomationJobs = (req, res) => {
-  res.json({ success: true, data: ProcessAutomationEngine.getJobs(), logs: ProcessAutomationEngine.getLogs() });
+export const getAutomationJobs = async (req, res, next) => {
+  try {
+    const logs = await ProcessAutomationEngine.getLogs(req.user?.organizationId);
+    res.json({ success: true, data: ProcessAutomationEngine.getJobs(), logs });
+  } catch (err) {
+    next(err);
+  }
 };
 
 export const triggerAutomationJob = async (req, res, next) => {
   try {
-    const result = await ProcessAutomationEngine.runJob(req.params.jobId, req.user?.organizationId);
+    const result = await ProcessAutomationEngine.runJob(req.params.jobId, req.user?.organizationId, req.user?.id);
     res.json({ success: true, data: result });
   } catch (err) {
     next(err);
@@ -212,17 +262,27 @@ export const getAnalyticsOverview = async (req, res, next) => {
   }
 };
 
-export const getInternalMessages = (req, res) => {
-  const { entityType, entityId } = req.query;
-  res.json({ success: true, data: InternalMessagingService.getMessagesForEntity(entityType, entityId, req.user?.organizationId) });
+export const getInternalMessages = async (req, res, next) => {
+  try {
+    const { entityType, entityId } = req.query;
+    const data = await InternalMessagingService.getMessagesForEntity(entityType, entityId, req.user?.organizationId);
+    res.json({ success: true, data });
+  } catch (err) {
+    next(err);
+  }
 };
 
-export const sendInternalMessage = (req, res) => {
-  const msg = InternalMessagingService.sendMessage({
-    ...req.body,
-    senderRole: req.user?.role,
-    senderName: req.user?.name || req.user?.email,
-    organizationId: req.user?.organizationId,
-  });
-  res.status(201).json({ success: true, data: msg });
+export const sendInternalMessage = async (req, res, next) => {
+  try {
+    const msg = await InternalMessagingService.sendMessage({
+      ...req.body,
+      senderId: req.user?.id,
+      senderRole: req.user?.role,
+      senderName: req.user?.name || req.user?.email,
+      organizationId: req.user?.organizationId,
+    });
+    res.status(201).json({ success: true, data: msg });
+  } catch (err) {
+    next(err);
+  }
 };

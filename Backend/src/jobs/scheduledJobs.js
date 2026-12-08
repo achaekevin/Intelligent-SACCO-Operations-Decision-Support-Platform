@@ -1,68 +1,93 @@
 import cron from 'node-cron';
 import logger from '../utils/logger.js';
 import { addInterestAccrualJob } from '../queues/index.js';
+import { getDbSchema, safeQuery } from '../utils/schemaHelper.js';
+import ProcessAutomationEngine from '../services/ProcessAutomationEngine.js';
+import standingOrderService from '../services/standingOrderService.js';
+
+async function getActiveOrganizationIds() {
+  const schema = await getDbSchema();
+  if (schema.isSnakeCase) {
+    const rows = await safeQuery(`SELECT id FROM organizations WHERE UPPER(status) = 'ACTIVE'`);
+    return rows.map((r) => r.id);
+  }
+  const { Organization } = await import('../models/index.js');
+  const orgs = await Organization.findAll({ where: { status: 'active' }, attributes: ['id'] });
+  return orgs.map((o) => o.id);
+}
 
 /**
- * Initialises all scheduled background jobs.
- * Call this from server.js after database connection is established.
+ * Initialises all scheduled background jobs supporting both sacco_db and Sequelize schemas.
  */
 export const initJobs = () => {
   logger.info('⏰  Initialising scheduled jobs...');
 
-  // ─── Monthly Interest Accrual ─────────────────────────────────
-  // Runs at 00:05 on the 1st of every month
+  // Monthly interest accrual (00:05 on the 1st of every month)
   cron.schedule('5 0 1 * *', async () => {
     logger.info('[JOB] Monthly interest accrual started');
     try {
-      const { Organization } = await import('../models/index.js');
-      const orgs = await Organization.findAll({ where: { status: 'active' } });
-      for (const org of orgs) {
-        await addInterestAccrualJob(org.id);
+      const schema = await getDbSchema();
+      const orgIds = await getActiveOrganizationIds();
+      for (const orgId of orgIds) {
+        if (schema.isSnakeCase) {
+          await ProcessAutomationEngine.runJob('job_monthly_interest', orgId);
+        } else {
+          await addInterestAccrualJob(orgId);
+        }
       }
-      logger.info(`[JOB] Interest accrual queued for ${orgs.length} organization(s)`);
+      logger.info(`[JOB] Interest accrual completed for ${orgIds.length} organization(s)`);
     } catch (err) {
       logger.error('[JOB] Interest accrual error:', err.message);
     }
   }, { timezone: process.env.TZ || 'Africa/Nairobi' });
 
-  // ─── Daily Loan Penalty Check ────────────────────────────────
-  // Runs daily at 01:00
+  // Daily loan penalty assessment & loan auto-closure (01:00 daily)
   cron.schedule('0 1 * * *', async () => {
-    logger.info('[JOB] Daily loan penalty check started');
+    logger.info('[JOB] Daily loan penalty & auto-closure started');
     try {
+      const schema = await getDbSchema();
+      if (schema.isSnakeCase) {
+        const orgIds = await getActiveOrganizationIds();
+        for (const orgId of orgIds) {
+          await ProcessAutomationEngine.runJob('job_late_penalties', orgId);
+          await ProcessAutomationEngine.runJob('job_completed_loan_close', orgId);
+        }
+        return;
+      }
+
       const { Loan, LoanRepayment } = await import('../models/index.js');
       const { Op } = await import('sequelize');
       const today = new Date();
-
-      // Find overdue repayments and mark them
       const overdue = await LoanRepayment.findAll({
-        where: {
-          dueDate: { [Op.lt]: today },
-          status: { [Op.in]: ['pending', 'partial'] },
-        },
+        where: { dueDate: { [Op.lt]: today }, status: { [Op.in]: ['pending', 'partial'] } },
         include: [{ model: Loan, as: 'loan' }],
       });
-
-      let penaltyCount = 0;
       for (const repayment of overdue) {
         await repayment.update({ status: 'overdue' });
-        penaltyCount++;
       }
-      logger.info(`[JOB] Marked ${penaltyCount} repayments as overdue`);
+      logger.info(`[JOB] Marked ${overdue.length} repayments as overdue`);
     } catch (err) {
       logger.error('[JOB] Loan penalty check error:', err.message);
     }
   }, { timezone: process.env.TZ || 'Africa/Nairobi' });
 
-  // ─── Loan Reminder Notifications ────────────────────────────
-  // Runs daily at 08:00 — sends reminders for repayments due in 3 days
+  // Daily due-date reminder alerts (08:00 daily)
   cron.schedule('0 8 * * *', async () => {
     logger.info('[JOB] Loan reminder notifications started');
     try {
-      const { Op } = await import('sequelize');
-      const { LoanRepayment, Loan, Member } = await import('../models/index.js');
-      const { addNotificationJob } = await import('../queues/index.js');
+      const schema = await getDbSchema();
+      if (schema.isSnakeCase) {
+        const orgIds = await getActiveOrganizationIds();
+        for (const orgId of orgIds) {
+          await ProcessAutomationEngine.runJob('job_due_reminders', orgId);
+          await standingOrderService.executeDueOrders(orgId);
+        }
+        return;
+      }
 
+      const { Op } = await import('sequelize');
+      const { LoanRepayment, Loan } = await import('../models/index.js');
+      const { addNotificationJob } = await import('../queues/index.js');
       const threeDaysFromNow = new Date();
       threeDaysFromNow.setDate(threeDaysFromNow.getDate() + 3);
       const todayStart = new Date();
@@ -70,13 +95,8 @@ export const initJobs = () => {
       threeDaysFromNow.setHours(23, 59, 59, 999);
 
       const dueSoon = await LoanRepayment.findAll({
-        where: {
-          dueDate: { [Op.between]: [todayStart, threeDaysFromNow] },
-          status: { [Op.in]: ['pending', 'partial'] },
-        },
-        include: [
-          { model: Loan, as: 'loan', attributes: ['id', 'loanNumber', 'organizationId'] },
-        ],
+        where: { dueDate: { [Op.between]: [todayStart, threeDaysFromNow] }, status: { [Op.in]: ['pending', 'partial'] } },
+        include: [{ model: Loan, as: 'loan', attributes: ['id', 'loanNumber', 'organizationId'] }],
       });
 
       for (const repayment of dueSoon) {
@@ -95,32 +115,36 @@ export const initJobs = () => {
     }
   }, { timezone: process.env.TZ || 'Africa/Nairobi' });
 
-  // ─── Daily Report Cache Warm-up ──────────────────────────────
-  // Runs at 06:00 — pre-computes dashboard statistics into Redis
+  // Daily dashboard cache warm-up (06:00 daily)
   cron.schedule('0 6 * * *', async () => {
     logger.info('[JOB] Daily dashboard cache warm-up started');
     try {
-      const { Organization } = await import('../models/index.js');
       const { redisSet } = await import('../config/redis.js');
       const { CACHE_TTL } = await import('../constants/index.js');
       const organizationService = (await import('../services/organizationService.js')).default;
-
-      const orgs = await Organization.findAll({ where: { status: 'active' }, attributes: ['id'] });
-      for (const org of orgs) {
-        const stats = await organizationService.getStats(org.id);
-        await redisSet(`dashboard:${org.id}`, stats, CACHE_TTL.DAY);
+      const orgIds = await getActiveOrganizationIds();
+      for (const orgId of orgIds) {
+        const stats = await organizationService.getStats(orgId);
+        await redisSet(`dashboard:${orgId}`, stats, CACHE_TTL.DAY);
       }
-      logger.info(`[JOB] Dashboard cache warmed for ${orgs.length} organization(s)`);
+      logger.info(`[JOB] Dashboard cache warmed for ${orgIds.length} organization(s)`);
     } catch (err) {
       logger.error('[JOB] Dashboard cache error:', err.message);
     }
   }, { timezone: process.env.TZ || 'Africa/Nairobi' });
 
-  // ─── Monthly Statement Generation ────────────────────────────
-  // Runs at 00:30 on the 1st of every month
+  // Monthly dormancy check & statement alert (00:30 on the 1st)
   cron.schedule('30 0 1 * *', async () => {
-    logger.info('[JOB] Monthly statement generation started');
+    logger.info('[JOB] Monthly dormancy & statement job started');
     try {
+      const schema = await getDbSchema();
+      if (schema.isSnakeCase) {
+        const orgIds = await getActiveOrganizationIds();
+        for (const orgId of orgIds) {
+          await ProcessAutomationEngine.runJob('job_dormant_archival', orgId);
+        }
+        return;
+      }
       const { Member } = await import('../models/index.js');
       const { addNotificationJob } = await import('../queues/index.js');
       const activeMembers = await Member.findAll({

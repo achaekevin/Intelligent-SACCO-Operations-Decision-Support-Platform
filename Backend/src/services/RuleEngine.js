@@ -1,6 +1,8 @@
+import crypto from 'crypto';
+import { sequelize } from '../models/index.js';
 import { getDbSchema, safeQuery, safeScalar, resolveOrganizationId } from '../utils/schemaHelper.js';
 
-// Rule Engine & Business Policy Configurator
+// Rule Engine & Business Policy Configurator backed by business_rules, rule_conditions, and rule_actions
 export class RuleEngine {
   static rules = [
     {
@@ -47,27 +49,102 @@ export class RuleEngine {
 
   static complianceLogs = [];
 
-  static getRules() {
-    return this.rules;
-  }
-
-  static createRule(ruleData) {
-    const newRule = {
-      id: `rule_${Date.now()}`,
-      isActive: true,
-      ...ruleData,
-    };
-    this.rules.push(newRule);
-    return newRule;
-  }
-
-  static toggleRule(id) {
-    const r = this.rules.find((item) => item.id === id);
-    if (r) {
-      r.isActive = !r.isActive;
-      return r;
+  static async _ensureDefaultRulesSeeded() {
+    const cnt = Number(await safeScalar(`SELECT COUNT(*) AS val FROM business_rules`));
+    if (cnt > 0) return;
+    for (const r of this.rules) {
+      await sequelize.query(
+        `INSERT INTO business_rules (id, name, code, module, description, is_active, created_at)
+         VALUES (?, ?, ?, ?, ?, ?, NOW())`,
+        { replacements: [r.id, r.name, r.id.toUpperCase(), r.category, r.description, r.isActive ? 1 : 0] }
+      );
+      await sequelize.query(
+        `INSERT INTO rule_conditions (id, rule_id, field_name, operator, value) VALUES (UUID(), ?, 'expression', 'EQUALS', ?)`,
+        { replacements: [r.id, r.condition] }
+      );
+      await sequelize.query(
+        `INSERT INTO rule_actions (id, rule_id, action_type, action_payload) VALUES (UUID(), ?, ?, ?)`,
+        { replacements: [r.id, r.actionType, JSON.stringify({ value: r.actionValue })] }
+      );
     }
-    return null;
+  }
+
+  static async getRules() {
+    const schema = await getDbSchema();
+    if (!schema.isSnakeCase || !schema.tables.has('business_rules')) return this.rules;
+
+    await this._ensureDefaultRulesSeeded();
+    const rows = await safeQuery(
+      `SELECT br.*,
+              (SELECT rc.value FROM rule_conditions rc WHERE rc.rule_id = br.id LIMIT 1) AS cond_val,
+              (SELECT ra.action_type FROM rule_actions ra WHERE ra.rule_id = br.id LIMIT 1) AS action_type,
+              (SELECT ra.action_payload FROM rule_actions ra WHERE ra.rule_id = br.id LIMIT 1) AS action_payload
+       FROM business_rules br
+       ORDER BY br.created_at ASC`
+    );
+
+    return rows.map((r) => {
+      let actionValue = '';
+      if (r.action_payload) {
+        try {
+          const parsed = typeof r.action_payload === 'string' ? JSON.parse(r.action_payload) : r.action_payload;
+          actionValue = parsed?.value || '';
+        } catch {
+          actionValue = String(r.action_payload);
+        }
+      }
+      return {
+        id: r.id,
+        name: r.name,
+        category: r.module || 'LOANS',
+        condition: r.cond_val || '',
+        actionType: r.action_type || 'POLICY_CHECK',
+        actionValue,
+        isActive: Boolean(r.is_active),
+        description: r.description || '',
+      };
+    });
+  }
+
+  static async createRule(ruleData) {
+    const schema = await getDbSchema();
+    if (!schema.isSnakeCase || !schema.tables.has('business_rules')) {
+      const newRule = { id: `rule_${Date.now()}`, isActive: true, ...ruleData };
+      this.rules.push(newRule);
+      return newRule;
+    }
+
+    const id = `rule_${crypto.randomUUID().slice(0, 8)}`;
+    const code = `RULE_${id.toUpperCase()}`;
+    await sequelize.query(
+      `INSERT INTO business_rules (id, name, code, module, description, is_active, created_at)
+       VALUES (?, ?, ?, ?, ?, 1, NOW())`,
+      { replacements: [id, ruleData.name, code, ruleData.category || 'LOANS', ruleData.description || ''] }
+    );
+    await sequelize.query(
+      `INSERT INTO rule_conditions (id, rule_id, field_name, operator, value) VALUES (UUID(), ?, 'expression', 'EQUALS', ?)`,
+      { replacements: [id, ruleData.condition || ''] }
+    );
+    await sequelize.query(
+      `INSERT INTO rule_actions (id, rule_id, action_type, action_payload) VALUES (UUID(), ?, ?, ?)`,
+      { replacements: [id, ruleData.actionType || 'POLICY_CHECK', JSON.stringify({ value: ruleData.actionValue || '' })] }
+    );
+    return { id, isActive: true, ...ruleData };
+  }
+
+  static async toggleRule(id) {
+    const schema = await getDbSchema();
+    if (!schema.isSnakeCase || !schema.tables.has('business_rules')) {
+      const r = this.rules.find((item) => item.id === id);
+      if (r) { r.isActive = !r.isActive; return r; }
+      return null;
+    }
+
+    const [row] = await safeQuery(`SELECT * FROM business_rules WHERE id = ? LIMIT 1`, [id]);
+    if (!row) return null;
+    const nextVal = row.is_active ? 0 : 1;
+    await sequelize.query(`UPDATE business_rules SET is_active = ? WHERE id = ?`, { replacements: [nextVal, id] });
+    return { id: row.id, name: row.name, category: row.module, isActive: Boolean(nextVal) };
   }
 
   static evaluateContext(context) {
@@ -116,8 +193,8 @@ export class RuleEngine {
           ? safeQuery(
               `SELECT al.id, al.action, al.entity_name, al.new_values, al.created_at
                FROM audit_logs al
-               LEFT JOIN users u ON u.id = al.user_id
-               WHERE (u.organization_id = ? OR al.user_id IS NULL)
+               INNER JOIN users u ON u.id = al.user_id
+               WHERE u.organization_id = ?
                  AND al.action IN ('access_denied', 'SELF_APPROVAL_BLOCKED')
                ORDER BY al.created_at DESC
                LIMIT 10`,
@@ -144,9 +221,10 @@ export class RuleEngine {
           : 0;
     }
 
+    const persistedRules = await this.getRules();
     return {
-      activeRulesCount: this.rules.filter((r) => r.isActive).length,
-      totalRulesCount: this.rules.length,
+      activeRulesCount: persistedRules.filter((r) => r.isActive).length,
+      totalRulesCount: persistedRules.length,
       recentViolationsCount: preventedViolationsCount,
       complianceRate,
       logs,
