@@ -147,10 +147,6 @@ table {
 .landing-glass-nav-top {
   background-color: #F8F6F2;
 }
-.landing-glass-hero {
-  background-color: rgba(41, 37, 33, 0.86);
-  border: 1px solid rgba(215, 190, 157, 0.35);
-}
 .landing-glass-ivory {
   background-color: #FFFFFF;
   border: 1px solid #E8E1D8;
@@ -179,13 +175,6 @@ table {
     -webkit-backdrop-filter: blur(16px) saturate(160%);
     backdrop-filter: blur(16px) saturate(160%);
     box-shadow: 0 8px 24px -12px rgba(41, 37, 33, 0.16), inset 0 -1px 0 rgba(215, 190, 157, 0.4);
-  }
-  .landing-glass-hero {
-    background-color: rgba(36, 26, 20, 0.48);
-    border-color: rgba(215, 190, 157, 0.34);
-    -webkit-backdrop-filter: blur(16px) saturate(145%);
-    backdrop-filter: blur(16px) saturate(145%);
-    box-shadow: 0 24px 48px -12px rgba(25, 18, 14, 0.45), inset 0 1px 0 rgba(255, 255, 255, 0.16);
   }
   .landing-glass-ivory {
     background-color: rgba(255, 255, 255, 0.66);

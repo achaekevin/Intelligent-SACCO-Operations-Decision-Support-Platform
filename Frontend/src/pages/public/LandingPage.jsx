@@ -272,85 +272,87 @@ const LandingPage = () => {
               </AnimatePresence>
             </div>
 
-            {/* Selective Directional Deep Bronze Readability Scrim (keeps animated photos crisp and vivid) */}
+            {/* Selective Directional Deep Bronze Readability Scrim (keeps animated photos crisp and unblurred) */}
             <div
               className="absolute inset-0 z-10 pointer-events-none"
               style={{
                 background:
-                  'linear-gradient(100deg, rgba(41, 37, 33, 0.56) 0%, rgba(73, 51, 38, 0.34) 48%, rgba(73, 51, 38, 0.14) 76%, rgba(121, 86, 63, 0.05) 100%)',
+                  'linear-gradient(98deg, rgba(25, 18, 14, 0.72) 0%, rgba(41, 37, 33, 0.48) 42%, rgba(73, 51, 38, 0.14) 70%, rgba(121, 86, 63, 0.0) 100%)',
               }}
               aria-hidden="true"
             />
 
-            {/* Foreground Hero Copy Overlaid Above Animations */}
+            {/* Foreground Hero Copy Overlaid Directly Above Unblurred Animations */}
             <div className="relative z-20 max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 w-full">
-              <div className="max-w-2xl landing-glass-hero rounded-2xl p-6 sm:p-8 lg:p-10 space-y-6">
-                  <h1 className="font-display text-3xl sm:text-4xl lg:text-[2.75rem] font-semibold tracking-tight text-white leading-[1.13] [text-shadow:0_2px_12px_rgba(25,18,14,0.45)]">
-                    Member savings, loan workflows, and ledgers in one cooperative system.
-                  </h1>
+              <div className="max-w-2xl space-y-6">
+                <h1 className="font-display text-3xl sm:text-4xl lg:text-[2.85rem] font-semibold tracking-tight text-white leading-[1.13] [text-shadow:0_2px_16px_rgba(18,12,8,0.85)]">
+                  Member savings, loan workflows, and ledgers in one cooperative system.
+                </h1>
 
-                  <p className="text-base sm:text-lg text-[#FAF7F1] leading-relaxed max-w-xl">
-                    Manage member registration, share capital, loan document checklists, rule-based
-                    eligibility checks, and multi-branch accounting from one shared record.
-                  </p>
+                <p className="text-base sm:text-lg text-[#FAF7F1] leading-relaxed max-w-xl [text-shadow:0_1px_12px_rgba(18,12,8,0.8)]">
+                  Manage member registration, share capital, loan document checklists, rule-based
+                  eligibility checks, and multi-branch accounting from one shared record.
+                </p>
 
-                  {/* Primary & Secondary Actions */}
-                  <div className="flex flex-wrap items-center gap-3.5 pt-1">
-                    <Link
-                      to="/join-member"
-                      className="inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold text-white bg-[#493326]/95 hover:bg-[#33231A] border border-[#D7BE9D]/50 rounded-md transition-colors"
-                    >
-                      Apply for Membership
-                      <ArrowRight size={16} />
-                    </Link>
-                    <button
-                      type="button"
-                      onClick={handleExploreWorkflow}
-                      className="inline-flex items-center justify-center px-5 py-3 text-sm font-medium text-[#292521] bg-[#FAF7F1]/90 backdrop-blur-sm border border-white/75 hover:bg-white rounded-md transition-colors"
-                    >
-                      View Loan Workflow
-                    </button>
+                {/* Primary & Secondary Actions */}
+                <div className="flex flex-wrap items-center gap-3.5 pt-1">
+                  <Link
+                    to="/join-member"
+                    className="inline-flex items-center justify-center gap-2 px-5 py-3 text-sm font-semibold text-white bg-[#493326] hover:bg-[#33231A] border border-[#D7BE9D]/55 rounded-md shadow-sm transition-colors"
+                  >
+                    Apply for Membership
+                    <ArrowRight size={16} />
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={handleExploreWorkflow}
+                    className="inline-flex items-center justify-center px-5 py-3 text-sm font-medium text-[#292521] bg-[#FAF7F1] border border-[#E8E1D8] hover:bg-white rounded-md shadow-sm transition-colors"
+                  >
+                    View Loan Workflow
+                  </button>
+                </div>
+
+                {/* Secondary Member & Trust Line */}
+                <div className="pt-4 border-t border-[#FAF7F1]/25 flex flex-col gap-2.5 text-xs text-[#FAF7F1] [text-shadow:0_1px_8px_rgba(18,12,8,0.8)]">
+                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px]">
+                    <span className="whitespace-nowrap">Rule-Based Eligibility</span>
+                    <span className="text-[#D7BE9D]" aria-hidden="true">•</span>
+                    <span className="whitespace-nowrap">Document Checklists</span>
+                    <span className="text-[#D7BE9D]" aria-hidden="true">•</span>
+                    <span className="whitespace-nowrap">Full Audit Trail</span>
                   </div>
-
-                  {/* Secondary Member & Trust Line */}
-                  <div className="pt-4 border-t border-[#FAF7F1]/20 flex flex-col sm:flex-row sm:items-center justify-between gap-3 text-xs text-[#FAF7F1]/95">
-                    <div className="flex flex-wrap items-center gap-x-4 gap-y-1 font-mono text-[11px]">
-                      <span>Rule-Based Eligibility</span>
-                      <span className="text-[#D7BE9D]">•</span>
-                      <span>Document Checklists</span>
-                      <span className="text-[#D7BE9D]">•</span>
-                      <span>Full Audit Trail</span>
-                    </div>
+                  <div>
                     <Link
                       to="/login"
-                      className="font-medium text-white hover:text-[#FAF7F1] underline underline-offset-4 decoration-[#D7BE9D] transition-colors shrink-0"
+                      className="font-medium text-white hover:text-[#FAF7F1] underline underline-offset-4 decoration-[#D7BE9D] transition-colors"
                     >
                       Existing member or staff? Track loan or sign in →
                     </Link>
                   </div>
+                </div>
 
-                  {/* Frosted Slide Caption & Manual Indicator */}
-                  <div className="landing-glass-champagne rounded-full px-4 py-2 flex flex-wrap items-center justify-between gap-3">
-                    <span className="font-mono text-[11px] text-[#FAF7F1]">
-                      0{heroSlideIdx + 1} / 0{HERO_SLIDES.length} · {activeHeroSlide.label}
-                    </span>
-                    <div className="flex items-center gap-1.5" role="group" aria-label="Hero showcase slides">
-                      {HERO_SLIDES.map((slide, idx) => (
-                        <button
-                          key={slide.src}
-                          type="button"
-                          onClick={() => setHeroSlideIdx(idx)}
-                          aria-label={`Show slide ${idx + 1}: ${slide.label}`}
-                          aria-pressed={idx === heroSlideIdx}
-                          className={`h-1.5 rounded-full transition-all ${
-                            idx === heroSlideIdx
-                              ? 'w-6 bg-[#D7BE9D]'
-                              : 'w-2 bg-[#FAF7F1]/45 hover:bg-[#FAF7F1]/80'
-                          }`}
-                        />
-                      ))}
-                    </div>
+                {/* Minimal Slide Caption & Indicator (does not obstruct background animations) */}
+                <div className="flex flex-wrap items-center justify-between gap-3 pt-1 [text-shadow:0_1px_8px_rgba(18,12,8,0.85)]">
+                  <span className="font-mono text-[11px] text-[#D7BE9D]">
+                    0{heroSlideIdx + 1} / 0{HERO_SLIDES.length} · {activeHeroSlide.label}
+                  </span>
+                  <div className="flex items-center gap-1.5" role="group" aria-label="Hero showcase slides">
+                    {HERO_SLIDES.map((slide, idx) => (
+                      <button
+                        key={slide.src}
+                        type="button"
+                        onClick={() => setHeroSlideIdx(idx)}
+                        aria-label={`Show slide ${idx + 1}: ${slide.label}`}
+                        aria-pressed={idx === heroSlideIdx}
+                        className={`h-1.5 rounded-full transition-all ${
+                          idx === heroSlideIdx
+                            ? 'w-6 bg-[#D7BE9D]'
+                            : 'w-2 bg-[#FAF7F1]/45 hover:bg-[#FAF7F1]/80'
+                        }`}
+                      />
+                    ))}
                   </div>
+                </div>
               </div>
             </div>
           </section>
