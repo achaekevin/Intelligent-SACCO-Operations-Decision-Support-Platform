@@ -11,7 +11,7 @@ const AuthLayout = () => {
   const location = useLocation()
   const normalizedPath = location.pathname.replace(/\/+$/, '') || '/'
 
-  if (isAuthenticated && user && ['/login', '/join-member'].includes(normalizedPath)) {
+  if (isAuthenticated && user && normalizedPath === '/login') {
     return <Navigate to={getDefaultHomeRoute(user.role)} replace />
   }
   const isFullScreenPage = [

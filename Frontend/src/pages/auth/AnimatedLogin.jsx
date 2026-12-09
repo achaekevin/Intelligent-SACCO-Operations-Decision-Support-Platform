@@ -7,7 +7,7 @@ import { toast } from 'react-toastify';
 import { motion, AnimatePresence } from 'framer-motion';
 import { Eye, EyeOff, Mail, Lock, Shield, CheckCircle, TrendingUp, Users, Building2, AlertCircle } from 'lucide-react';
 import { loginUser, clearError } from '../../redux/slices/authSlice';
-import { ROLES, resolvePostLoginRoute } from '../../constants/roles';
+import { resolvePostLoginRoute } from '../../constants/roles';
 import ImaraLogo from '../../components/common/ImaraLogo';
 import { loginSchema, applyServerLoginError } from '../../utils/loginError';
 
@@ -20,15 +20,27 @@ const AnimatedLogin = () => {
   const [currentSection, setCurrentSection] = useState(0);
   const [loginError, setLoginError] = useState(null);
 
+  const prefillEmail = location.state?.prefillEmail || '';
+  const justRegistered = Boolean(location.state?.justRegistered);
+  const memberNumber = location.state?.memberNumber || '';
+
   const {
     register,
     handleSubmit,
     setError,
+    setValue,
     clearErrors,
     formState: { errors, isSubmitting },
   } = useForm({
     resolver: yupResolver(loginSchema),
+    defaultValues: { email: prefillEmail, password: '' },
   });
+
+  useEffect(() => {
+    if (prefillEmail) {
+      setValue('email', prefillEmail);
+    }
+  }, [prefillEmail, setValue]);
 
   useEffect(() => {
     dispatch(clearError());
@@ -277,6 +289,22 @@ const AnimatedLogin = () => {
 
           {/* Form */}
           <form onSubmit={handleSubmit(onSubmit)} noValidate className="space-y-4">
+            {justRegistered && !loginError && (
+              <div
+                role="status"
+                className="flex items-start gap-2.5 rounded-lg border border-[#287A52]/35 bg-[#ECFDF3] px-3.5 py-2.5 text-xs text-[#195438]"
+              >
+                <CheckCircle className="w-4 h-4 shrink-0 mt-0.5 text-[#287A52]" />
+                <div className="leading-relaxed">
+                  <p className="font-semibold">Membership account ready</p>
+                  <p>
+                    {memberNumber ? `Member ${memberNumber} is active. ` : 'Your member account is active. '}
+                    Enter your password below to sign in to your Member Dashboard.
+                  </p>
+                </div>
+              </div>
+            )}
+
             {loginError && (
               <div
                 role="alert"

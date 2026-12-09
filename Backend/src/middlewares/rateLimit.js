@@ -107,5 +107,35 @@ export const createAuthRateLimiter = () =>
     },
   });
 
+export const createRegistrationRateLimiter = () =>
+  rateLimit({
+    windowMs: AUTH_RATE_LIMIT_WINDOW_MS,
+    limit: 15,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    skipSuccessfulRequests: true,
+    skipFailedRequests: false,
+    skip: () => false,
+    validate: {
+      xForwardedForHeader: false,
+      trustProxy: false,
+    },
+    keyGenerator: (req) => `reg:${getClientIp(req)}`,
+    handler: (req, res) => {
+      const clientIp = getClientIp(req);
+      logger.warn(`Registration rate limit exceeded for IP ${clientIp} on ${req.method} ${req.originalUrl}`);
+      const retryAfterSeconds = req.rateLimit?.resetTime
+        ? Math.max(1, Math.ceil((new Date(req.rateLimit.resetTime).getTime() - Date.now()) / 1000))
+        : Math.ceil(AUTH_RATE_LIMIT_WINDOW_MS / 1000);
+      res.setHeader('Retry-After', String(retryAfterSeconds));
+      return res.status(429).json({
+        success: false,
+        message: 'Too many registration attempts from this IP address. Please try again in 15 minutes.',
+        retryAfterSeconds,
+      });
+    },
+  });
+
 export const authRateLimiter = createAuthRateLimiter();
+export const registrationRateLimiter = createRegistrationRateLimiter();
 export default authRateLimiter;

@@ -8,7 +8,7 @@ import memberController from '../controllers/memberController.js';
 import { authenticate, authorize, tenantIsolation, requireSelfOrRoles } from '../middlewares/auth.js';
 import validate from '../middlewares/validate.js';
 import { auditLog } from '../middlewares/auditLog.js';
-import authRateLimiter from '../middlewares/rateLimit.js';
+import { registrationRateLimiter } from '../middlewares/rateLimit.js';
 import {
   honeypotGuard,
   sanitizeTextFields,
@@ -90,7 +90,7 @@ const staffReadRoles = [ROLES.SACCO_ADMIN, ROLES.MANAGER, ROLES.LOAN_OFFICER, RO
  */
 router.post(
   '/self-register',
-  authRateLimiter,
+  registrationRateLimiter,
   honeypotGuard(['_gotcha', 'companyWebsite']),
   validate(selfRegisterMemberSchema),
   sanitizeTextFields(['firstName', 'lastName', 'address']),

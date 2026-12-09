@@ -70,15 +70,17 @@ export const memberListQuerySchema = Joi.object({
 });
 
 export const selfRegisterMemberSchema = Joi.object({
-  firstName: Joi.string().min(2).max(100).required().label('First name'),
-  lastName: Joi.string().min(2).max(100).required().label('Last name'),
-  email: Joi.string().email().required().label('Email'),
+  firstName: Joi.string().trim().min(2).max(100).required().label('First name'),
+  lastName: Joi.string().trim().min(2).max(100).required().label('Last name'),
+  email: Joi.string().trim().email().required().label('Email'),
   phone: Joi.string()
+    .trim()
+    .replace(/[\s()-]/g, '')
     .pattern(/^(\+254|254|0)[17][0-9]{8}$/)
     .required()
     .messages({ 'string.pattern.base': 'Enter a valid Kenyan phone number e.g. 0712345678' }),
-  nationalId: Joi.string().min(5).max(30).required().label('National ID'),
+  nationalId: Joi.string().trim().min(5).max(30).required().label('National ID'),
   dateOfBirth: Joi.date().max('now').required().label('Date of birth'),
-  address: Joi.string().min(2).max(500).required().label('Address'),
+  address: Joi.string().trim().min(2).max(500).required().label('Address'),
   password: Joi.string().min(8).max(128).required().label('Password'),
 });

@@ -54,11 +54,21 @@ class MemberService {
         throw new ConflictError('A member with this national ID already exists.');
       }
 
-      // Generate member number
-      const sequence = await memberRepository.getNextSequence(organization.id);
-      const memberNumber = generateMemberNumber(sequence);
+      // Generate unique member number
+      let sequence = await memberRepository.getNextSequence(organization.id);
+      let memberNumber = generateMemberNumber(sequence);
+      for (let attempt = 0; attempt < 50; attempt += 1) {
+        const taken = await Member.findOne({
+          where: { organizationId: organization.id, memberNumber },
+          paranoid: false,
+          transaction: t,
+        });
+        if (!taken) break;
+        sequence += 1;
+        memberNumber = generateMemberNumber(sequence);
+      }
 
-      // 1. Create member with pending status
+      // 1. Create active member record ready for portal sign-in
       const member = await Member.create({
         organizationId: organization.id,
         branchId: branch.id,
@@ -70,8 +80,9 @@ class MemberService {
         dateOfBirth,
         address,
         memberNumber,
-        status: MEMBER_STATUSES.PENDING,
+        status: MEMBER_STATUSES.ACTIVE,
         joiningDate: new Date(),
+        activatedAt: new Date(),
       }, { transaction: t });
 
       // 2. Find or create Member role
@@ -86,7 +97,7 @@ class MemberService {
         transaction: t
       });
 
-      // 3. Create user account (inactive until approved)
+      // 3. Create active user account linked to member
       await User.create({
         organizationId: organization.id,
         branchId: branch.id,
@@ -98,27 +109,54 @@ class MemberService {
         phone,
         password,
         role: ROLES.MEMBER,
-        status: 'inactive', // Inactive until approved
-        isEmailVerified: false,
+        status: 'active',
+        isEmailVerified: true,
         mustChangePassword: false,
+      }, { transaction: t });
+
+      // 4. Provision initial ordinary savings & share capital accounts
+      await SavingsAccount.create({
+        organizationId: organization.id,
+        branchId: branch.id,
+        memberId: member.id,
+        accountNumber: generateAccountNumber('SAV'),
+        accountType: SAVINGS_ACCOUNT_TYPES.ORDINARY,
+        interestRate: 6.0,
+        minimumBalance: 0,
+        status: 'active',
+      }, { transaction: t });
+
+      await SavingsAccount.create({
+        organizationId: organization.id,
+        branchId: branch.id,
+        memberId: member.id,
+        accountNumber: generateAccountNumber('SHR'),
+        accountType: SAVINGS_ACCOUNT_TYPES.SHARE_CAPITAL,
+        interestRate: 0,
+        minimumBalance: 500,
+        status: 'active',
       }, { transaction: t });
 
       await t.commit();
 
-      // Send application received email
+      // Send welcome email (non-blocking)
       try {
-        // You can create a specific email template for member applications
         await emailService.sendWelcomeEmail(member);
       } catch (error) {
         logger.error('Application email failed:', error);
       }
 
       logger.info(`New member self-registration: ${memberNumber} - ${email}`);
-      
+
       return {
+        id: member.id,
         memberNumber,
-        status: 'pending',
-        message: 'Application submitted successfully'
+        firstName,
+        lastName,
+        email: email.toLowerCase(),
+        role: ROLES.MEMBER,
+        status: 'active',
+        message: 'Membership application approved and account activated',
       };
     } catch (err) {
       await t.rollback();

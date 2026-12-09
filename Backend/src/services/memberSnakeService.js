@@ -13,10 +13,19 @@ class MemberSnakeService {
     await ensureGovernanceTables();
     const { firstName, lastName, email, phone, nationalId, dateOfBirth, address, password } = data;
     const lowerEmail = String(email || '').trim().toLowerCase();
+    const usernameVal = lowerEmail.slice(0, 100);
+
+    const [revoked] = await safeQuery(
+      `SELECT user_id FROM revoked_users WHERE LOWER(email) = ? LIMIT 1`,
+      [lowerEmail]
+    );
+    if (revoked) {
+      throw new ConflictError('This email address has been permanently revoked from the system.');
+    }
 
     const [existingUser] = await safeQuery(
-      `SELECT id FROM users WHERE LOWER(email) = ? LIMIT 1`,
-      [lowerEmail]
+      `SELECT id FROM users WHERE LOWER(email) = ? OR LOWER(username) = ? LIMIT 1`,
+      [lowerEmail, usernameVal]
     );
     if (existingUser) {
       throw new ConflictError('A user with this email already exists.');
@@ -41,13 +50,20 @@ class MemberSnakeService {
     if (phoneExists) throw new ConflictError('A member with this phone number already exists.');
 
     const [idExists] = await safeQuery(
-      `SELECT id FROM members WHERE organization_id = ? AND id_number = ? LIMIT 1`,
-      [org.id, nationalId]
+      `SELECT id FROM members WHERE id_number = ? LIMIT 1`,
+      [nationalId]
     );
     if (idExists) throw new ConflictError('A member with this national ID already exists.');
 
-    const count = Number(await safeScalar(`SELECT COUNT(*) AS total FROM members WHERE organization_id = ?`, [org.id]));
-    const memberNumber = generateMemberNumber(count + 1);
+    let seqNum = Number(await safeScalar(`SELECT COUNT(*) AS total FROM members`, [])) + 1;
+    let memberNumber = generateMemberNumber(seqNum);
+    for (let attempt = 0; attempt < 50; attempt += 1) {
+      const [taken] = await safeQuery(`SELECT id FROM members WHERE member_number = ? LIMIT 1`, [memberNumber]);
+      if (!taken) break;
+      seqNum += 1;
+      memberNumber = generateMemberNumber(seqNum);
+    }
+
     const userId = crypto.randomUUID();
     const memberId = crypto.randomUUID();
     const bcryptRounds = parseInt(process.env.BCRYPT_ROUNDS, 10) || 12;
@@ -57,16 +73,16 @@ class MemberSnakeService {
     try {
       await sequelize.query(
         `INSERT INTO users (id, organization_id, branch_id, username, email, password_hash, first_name, last_name, phone, user_type, role, status, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'MEMBER', 'member', 'PENDING', NOW(), NOW())`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, 'MEMBER', 'member', 'ACTIVE', NOW(), NOW())`,
         {
-          replacements: [userId, org.id, branch.id, lowerEmail, lowerEmail, hash, firstName, lastName, phone],
+          replacements: [userId, org.id, branch.id, usernameVal, lowerEmail, hash, firstName, lastName, phone],
           transaction: t,
         }
       );
 
       await sequelize.query(
         `INSERT INTO members (id, organization_id, branch_id, user_id, member_number, first_name, last_name, id_number, id_type, date_of_birth, status, joined_date, created_at, updated_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'NATIONAL_ID', ?, 'PENDING', CURDATE(), NOW(), NOW())`,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, 'NATIONAL_ID', ?, 'ACTIVE', CURDATE(), NOW(), NOW())`,
         {
           replacements: [memberId, org.id, branch.id, userId, memberNumber, firstName, lastName, nationalId, dateOfBirth ? String(dateOfBirth).slice(0, 10) : null],
           transaction: t,
@@ -75,14 +91,32 @@ class MemberSnakeService {
 
       await sequelize.query(
         `INSERT INTO member_contacts (id, member_id, contact_type, contact_value, is_verified, created_at)
-         VALUES (UUID(), ?, 'PRIMARY_PHONE', ?, 0, NOW()), (UUID(), ?, 'EMAIL', ?, 0, NOW())`,
+         VALUES (UUID(), ?, 'PRIMARY_PHONE', ?, 1, NOW()), (UUID(), ?, 'EMAIL', ?, 1, NOW())`,
         { replacements: [memberId, phone, memberId, lowerEmail], transaction: t }
       );
 
       await sequelize.query(
         `INSERT INTO member_addresses (id, member_id, address_type, street, city, country, is_primary, created_at)
-         VALUES (UUID(), ?, 'RESIDENTIAL', ?, 'Nairobi', 'Kenya', 1, NOW())`,
+         VALUES (UUID(), ?, 'RESIDENTIAL', ?, 'Kisii', 'Kenya', 1, NOW())`,
         { replacements: [memberId, address || ''], transaction: t }
+      );
+
+      const [savProd] = await sequelize.query(
+        `SELECT id FROM savings_products WHERE organization_id = ? AND UPPER(status) = 'ACTIVE' ORDER BY code = 'SAV-BOSA' DESC, created_at ASC LIMIT 1`,
+        { replacements: [org.id], transaction: t }
+      );
+      if (savProd?.[0]?.id) {
+        await sequelize.query(
+          `INSERT INTO savings_accounts (id, member_id, product_id, account_number, balance, locked_balance, status, opened_date, created_at, updated_at)
+           VALUES (UUID(), ?, ?, ?, 0.00, 0.00, 'ACTIVE', CURDATE(), NOW(), NOW())`,
+          { replacements: [memberId, savProd[0].id, generateAccountNumber('SAV')], transaction: t }
+        );
+      }
+
+      await sequelize.query(
+        `INSERT INTO share_accounts (id, member_id, account_number, total_shares, share_value, total_amount, status, created_at, updated_at)
+         VALUES (UUID(), ?, ?, 0, 100.00, 0.00, 'ACTIVE', NOW(), NOW())`,
+        { replacements: [memberId, generateAccountNumber('SHR')], transaction: t }
       );
 
       await t.commit();
@@ -101,8 +135,9 @@ class MemberSnakeService {
       firstName,
       lastName,
       email: lowerEmail,
-      status: 'pending',
-      message: 'Application submitted successfully',
+      role: 'member',
+      status: 'active',
+      message: 'Membership application approved and account activated',
     };
   }
 

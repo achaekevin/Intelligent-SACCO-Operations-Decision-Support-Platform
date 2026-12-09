@@ -6,9 +6,9 @@ class MemberController {
   async selfRegister(req, res, next) {
     try {
       const member = await memberService.selfRegister(req.body);
-      return createdResponse(res, { 
-        message: 'Application submitted successfully. You will receive an email once approved.', 
-        data: member 
+      return createdResponse(res, {
+        message: 'Membership registration successful! Your account is active and ready for sign in.',
+        data: member,
       });
     } catch (err) { next(err); }
   }

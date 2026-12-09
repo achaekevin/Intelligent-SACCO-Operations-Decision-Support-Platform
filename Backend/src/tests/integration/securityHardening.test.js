@@ -480,5 +480,71 @@ describe('Security Hardening Verification', () => {
         .set('Authorization', `Bearer ${memberToken}`);
       expect(branchStatsAsMember.status).toBe(403);
     });
+
+    it('allows member self-registration, immediate login, and access to member portal stats while blocking staff endpoints', async () => {
+      const uniqueSuffix = Date.now();
+      const tempEmail = `self-reg-${uniqueSuffix}@example.com`;
+      const tempPhone = `07${String(uniqueSuffix).slice(-8)}`;
+      const tempNationalId = `NID${String(uniqueSuffix).slice(-7)}`;
+      const tempPassword = 'MemberPass@2026!';
+      let createdMemberId = null;
+      let createdUserId = null;
+
+      try {
+        const regRes = await request(app)
+          .post('/api/v1/members/self-register')
+          .send({
+            firstName: 'Wanjiku',
+            lastName: 'Kamau',
+            email: tempEmail,
+            phone: `${tempPhone.slice(0, 4)} ${tempPhone.slice(4, 7)} ${tempPhone.slice(7)}`,
+            nationalId: tempNationalId,
+            dateOfBirth: '1996-05-14',
+            address: 'Kisii Town, Kenya',
+            password: tempPassword,
+          });
+        expect(regRes.status).toBe(201);
+        expect(regRes.body.success).toBe(true);
+        expect(regRes.body.data.status).toBe('active');
+        expect(regRes.body.data.role).toBe('member');
+        createdMemberId = regRes.body.data.id;
+
+        const loginRes = await request(app)
+          .post('/api/v1/auth/login')
+          .send({ email: tempEmail, password: tempPassword });
+        expect(loginRes.status).toBe(200);
+        expect(loginRes.body.data.user.role).toBe('member');
+        expect(loginRes.body.data.user.memberId).toBe(createdMemberId);
+        createdUserId = loginRes.body.data.user.id;
+        const memberJwt = loginRes.body.data.accessToken;
+
+        const portalStatsRes = await request(app)
+          .get('/api/v1/dashboard/member/stats')
+          .set('Authorization', `Bearer ${memberJwt}`);
+        expect(portalStatsRes.status).toBe(200);
+        expect(portalStatsRes.body.data.memberNumber).toBe(regRes.body.data.memberNumber);
+        expect(portalStatsRes.body.data.savingsBalance).toBe(0);
+        expect(portalStatsRes.body.data.shareCapitalBalance).toBe(0);
+
+        const adminForbiddenRes = await request(app)
+          .get('/api/v1/dashboard/admin/stats')
+          .set('Authorization', `Bearer ${memberJwt}`);
+        expect(adminForbiddenRes.status).toBe(403);
+      } finally {
+        if (createdMemberId) {
+          await sequelize.query(`DELETE FROM share_accounts WHERE member_id = ?`, { replacements: [createdMemberId] }).catch(() => {});
+          await sequelize.query(`DELETE FROM savings_accounts WHERE member_id = ?`, { replacements: [createdMemberId] }).catch(() => {});
+          await sequelize.query(`DELETE FROM member_addresses WHERE member_id = ?`, { replacements: [createdMemberId] }).catch(() => {});
+          await sequelize.query(`DELETE FROM member_contacts WHERE member_id = ?`, { replacements: [createdMemberId] }).catch(() => {});
+          await sequelize.query(`DELETE FROM members WHERE id = ?`, { replacements: [createdMemberId] }).catch(() => {});
+        }
+        if (createdUserId) {
+          await sequelize.query(`DELETE FROM refresh_tokens WHERE user_id = ?`, { replacements: [createdUserId] }).catch(() => {});
+          await sequelize.query(`DELETE FROM login_history WHERE user_id = ?`, { replacements: [createdUserId] }).catch(() => {});
+          await sequelize.query(`DELETE FROM users WHERE id = ?`, { replacements: [createdUserId] }).catch(() => {});
+        }
+        await sequelize.query(`DELETE FROM audit_logs WHERE JSON_EXTRACT(new_values, '$.email') = ?`, { replacements: [tempEmail] }).catch(() => {});
+      }
+    });
   });
 });
