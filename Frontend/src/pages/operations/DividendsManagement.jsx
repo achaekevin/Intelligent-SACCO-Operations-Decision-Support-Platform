@@ -13,6 +13,7 @@ import Modal from '../../components/modals/Modal'
 import EmptyState from '../../components/common/EmptyState'
 import { ROLES } from '../../constants/roles'
 import { formatKES, formatDateTime, formatNumber } from '../../utils/format'
+import { createIdempotencyKey, formatErrorMessage } from '../../utils/apiError'
 
 const STATUS_VARIANT = {
   DECLARED: 'warning',
@@ -74,6 +75,7 @@ const DividendsManagement = () => {
 
   const handleDeclare = async (e) => {
     e.preventDefault()
+    if (submitting) return
     setSubmitting(true)
     try {
       const res = await api.post('/api/v1/operations/dividends/declare', {
@@ -85,20 +87,25 @@ const DividendsManagement = () => {
       setDeclareOpen(false)
       loadDividends()
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to declare dividends')
+      toast.error(formatErrorMessage(err, 'Failed to declare dividends'))
     } finally {
       setSubmitting(false)
     }
   }
 
   const handleApprovePayout = async (decl) => {
+    if (approvingId) return
     setApprovingId(decl.id)
     try {
-      const res = await api.post(`/api/v1/operations/dividends/${decl.id}/approve-payout`, {})
+      const res = await api.post(
+        `/api/v1/operations/dividends/${decl.id}/approve-payout`,
+        {},
+        { headers: { 'Idempotency-Key': createIdempotencyKey(`DIV-${decl.financial_year}`) } }
+      )
       toast.success(res.data?.message || `FY ${decl.financial_year} dividends paid out.`)
       loadDividends()
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Approval and payout failed')
+      toast.error(formatErrorMessage(err, 'Approval and payout failed'))
     } finally {
       setApprovingId(null)
     }

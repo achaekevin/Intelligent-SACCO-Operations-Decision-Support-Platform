@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
-import { toast } from 'react-hot-toast';
+import { toast } from 'react-toastify';
 import {
   Search, DollarSign, AlertCircle, CheckCircle, User,
   CreditCard, Calendar, TrendingDown, Printer, FileText
@@ -9,8 +9,10 @@ import {
 import PageHeader from '../../components/common/PageHeader';
 import Card from '../../components/common/Card';
 import Button from '../../components/common/Button';
+import InlineErrorAlert from '../../components/errors/InlineErrorAlert';
 import { useAuth } from '../../hooks/useAuth';
 import { formatKES, formatDate, formatDateTime } from '../../utils/format';
+import { createIdempotencyKey, formatErrorMessage, parseApiError } from '../../utils/apiError';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1';
 
@@ -18,6 +20,8 @@ const LoanRepayment = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
   const receiptRef = useRef(null);
+  const idempotencyKeyRef = useRef(null);
+  const [submitError, setSubmitError] = useState(null);
 
   const [searchQuery, setSearchQuery] = useState('');
   const [searching, setSearching] = useState(false);
@@ -152,20 +156,31 @@ const LoanRepayment = () => {
       return;
     }
 
+    if (submitting) return;
     setSubmitting(true);
+    setSubmitError(null);
+    if (!idempotencyKeyRef.current) {
+      idempotencyKeyRef.current = createIdempotencyKey('REPAY');
+    }
 
     try {
       const token = localStorage.getItem('accessToken');
-      const response = await axios.post(
+      await axios.post(
         `${API_URL}/loans/${selectedLoan.id}/repay`,
         {
           amount: parseFloat(repaymentData.amount),
           paymentMethod: repaymentData.paymentMethod,
           externalReference: repaymentData.externalReference || null,
         },
-        { headers: { Authorization: `Bearer ${token}` } }
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Idempotency-Key': idempotencyKeyRef.current,
+          },
+        }
       );
 
+      idempotencyKeyRef.current = null;
       toast.success('Repayment processed successfully!');
 
       // Reload loan summary
@@ -182,8 +197,12 @@ const LoanRepayment = () => {
       // Note: Receipt loading would require getting the latest repayment ID
       // For now, we'll skip automatic receipt display
     } catch (error) {
-      console.error('Repayment failed:', error);
-      toast.error(error.response?.data?.message || 'Repayment failed');
+      const parsed = parseApiError(error);
+      if (!parsed.isFinancialUnknown) {
+        idempotencyKeyRef.current = null;
+      }
+      setSubmitError(parsed);
+      toast.error(formatErrorMessage(parsed, 'Repayment failed'));
     } finally {
       setSubmitting(false);
     }
@@ -232,6 +251,15 @@ const LoanRepayment = () => {
         title="Loan Repayment"
         subtitle="Process loan repayments and settlements"
       />
+
+      {submitError && (
+        <InlineErrorAlert
+          error={submitError}
+          className="mb-4"
+          verifyLabel="Refresh Loan Summary"
+          onVerifyStatus={() => selectedLoan && handleSelectLoan(selectedLoan)}
+        />
+      )}
 
       {!showReceipt ? (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">

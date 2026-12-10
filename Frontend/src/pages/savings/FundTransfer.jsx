@@ -1,7 +1,7 @@
 import { useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
-import { toast } from 'react-hot-toast';
+import { toast } from 'react-toastify';
 import {
   ArrowRightLeft, Search, User, Building, DollarSign,
   CheckCircle, AlertCircle, Printer, FileText
@@ -9,8 +9,10 @@ import {
 import PageHeader from '../../components/common/PageHeader';
 import Card from '../../components/common/Card';
 import Button from '../../components/common/Button';
+import InlineErrorAlert from '../../components/errors/InlineErrorAlert';
 import { useAuth } from '../../hooks/useAuth';
 import { formatKES, formatDateTime } from '../../utils/format';
+import { createIdempotencyKey, formatErrorMessage, parseApiError } from '../../utils/apiError';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1';
 
@@ -18,6 +20,8 @@ const FundTransfer = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
   const receiptRef = useRef(null);
+  const idempotencyKeyRef = useRef(null);
+  const [submitError, setSubmitError] = useState(null);
 
   // Search states
   const [senderSearch, setSenderSearch] = useState('');
@@ -148,7 +152,12 @@ const FundTransfer = () => {
       return;
     }
 
+    if (submitting) return;
     setSubmitting(true);
+    setSubmitError(null);
+    if (!idempotencyKeyRef.current) {
+      idempotencyKeyRef.current = createIdempotencyKey('TRF');
+    }
 
     try {
       const token = localStorage.getItem('accessToken');
@@ -160,9 +169,15 @@ const FundTransfer = () => {
           amount: amount,
           description: transferData.description || `Transfer from ${selectedSenderAccount.accountNumber} to ${selectedReceiverAccount.accountNumber}`
         },
-        { headers: { Authorization: `Bearer ${token}` } }
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Idempotency-Key': idempotencyKeyRef.current,
+          },
+        }
       );
 
+      idempotencyKeyRef.current = null;
       toast.success('Transfer completed successfully!');
 
       setTransferResult({
@@ -192,8 +207,12 @@ const FundTransfer = () => {
 
       setShowReceipt(true);
     } catch (error) {
-      console.error('Transfer failed:', error);
-      toast.error(error.response?.data?.message || 'Transfer failed');
+      const parsed = parseApiError(error);
+      if (!parsed.isFinancialUnknown) {
+        idempotencyKeyRef.current = null;
+      }
+      setSubmitError(parsed);
+      toast.error(formatErrorMessage(parsed, 'Transfer failed'));
     } finally {
       setSubmitting(false);
     }
@@ -295,6 +314,15 @@ const FundTransfer = () => {
         title="Fund Transfer"
         subtitle="Transfer funds between savings accounts"
       />
+
+      {submitError && (
+        <InlineErrorAlert
+          error={submitError}
+          className="mb-4"
+          verifyLabel="Refresh Sender Accounts"
+          onVerifyStatus={() => selectedSender && handleSelectMember(selectedSender, 'sender')}
+        />
+      )}
 
       {!showReceipt ? (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">

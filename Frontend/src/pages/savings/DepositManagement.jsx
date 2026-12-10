@@ -1,7 +1,7 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
-import { toast } from 'react-hot-toast';
+import { toast } from 'react-toastify';
 import {
   Wallet, Search, DollarSign, Smartphone, Building,
   TrendingUp, FileText, Printer, CheckCircle, AlertCircle, User
@@ -9,8 +9,10 @@ import {
 import PageHeader from '../../components/common/PageHeader';
 import Card from '../../components/common/Card';
 import Button from '../../components/common/Button';
+import InlineErrorAlert from '../../components/errors/InlineErrorAlert';
 import { useAuth } from '../../hooks/useAuth';
 import { formatKES, formatDateTime, formatDate } from '../../utils/format';
+import { createIdempotencyKey, formatErrorMessage, parseApiError } from '../../utils/apiError';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1';
 
@@ -18,6 +20,8 @@ const DepositManagement = () => {
   const { user } = useAuth();
   const navigate = useNavigate();
   const receiptRef = useRef(null);
+  const idempotencyKeyRef = useRef(null);
+  const [submitError, setSubmitError] = useState(null);
 
   // Member search
   const [searchQuery, setSearchQuery] = useState('');
@@ -131,7 +135,12 @@ const DepositManagement = () => {
       return;
     }
 
+    if (submitting) return;
     setSubmitting(true);
+    setSubmitError(null);
+    if (!idempotencyKeyRef.current) {
+      idempotencyKeyRef.current = createIdempotencyKey('DEPMGMT');
+    }
 
     try {
       const token = localStorage.getItem('accessToken');
@@ -144,9 +153,15 @@ const DepositManagement = () => {
           externalReference: depositData.externalReference || null,
           description: depositData.description || `${depositData.paymentMethod} deposit`
         },
-        { headers: { Authorization: `Bearer ${token}` } }
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Idempotency-Key': idempotencyKeyRef.current,
+          },
+        }
       );
 
+      idempotencyKeyRef.current = null;
       toast.success('Deposit processed successfully!');
 
       // Load receipt
@@ -166,8 +181,12 @@ const DepositManagement = () => {
       setSelectedAccount(updatedAccount);
       setAccounts(accounts.map(acc => acc.id === updatedAccount.id ? updatedAccount : acc));
     } catch (error) {
-      console.error('Deposit failed:', error);
-      toast.error(error.response?.data?.message || 'Deposit failed');
+      const parsed = parseApiError(error);
+      if (!parsed.isFinancialUnknown) {
+        idempotencyKeyRef.current = null;
+      }
+      setSubmitError(parsed);
+      toast.error(formatErrorMessage(parsed, 'Deposit failed'));
     } finally {
       setSubmitting(false);
     }
@@ -280,7 +299,16 @@ const DepositManagement = () => {
       />
 
       {!showReceipt ? (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+        <>
+          {submitError && (
+            <InlineErrorAlert
+              error={submitError}
+              className="mb-4"
+              verifyLabel="Refresh Member Accounts"
+              onVerifyStatus={() => selectedMember && handleSelectMember(selectedMember)}
+            />
+          )}
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {/* Member Search */}
           <Card>
             <div className="p-4 sm:p-6 border-b border-ink-200 dark:border-ink-700">
@@ -539,6 +567,7 @@ const DepositManagement = () => {
             </div>
           </Card>
         </div>
+        </>
       ) : (
         /* Receipt View */
         <Card className="max-w-3xl mx-auto">

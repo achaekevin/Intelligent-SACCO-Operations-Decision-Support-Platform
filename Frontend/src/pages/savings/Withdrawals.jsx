@@ -1,8 +1,8 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import { useForm } from 'react-hook-form'
 import { yupResolver } from '@hookform/resolvers/yup'
 import * as yup from 'yup'
-import { toast } from 'react-hot-toast'
+import { toast } from 'react-toastify'
 import axios from 'axios'
 import { ArrowUpCircle, AlertTriangle } from 'lucide-react'
 import PageHeader from '../../components/common/PageHeader'
@@ -11,7 +11,9 @@ import { FormField, TextInput, SelectInput } from '../../components/forms/FormFi
 import Button from '../../components/common/Button'
 import DataTable from '../../components/tables/DataTable'
 import Badge from '../../components/common/Badge'
+import InlineErrorAlert from '../../components/errors/InlineErrorAlert'
 import { formatKES, formatDate } from '../../utils/format'
+import { applyServerValidationErrors, createIdempotencyKey, formatErrorMessage } from '../../utils/apiError'
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1'
 
@@ -29,14 +31,20 @@ const Withdrawals = () => {
   const [loadingTransactions, setLoadingTransactions] = useState(true)
   const [searchMember, setSearchMember] = useState('')
   const [filteredAccounts, setFilteredAccounts] = useState([])
+  const [submitError, setSubmitError] = useState(null)
+  const idempotencyKeyRef = useRef(null)
 
-  const { register, handleSubmit, formState: { errors, isSubmitting }, reset, watch } = useForm({
+  const { register, handleSubmit, setError, formState: { errors, isSubmitting }, reset, watch } = useForm({
     resolver: yupResolver(schema),
   })
 
   const selectedAccountId = watch('accountId')
   const withdrawAmount = watch('amount')
   const selectedAccount = accounts.find(acc => acc.id === selectedAccountId)
+
+  useEffect(() => {
+    idempotencyKeyRef.current = null
+  }, [selectedAccountId, withdrawAmount])
 
   useEffect(() => {
     fetchAccounts()
@@ -87,13 +95,23 @@ const Withdrawals = () => {
   }
 
   const onSubmit = async (data) => {
+    setSubmitError(null)
+    if (!idempotencyKeyRef.current) {
+      idempotencyKeyRef.current = createIdempotencyKey('WDR')
+    }
     try {
       const token = localStorage.getItem('accessToken')
       const res = await axios.post(
         `${API_URL}/savings/withdraw`,
         data,
-        { headers: { Authorization: `Bearer ${token}` } }
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Idempotency-Key': idempotencyKeyRef.current,
+          },
+        }
       )
+      idempotencyKeyRef.current = null
       if (res.status === 202 || res.data?.requiresApproval || res.data?.data?.requiresApproval) {
         toast.info(res.data?.message || 'Withdrawal exceeds threshold and was queued for Manager approval!')
       } else {
@@ -104,7 +122,12 @@ const Withdrawals = () => {
       fetchAccounts()
       fetchRecentTransactions()
     } catch (error) {
-      toast.error(error.response?.data?.message || 'Failed to process withdrawal')
+      const parsed = applyServerValidationErrors(error, setError)
+      if (!parsed.isFinancialUnknown) {
+        idempotencyKeyRef.current = null
+      }
+      setSubmitError(parsed)
+      toast.error(formatErrorMessage(parsed, 'Failed to process withdrawal'))
     }
   }
 
@@ -173,6 +196,15 @@ const Withdrawals = () => {
             <ArrowUpCircle className="text-red-600" size={20} />
             Process Withdrawal
           </h3>
+
+          {submitError && (
+            <InlineErrorAlert
+              error={submitError}
+              className="mb-4"
+              verifyLabel="Check Recent Withdrawals"
+              onVerifyStatus={() => { fetchAccounts(); fetchRecentTransactions(); }}
+            />
+          )}
 
           <form onSubmit={handleSubmit(onSubmit)} className="space-y-4">
             {/* Member/Account Search */}

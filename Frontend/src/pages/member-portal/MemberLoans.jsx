@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useRef } from 'react'
 import axios from 'axios'
 import { toast } from 'react-toastify'
 import { Plus, Eye, Check, X, ShieldCheck, CheckCircle2, Clock, AlertCircle, FileCheck2 } from 'lucide-react'
@@ -7,7 +7,9 @@ import Card from '../../components/common/Card'
 import Badge from '../../components/common/Badge'
 import Button from '../../components/common/Button'
 import LoanDocumentChecklist from '../../components/loans/LoanDocumentChecklist'
+import InlineErrorAlert from '../../components/errors/InlineErrorAlert'
 import { formatKES, formatDate } from '../../utils/format'
+import { createIdempotencyKey, formatErrorMessage, parseApiError } from '../../utils/apiError'
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1'
 const authHeader = () => ({ headers: { Authorization: `Bearer ${localStorage.getItem('accessToken')}` } })
@@ -100,9 +102,13 @@ const MemberLoans = () => {
   const [selectedLoanId, setSelectedLoanId] = useState(null)
   const [scheduleData, setScheduleData] = useState(null)
   const [form, setForm] = useState({ loanProductId: '', principalAmount: '', termMonths: 12, purpose: '' })
+  const [submitting, setSubmitting] = useState(false)
+  const [loadError, setLoadError] = useState(null)
+  const idempotencyKeyRef = useRef(null)
 
   const loadAll = async () => {
     setLoading(true)
+    setLoadError(null)
     try {
       const [lRes, pRes, gRes] = await Promise.all([
         axios.get(`${API_URL}/loans/my?limit=50`, authHeader()),
@@ -120,8 +126,10 @@ const MemberLoans = () => {
         setForm((f) => ({ ...f, loanProductId: prods[0].id }))
       }
       setGuarantors(gRes.data?.data || [])
-    } catch {
-      toast.error('Failed to load your loan portfolio')
+    } catch (err) {
+      const parsed = parseApiError(err)
+      setLoadError(parsed)
+      toast.error(formatErrorMessage(parsed, 'Failed to load your loan portfolio'))
     } finally {
       setLoading(false)
     }
@@ -133,6 +141,11 @@ const MemberLoans = () => {
 
   const submitApplication = async (e) => {
     e.preventDefault()
+    if (submitting) return
+    setSubmitting(true)
+    if (!idempotencyKeyRef.current) {
+      idempotencyKeyRef.current = createIdempotencyKey('MEMLOAN')
+    }
     try {
       const res = await axios.post(`${API_URL}/loans/apply`, {
         loanProductId: form.loanProductId || products[0]?.id,
@@ -141,14 +154,24 @@ const MemberLoans = () => {
         purpose: form.purpose,
         disbursementMethod: 'account_credit',
         intakeChannel: 'MEMBER_PORTAL',
-      }, authHeader())
+      }, {
+        headers: {
+          ...authHeader().headers,
+          'Idempotency-Key': idempotencyKeyRef.current,
+        },
+      })
+      idempotencyKeyRef.current = null
       toast.success('Loan application submitted. Upload your required documents below.')
       setShowApply(false)
       setForm({ ...form, principalAmount: '', purpose: '' })
       if (res.data?.data?.id) setSelectedLoanId(res.data.data.id)
       loadAll()
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Could not submit loan application')
+      const parsed = parseApiError(err)
+      if (!parsed.isFinancialUnknown) idempotencyKeyRef.current = null
+      toast.error(formatErrorMessage(parsed, 'Could not submit loan application'))
+    } finally {
+      setSubmitting(false)
     }
   }
 
@@ -178,6 +201,7 @@ const MemberLoans = () => {
         subtitle="Apply for loans, inspect repayment schedules, and manage guarantor invitations"
         actions={<Button icon={Plus} onClick={() => setShowApply((s) => !s)}>{showApply ? 'Cancel Application' : 'Apply for a Loan'}</Button>}
       />
+      {loadError && <InlineErrorAlert error={loadError} onRetry={loadAll} />}
 
       {showApply && (
         <Card title="Personal Loan Application">

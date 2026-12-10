@@ -22,6 +22,7 @@ import {
 import Button from '../../components/common/Button'
 import axios from 'axios'
 import { logout } from '../../redux/slices/authSlice'
+import { formatErrorMessage } from '../../utils/apiError'
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1'
 
@@ -138,7 +139,7 @@ const MemberRegister = () => {
         ? 'Unable to connect to the server. Please verify the service is running and try again.'
         : firstDetail && respData?.message === 'Validation failed'
           ? firstDetail
-          : respData?.message || 'Registration failed. Please check your details and try again.'
+          : formatErrorMessage(err, 'Registration failed. Please check your details and try again.')
 
       setSubmitError(message)
       toast.error(message)

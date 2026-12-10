@@ -9,7 +9,9 @@ import { Check } from 'lucide-react'
 import PageHeader from '../../components/common/PageHeader'
 import { FormField, TextInput, SelectInput } from '../../components/forms/FormField'
 import Button from '../../components/common/Button'
+import InlineErrorAlert from '../../components/errors/InlineErrorAlert'
 import { formatKES, classNames } from '../../utils/format'
+import { applyServerValidationErrors, createIdempotencyKey, formatErrorMessage, parseApiError } from '../../utils/apiError'
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1'
 const authHeader = () => ({ headers: { Authorization: `Bearer ${localStorage.getItem('accessToken')}` } })
@@ -31,6 +33,7 @@ const LoanApplication = () => {
   const [step, setStep] = useState(0)
   const [members, setMembers] = useState([])
   const [products, setProducts] = useState([])
+  const [submitError, setSubmitError] = useState(null)
 
   useEffect(() => {
     Promise.all([
@@ -41,10 +44,14 @@ const LoanApplication = () => {
         setMembers(mRes.data?.data || [])
         setProducts(pRes.data?.data || [])
       })
-      .catch(() => toast.error('Failed to load members or loan products'))
+      .catch((err) => {
+        const parsed = parseApiError(err)
+        setSubmitError(parsed)
+        toast.error(formatErrorMessage(parsed, 'Failed to load members or loan products'))
+      })
   }, [])
 
-  const { register, handleSubmit, watch, trigger, formState: { errors, isSubmitting } } = useForm({
+  const { register, handleSubmit, watch, trigger, setError, formState: { errors, isSubmitting } } = useForm({
     resolver: yupResolver(schema),
     defaultValues: { termMonths: 12 },
   })
@@ -71,7 +78,12 @@ const LoanApplication = () => {
   }
 
   const onSubmit = async (data) => {
+    setSubmitError(null)
     try {
+      const idemHeaders = {
+        ...authHeader().headers,
+        'Idempotency-Key': createIdempotencyKey('LOANAPP'),
+      }
       const res = await axios.post(`${API_URL}/loans/apply`, {
         memberId: data.memberId,
         loanProductId: data.loanProductId,
@@ -80,26 +92,35 @@ const LoanApplication = () => {
         purpose: data.purpose,
         disbursementMethod: 'account_credit',
         intakeChannel: 'STAFF_ASSISTED',
-      }, authHeader())
+      }, { headers: idemHeaders })
 
       const createdLoan = res.data?.data
       if (data.guarantor1 && createdLoan?.id) {
-        await axios.post(`${API_URL}/loans/${createdLoan.applicationId || createdLoan.id}/guarantors`, {
-          memberId: data.guarantor1,
-          amountGuaranteed: Number(data.guarantor1Amount || Math.round(Number(data.principalAmount) * 0.5)),
-        }, authHeader()).catch(() => {})
+        try {
+          await axios.post(`${API_URL}/loans/${createdLoan.applicationId || createdLoan.id}/guarantors`, {
+            memberId: data.guarantor1,
+            amountGuaranteed: Number(data.guarantor1Amount || Math.round(Number(data.principalAmount) * 0.5)),
+          }, authHeader())
+        } catch (guarantorErr) {
+          toast.warning(
+            formatErrorMessage(guarantorErr, 'Loan submitted, but primary guarantor could not be attached. Add the guarantor on the loan detail screen.')
+          )
+        }
       }
 
       toast.success(`Loan application ${createdLoan?.loanNumber || ''} submitted`)
       navigate(`/loans/${createdLoan?.id || ''}`)
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to submit loan application')
+      const parsed = applyServerValidationErrors(err, setError)
+      setSubmitError(parsed)
+      toast.error(formatErrorMessage(parsed, 'Failed to submit loan application'))
     }
   }
 
   return (
     <div className="max-w-3xl">
       <PageHeader title="Register Loan Application" subtitle="Submit borrower application for appraisal and approval" />
+      {submitError && <InlineErrorAlert error={submitError} className="mb-4" />}
 
       <div className="flex items-center gap-2 mb-6">
         {STEPS.map((label, i) => (

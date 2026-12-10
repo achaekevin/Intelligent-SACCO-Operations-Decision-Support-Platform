@@ -9,8 +9,10 @@ import Card from '../../components/common/Card'
 import Button from '../../components/common/Button'
 import EmptyState from '../../components/common/EmptyState'
 import LoanDocumentChecklist from '../../components/loans/LoanDocumentChecklist'
+import InlineErrorAlert from '../../components/errors/InlineErrorAlert'
 import { useAuth } from '../../hooks/useAuth'
 import { formatKES, formatDate } from '../../utils/format'
+import { createIdempotencyKey, formatErrorMessage, parseApiError } from '../../utils/apiError'
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1'
 const authHeader = () => ({ headers: { Authorization: `Bearer ${localStorage.getItem('accessToken')}` } })
@@ -30,6 +32,8 @@ const LoanDetail = () => {
   const [schedule, setSchedule] = useState([])
   const [report, setReport] = useState(null)
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState(null)
+  const [actionBusy, setActionBusy] = useState(false)
   const [tab, setTab] = useState('schedule')
 
   const [appraisalForm, setAppraisalForm] = useState({
@@ -47,6 +51,7 @@ const LoanDetail = () => {
 
   const loadAll = async () => {
     setLoading(true)
+    setLoadError(null)
     try {
       const [lRes, sRes, rRes] = await Promise.all([
         axios.get(`${API_URL}/loans/${id}`, authHeader()),
@@ -56,7 +61,8 @@ const LoanDetail = () => {
       setLoan(lRes.data?.data || null)
       setSchedule(sRes.data?.data?.schedule || [])
       setReport(rRes.data?.data || null)
-    } catch {
+    } catch (err) {
+      setLoadError(parseApiError(err))
       setLoan(null)
     } finally {
       setLoading(false)
@@ -68,6 +74,7 @@ const LoanDetail = () => {
   }, [id])
 
   if (loading) return <div className="p-6 text-sm text-[#746C64]">Loading loan workspace...</div>
+  if (loadError) return <div className="space-y-4"><button onClick={() => navigate('/loans')} className="flex items-center gap-1.5 text-sm text-[#746C64] hover:text-[#493326]"><ArrowLeft size={15} /> Back to loans</button><InlineErrorAlert error={loadError} onRetry={loadAll} /></div>
   if (!loan) return <EmptyState title="Loan not found" />
 
   const appTargetId = loan.applicationId || loan.id
@@ -88,6 +95,8 @@ const LoanDetail = () => {
   }
 
   const handleDecision = async (action) => {
+    if (actionBusy) return
+    setActionBusy(true)
     try {
       if (action === 'approve') {
         await axios.patch(`${API_URL}/loans/${appTargetId}/approve`, { notes: 'Approved after credit appraisal review' }, authHeader())
@@ -101,12 +110,19 @@ const LoanDetail = () => {
         await axios.patch(`${API_URL}/loans/${appTargetId}/disburse`, {
           disbursementMethod: 'account_credit',
           disbursementReference: `DISB-${Date.now()}`,
-        }, authHeader())
+        }, {
+          headers: {
+            ...authHeader().headers,
+            'Idempotency-Key': createIdempotencyKey(`DISB-${loan.id.slice(0, 8)}`),
+          },
+        })
         toast.success('Loan disbursed & repayment schedule generated')
       }
       loadAll()
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Action blocked by workflow or Maker-Checker guard')
+      toast.error(formatErrorMessage(err, 'Action blocked by workflow or Maker-Checker guard'))
+    } finally {
+      setActionBusy(false)
     }
   }
 
