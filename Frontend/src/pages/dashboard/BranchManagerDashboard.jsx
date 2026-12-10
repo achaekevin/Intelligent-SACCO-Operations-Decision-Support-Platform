@@ -4,7 +4,7 @@ import axios from 'axios';
 import { toast } from 'react-toastify';
 import {
   Users, DollarSign, Award, UserCheck, HandCoins,
-  Building2, ShieldAlert, MessageSquareWarning, CalendarCheck,
+  Building2, ShieldAlert, MessageSquareWarning, CalendarCheck, ArrowUpRight,
 } from 'lucide-react';
 import { formatKES } from '../../utils/format';
 import { ROLE_LABELS } from '../../constants/roles';
@@ -61,6 +61,49 @@ export default function BranchManagerDashboard() {
     loadData();
   }, [loadData]);
 
+  const kpiCards = [
+    {
+      label: 'Branch Active Members',
+      value: loading ? '—' : Number(branchKPIs.activeMembers || 0).toLocaleString(),
+      subtext: `Total registered: ${Number(branchKPIs.totalMembers || 0).toLocaleString()}`,
+      icon: Users,
+      iconClass: 'text-[#493326] dark:text-[#D7BE9D]',
+      to: '/members',
+    },
+    {
+      label: 'Branch Savings Balance',
+      value: loading ? '—' : formatKES(branchKPIs.totalSavings || 0),
+      subtext: 'Active savings accounts',
+      icon: DollarSign,
+      iconClass: 'text-[#79563F] dark:text-[#D7BE9D]',
+      to: '/savings',
+    },
+    {
+      label: 'Active Loans',
+      value: loading ? '—' : Number(branchKPIs.activeLoans || 0).toLocaleString(),
+      subtext: 'Disbursed facilities',
+      icon: HandCoins,
+      iconClass: 'text-[#52677A] dark:text-[#93B4D1]',
+      to: '/loans',
+    },
+    {
+      label: 'Loan Recovery Rate',
+      value: loading ? '—' : `${Number(branchKPIs.recoveryRate || 0)}%`,
+      subtext: 'Based on recorded repayments',
+      icon: Award,
+      iconClass: 'text-[#287A52] dark:text-[#4ADE80]',
+      to: '/reports',
+    },
+  ];
+
+  const dailySummaryCards = [
+    { label: 'Deposits Today', value: formatKES(overview.dailySummary?.depositsToday || 0), to: '/transactions' },
+    { label: 'Withdrawals Today', value: formatKES(overview.dailySummary?.withdrawalsToday || 0), to: '/transactions' },
+    { label: 'Loan Repayments', value: formatKES(overview.dailySummary?.repaymentsToday || 0), to: '/loans' },
+    { label: 'Disbursements', value: formatKES(overview.dailySummary?.disbursementsToday || 0), to: '/loans' },
+    { label: 'New Members', value: Number(overview.dailySummary?.newMembersToday || 0), to: '/members' },
+  ];
+
   return (
     <div className="max-w-7xl mx-auto space-y-6">
       {/* Header Banner */}
@@ -92,51 +135,31 @@ export default function BranchManagerDashboard() {
       {/* KPI Cards */}
       {loadError && <InlineErrorAlert error={loadError} onRetry={loadData} />}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <div className="bg-white dark:bg-ink-800 p-5 rounded-2xl border border-[#E8E1D8] dark:border-ink-700 shadow-card space-y-1">
-          <div className="flex justify-between items-center text-xs text-[#746C64] dark:text-ink-300 font-semibold uppercase tracking-wide">
-            <span>Branch Active Members</span>
-            <Users className="w-4 h-4 text-[#493326] dark:text-[#D7BE9D]" />
-          </div>
-          <p className="text-2xl font-display font-bold text-[#292521] dark:text-ivory tabular-nums">
-            {loading ? '—' : Number(branchKPIs.activeMembers || 0).toLocaleString()}
-          </p>
-          <p className="text-xs text-[#746C64] dark:text-ink-300 font-medium tabular-nums">
-            Total registered: {Number(branchKPIs.totalMembers || 0).toLocaleString()}
-          </p>
-        </div>
-
-        <div className="bg-white dark:bg-ink-800 p-5 rounded-2xl border border-[#E8E1D8] dark:border-ink-700 shadow-card space-y-1">
-          <div className="flex justify-between items-center text-xs text-[#746C64] dark:text-ink-300 font-semibold uppercase tracking-wide">
-            <span>Branch Savings Balance</span>
-            <DollarSign className="w-4 h-4 text-[#79563F] dark:text-[#D7BE9D]" />
-          </div>
-          <p className="text-2xl font-display font-bold text-[#292521] dark:text-ivory tabular-nums">
-            {loading ? '—' : formatKES(branchKPIs.totalSavings || 0)}
-          </p>
-          <p className="text-xs text-[#746C64] dark:text-ink-300 font-medium">Active savings accounts</p>
-        </div>
-
-        <div className="bg-white dark:bg-ink-800 p-5 rounded-2xl border border-[#E8E1D8] dark:border-ink-700 shadow-card space-y-1">
-          <div className="flex justify-between items-center text-xs text-[#746C64] dark:text-ink-300 font-semibold uppercase tracking-wide">
-            <span>Active Loans</span>
-            <HandCoins className="w-4 h-4 text-[#52677A] dark:text-[#93B4D1]" />
-          </div>
-          <p className="text-2xl font-display font-bold text-[#292521] dark:text-ivory tabular-nums">
-            {loading ? '—' : Number(branchKPIs.activeLoans || 0).toLocaleString()}
-          </p>
-          <p className="text-xs text-[#746C64] dark:text-ink-300 font-medium">Disbursed facilities</p>
-        </div>
-
-        <div className="bg-white dark:bg-ink-800 p-5 rounded-2xl border border-[#E8E1D8] dark:border-ink-700 shadow-card space-y-1">
-          <div className="flex justify-between items-center text-xs text-[#746C64] dark:text-ink-300 font-semibold uppercase tracking-wide">
-            <span>Loan Recovery Rate</span>
-            <Award className="w-4 h-4 text-[#287A52] dark:text-[#4ADE80]" />
-          </div>
-          <p className="text-2xl font-display font-bold text-[#292521] dark:text-ivory tabular-nums">
-            {loading ? '—' : `${Number(branchKPIs.recoveryRate || 0)}%`}
-          </p>
-          <p className="text-xs text-[#746C64] dark:text-ink-300 font-medium">Based on recorded repayments</p>
-        </div>
+        {kpiCards.map((card) => {
+          const CardIcon = card.icon;
+          return (
+            <button
+              key={card.label}
+              type="button"
+              onClick={() => navigate(card.to)}
+              className="group bg-white dark:bg-ink-800 p-5 rounded-2xl border border-[#E8E1D8] dark:border-ink-700 hover:border-[#79563F] dark:hover:border-[#D7BE9D] hover:shadow-card-hover focus:outline-none focus:ring-2 focus:ring-[#79563F] shadow-card space-y-1 text-left transition-all cursor-pointer"
+            >
+              <div className="flex justify-between items-center text-xs text-[#746C64] dark:text-ink-300 font-semibold uppercase tracking-wide">
+                <span>{card.label}</span>
+                <span className="flex items-center gap-1">
+                  <CardIcon className={`w-4 h-4 ${card.iconClass}`} />
+                  <ArrowUpRight className="w-3.5 h-3.5 opacity-0 group-hover:opacity-100 transition-opacity text-[#79563F] dark:text-[#D7BE9D]" />
+                </span>
+              </div>
+              <p className="text-2xl font-display font-bold text-[#292521] dark:text-ivory tabular-nums">
+                {card.value}
+              </p>
+              <p className="text-xs text-[#746C64] dark:text-ink-300 font-medium tabular-nums">
+                {card.subtext}
+              </p>
+            </button>
+          );
+        })}
       </div>
 
       {/* Operational Risk & Daily Summary Row */}
@@ -149,26 +172,17 @@ export default function BranchManagerDashboard() {
             <span className="text-xs font-mono text-[#746C64] dark:text-ink-300">{overview.dailySummary?.date || 'Today'}</span>
           </div>
           <div className="grid grid-cols-2 sm:grid-cols-3 gap-3 text-sm">
-            <div className="p-3 rounded-xl bg-[#FAF7F1] dark:bg-ink-900/60 border border-[#E8E1D8] dark:border-ink-700">
-              <p className="text-xs text-[#746C64] dark:text-ink-300 font-semibold">Deposits Today</p>
-              <p className="text-base font-display font-bold text-[#292521] dark:text-ivory mt-1 tabular-nums">{formatKES(overview.dailySummary?.depositsToday || 0)}</p>
-            </div>
-            <div className="p-3 rounded-xl bg-[#FAF7F1] dark:bg-ink-900/60 border border-[#E8E1D8] dark:border-ink-700">
-              <p className="text-xs text-[#746C64] dark:text-ink-300 font-semibold">Withdrawals Today</p>
-              <p className="text-base font-display font-bold text-[#292521] dark:text-ivory mt-1 tabular-nums">{formatKES(overview.dailySummary?.withdrawalsToday || 0)}</p>
-            </div>
-            <div className="p-3 rounded-xl bg-[#FAF7F1] dark:bg-ink-900/60 border border-[#E8E1D8] dark:border-ink-700">
-              <p className="text-xs text-[#746C64] dark:text-ink-300 font-semibold">Loan Repayments</p>
-              <p className="text-base font-display font-bold text-[#292521] dark:text-ivory mt-1 tabular-nums">{formatKES(overview.dailySummary?.repaymentsToday || 0)}</p>
-            </div>
-            <div className="p-3 rounded-xl bg-[#FAF7F1] dark:bg-ink-900/60 border border-[#E8E1D8] dark:border-ink-700">
-              <p className="text-xs text-[#746C64] dark:text-ink-300 font-semibold">Disbursements</p>
-              <p className="text-base font-display font-bold text-[#292521] dark:text-ivory mt-1 tabular-nums">{formatKES(overview.dailySummary?.disbursementsToday || 0)}</p>
-            </div>
-            <div className="p-3 rounded-xl bg-[#FAF7F1] dark:bg-ink-900/60 border border-[#E8E1D8] dark:border-ink-700">
-              <p className="text-xs text-[#746C64] dark:text-ink-300 font-semibold">New Members</p>
-              <p className="text-base font-display font-bold text-[#292521] dark:text-ivory mt-1 tabular-nums">{Number(overview.dailySummary?.newMembersToday || 0)}</p>
-            </div>
+            {dailySummaryCards.map((item) => (
+              <button
+                key={item.label}
+                type="button"
+                onClick={() => navigate(item.to)}
+                className="p-3 text-left rounded-xl bg-[#FAF7F1] dark:bg-ink-900/60 border border-[#E8E1D8] dark:border-ink-700 hover:border-[#79563F] dark:hover:border-[#D7BE9D] focus:outline-none focus:ring-2 focus:ring-[#79563F] transition-colors cursor-pointer"
+              >
+                <p className="text-xs text-[#746C64] dark:text-ink-300 font-semibold">{item.label}</p>
+                <p className="text-base font-display font-bold text-[#292521] dark:text-ivory mt-1 tabular-nums">{item.value}</p>
+              </button>
+            ))}
           </div>
         </div>
 
@@ -182,22 +196,22 @@ export default function BranchManagerDashboard() {
             </button>
           </div>
           <div className="grid grid-cols-2 gap-3 text-sm">
-            <button onClick={() => navigate('/enterprise/approvals')} className="p-3 text-left rounded-xl bg-[#FAF7F1] dark:bg-ink-900/60 border border-[#E8E1D8] dark:border-ink-700 hover:border-[#79563F] dark:hover:border-[#D7BE9D] transition-colors">
+            <button type="button" onClick={() => navigate('/enterprise/approvals')} className="p-3 text-left rounded-xl bg-[#FAF7F1] dark:bg-ink-900/60 border border-[#E8E1D8] dark:border-ink-700 hover:border-[#79563F] dark:hover:border-[#D7BE9D] transition-colors cursor-pointer">
               <p className="text-xs text-[#746C64] dark:text-ink-300 font-semibold">Pending Authorizations</p>
               <p className="text-xl font-display font-bold text-[#292521] dark:text-ivory mt-1 tabular-nums">{overview.operationalRisks?.pendingApprovalsCount || 0}</p>
             </button>
-            <button onClick={() => navigate('/operations/complaints')} className="p-3 text-left rounded-xl bg-[#FAF7F1] dark:bg-ink-900/60 border border-[#E8E1D8] dark:border-ink-700 hover:border-[#79563F] dark:hover:border-[#D7BE9D] transition-colors">
+            <button type="button" onClick={() => navigate('/operations/complaints')} className="p-3 text-left rounded-xl bg-[#FAF7F1] dark:bg-ink-900/60 border border-[#E8E1D8] dark:border-ink-700 hover:border-[#79563F] dark:hover:border-[#D7BE9D] transition-colors cursor-pointer">
               <p className="text-xs text-[#746C64] dark:text-ink-300 font-semibold flex items-center gap-1"><MessageSquareWarning className="w-3.5 h-3.5" /> Open Complaints</p>
               <p className="text-xl font-display font-bold text-[#292521] dark:text-ivory mt-1 tabular-nums">{overview.operationalRisks?.openTicketsCount || 0}</p>
             </button>
-            <div className="p-3 rounded-xl bg-[#FAF7F1] dark:bg-ink-900/60 border border-[#E8E1D8] dark:border-ink-700">
+            <button type="button" onClick={() => navigate('/enterprise/approvals')} className="p-3 text-left rounded-xl bg-[#FAF7F1] dark:bg-ink-900/60 border border-[#E8E1D8] dark:border-ink-700 hover:border-[#79563F] dark:hover:border-[#D7BE9D] transition-colors cursor-pointer">
               <p className="text-xs text-[#746C64] dark:text-ink-300 font-semibold">High-Value / Reversal Queue</p>
               <p className="text-xl font-display font-bold text-[#292521] dark:text-ivory mt-1 tabular-nums">{overview.operationalRisks?.highValueQueueCount || 0}</p>
-            </div>
-            <div className="p-3 rounded-xl bg-[#FAF7F1] dark:bg-ink-900/60 border border-[#E8E1D8] dark:border-ink-700">
+            </button>
+            <button type="button" onClick={() => navigate('/loans')} className="p-3 text-left rounded-xl bg-[#FAF7F1] dark:bg-ink-900/60 border border-[#E8E1D8] dark:border-ink-700 hover:border-[#79563F] dark:hover:border-[#D7BE9D] transition-colors cursor-pointer">
               <p className="text-xs text-[#746C64] dark:text-ink-300 font-semibold">Overdue Loan Facilities</p>
               <p className="text-xl font-display font-bold text-[#B42318] dark:text-[#FCA5A5] mt-1 tabular-nums">{overview.operationalRisks?.loansWithOverdueInstallments || 0}</p>
-            </div>
+            </button>
           </div>
         </div>
       </div>
