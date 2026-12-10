@@ -1,10 +1,36 @@
 import Joi from 'joi';
+import {
+  validateKenyanNationalId,
+  validateKenyanKraPin,
+  validateIdentityPair,
+  normalizeKenyanNationalId,
+  normalizeKenyanKraPin,
+} from '../utils/kenyanIdentity.js';
+
+const kenyanNationalIdRule = Joi.string()
+  .trim()
+  .custom((value, helpers) => {
+    const check = validateKenyanNationalId(value);
+    if (!check.valid) return helpers.message(check.message);
+    return check.normalized;
+  })
+  .label('Kenyan National ID');
+
+const kenyanKraPinRule = Joi.string()
+  .trim()
+  .custom((value, helpers) => {
+    const check = validateKenyanKraPin(value);
+    if (!check.valid) return helpers.message(check.message);
+    return check.normalized;
+  })
+  .label('Kenyan KRA PIN');
 
 const applicantDetailsFields = {
   fullName: Joi.string().trim().min(2).max(150).optional().allow('', null),
   phone: Joi.string().trim().max(40).optional().allow('', null),
   email: Joi.string().trim().email().optional().allow('', null),
-  nationalId: Joi.string().trim().min(4).max(30).optional().allow('', null),
+  nationalId: kenyanNationalIdRule.optional().allow('', null),
+  kraPin: kenyanKraPinRule.optional().allow('', null),
   occupationOrBusiness: Joi.string().trim().min(2).max(150).optional().allow('', null),
   monthlyIncome: Joi.number().min(0).max(100000000).optional().allow(null, ''),
   physicalAddress: Joi.string().trim().max(255).optional().allow('', null),
@@ -23,11 +49,21 @@ export const applyLoanSchema = Joi.object({
   disbursementMethod: Joi.string()
     .valid('cash', 'mpesa', 'bank_transfer', 'account_credit')
     .default('account_credit'),
+  nationalId: kenyanNationalIdRule.optional().allow('', null),
+  kraPin: kenyanKraPinRule.optional().allow('', null),
   officerId: Joi.string().uuid().optional().allow(null),
   notes: Joi.string().max(1000).optional().allow('', null),
   intakeChannel: Joi.string().valid('STAFF_ASSISTED', 'MEMBER_PORTAL').optional().allow('', null),
   applicantDetails: Joi.object(applicantDetailsFields).optional(),
   confirmAccuracy: Joi.boolean().optional(),
+}).custom((value, helpers) => {
+  const id = normalizeKenyanNationalId(value.nationalId || value.applicantDetails?.nationalId || '');
+  const pin = normalizeKenyanKraPin(value.kraPin || value.applicantDetails?.kraPin || '');
+  if (id && pin) {
+    const pairCheck = validateIdentityPair(id, pin);
+    if (!pairCheck.valid) return helpers.message(pairCheck.message);
+  }
+  return value;
 });
 
 export const applicantDetailsSchema = Joi.object({

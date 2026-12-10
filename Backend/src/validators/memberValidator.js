@@ -1,8 +1,27 @@
 import Joi from 'joi';
+import { validateKenyanNationalId, validateKenyanKraPin } from '../utils/kenyanIdentity.js';
 
 const kenyanPhone = Joi.string()
   .pattern(/^(\+254|254|0)[7][0-9]{8}$/)
   .messages({ 'string.pattern.base': 'Enter a valid Kenyan phone number e.g. 0712345678' });
+
+const kenyanNationalIdRule = Joi.string()
+  .trim()
+  .custom((value, helpers) => {
+    const check = validateKenyanNationalId(value);
+    if (!check.valid) return helpers.message(check.message);
+    return check.normalized;
+  })
+  .label('National ID');
+
+const kenyanKraPinRule = Joi.string()
+  .trim()
+  .custom((value, helpers) => {
+    const check = validateKenyanKraPin(value);
+    if (!check.valid) return helpers.message(check.message);
+    return check.normalized;
+  })
+  .label('KRA PIN');
 
 export const registerMemberSchema = Joi.object({
   firstName: Joi.string().min(2).max(100).required().label('First name'),
@@ -11,7 +30,8 @@ export const registerMemberSchema = Joi.object({
   email: Joi.string().email().optional().allow('', null).label('Email'),
   phone: kenyanPhone.required().label('Phone number'),
   alternativePhone: kenyanPhone.optional().allow('', null),
-  nationalId: Joi.string().min(7).max(30).required().label('National ID'),
+  nationalId: kenyanNationalIdRule.required(),
+  kraPin: kenyanKraPinRule.optional().allow('', null),
   dateOfBirth: Joi.date().max('now').optional().label('Date of birth'),
   gender: Joi.string().valid('male', 'female', 'other').optional(),
   maritalStatus: Joi.string().valid('single', 'married', 'divorced', 'widowed').optional(),
@@ -79,7 +99,8 @@ export const selfRegisterMemberSchema = Joi.object({
     .pattern(/^(\+254|254|0)[17][0-9]{8}$/)
     .required()
     .messages({ 'string.pattern.base': 'Enter a valid Kenyan phone number e.g. 0712345678' }),
-  nationalId: Joi.string().trim().min(5).max(30).required().label('National ID'),
+  nationalId: kenyanNationalIdRule.required(),
+  kraPin: kenyanKraPinRule.optional().allow('', null),
   dateOfBirth: Joi.date().max('now').required().label('Date of birth'),
   address: Joi.string().trim().min(2).max(500).required().label('Address'),
   password: Joi.string().min(8).max(128).required().label('Password'),
