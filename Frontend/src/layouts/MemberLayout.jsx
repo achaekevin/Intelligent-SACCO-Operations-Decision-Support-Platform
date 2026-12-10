@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useState, useRef, useEffect, useCallback } from 'react'
 import { Outlet, NavLink, useNavigate, useLocation } from 'react-router-dom'
 import { useSelector, useDispatch } from 'react-redux'
 import {
@@ -9,6 +9,7 @@ import { MEMBER_NAV_ITEMS } from '../constants/nav'
 import { toggleTheme, toggleSidebar, toggleMobileSidebar, closeMobileSidebar } from '../redux/slices/uiSlice'
 import { useAuth } from '../hooks/useAuth'
 import { useSessionTimeout } from '../hooks/useSessionTimeout'
+import { useClickOutside } from '../hooks/useClickOutside'
 import { classNames, initials } from '../utils/format'
 import ImaraLogo from '../components/common/ImaraLogo'
 import ErrorBoundary from '../components/errors/ErrorBoundary'
@@ -22,6 +23,19 @@ const MemberLayout = () => {
   const { user, logout } = useAuth()
   const [profileOpen, setProfileOpen] = useState(false)
   const [notifOpen, setNotifOpen] = useState(false)
+  const profileRef = useRef(null)
+  const notifRef = useRef(null)
+
+  const closeProfile = useCallback(() => setProfileOpen(false), [])
+  const closeNotif = useCallback(() => setNotifOpen(false), [])
+
+  useClickOutside(profileRef, profileOpen, closeProfile)
+  useClickOutside(notifRef, notifOpen, closeNotif)
+
+  useEffect(() => {
+    setProfileOpen(false)
+    setNotifOpen(false)
+  }, [location.pathname])
 
   useSessionTimeout()
 
@@ -153,11 +167,13 @@ const MemberLayout = () => {
                 {theme === 'dark' ? <Sun size={19} /> : <Moon size={19} />}
               </button>
 
-              <div className="relative">
+              <div className="relative" ref={notifRef}>
                 <button
+                  type="button"
                   onClick={() => { setNotifOpen((v) => !v); setProfileOpen(false) }}
                   className="relative p-2 rounded-lg text-[#746C64] dark:text-ink-200 hover:bg-[#FAF7F1] dark:hover:bg-ink-700 transition-colors"
                   aria-label="Notifications"
+                  aria-expanded={notifOpen}
                 >
                   <Bell size={19} />
                   {unread > 0 && (
@@ -165,7 +181,7 @@ const MemberLayout = () => {
                   )}
                 </button>
                 {notifOpen && (
-                  <div className="absolute right-0 mt-2 w-80 bg-white dark:bg-ink-800 rounded-xl shadow-card-hover border border-[#E8E1D8] dark:border-ink-700 overflow-hidden">
+                  <div className="absolute right-0 mt-2 w-80 z-50 bg-white dark:bg-ink-800 rounded-xl shadow-card-hover border border-[#E8E1D8] dark:border-ink-700 overflow-hidden">
                     <div className="px-4 py-3 border-b border-[#E8E1D8] dark:border-ink-700 flex items-center justify-between bg-[#FAF7F1] dark:bg-ink-900/40">
                       <span className="font-semibold text-sm text-[#292521] dark:text-ivory">Notifications</span>
                       <span className="text-xs text-[#79563F] dark:text-[#D7BE9D] font-medium">{unread} unread</span>
@@ -192,10 +208,13 @@ const MemberLayout = () => {
                 )}
               </div>
 
-              <div className="relative">
+              <div className="relative" ref={profileRef}>
                 <button
+                  type="button"
                   onClick={() => { setProfileOpen((v) => !v); setNotifOpen(false) }}
                   className="flex items-center gap-2 pl-2 pr-1 py-1 rounded-lg hover:bg-[#FAF7F1] dark:hover:bg-ink-700 transition-colors"
+                  aria-expanded={profileOpen}
+                  aria-haspopup="menu"
                 >
                   <div className="w-8 h-8 rounded-full bg-[#493326] text-[#FAF7F1] flex items-center justify-center text-xs font-semibold">
                     {initials(user?.name || 'M')}
@@ -206,7 +225,7 @@ const MemberLayout = () => {
                   </div>
                 </button>
                 {profileOpen && (
-                  <div className="absolute right-0 mt-2 w-52 bg-white dark:bg-ink-800 rounded-xl shadow-card-hover border border-[#E8E1D8] dark:border-ink-700 overflow-hidden py-1">
+                  <div className="absolute right-0 mt-2 w-52 z-50 bg-white dark:bg-ink-800 rounded-xl shadow-card-hover border border-[#E8E1D8] dark:border-ink-700 overflow-hidden py-1" role="menu">
                     <button
                       onClick={() => { navigate('/portal/profile'); setProfileOpen(false) }}
                       className="w-full flex items-center gap-2 px-4 py-2 text-sm text-[#292521] dark:text-ink-100 hover:bg-[#FAF7F1] dark:hover:bg-ink-700/50"
