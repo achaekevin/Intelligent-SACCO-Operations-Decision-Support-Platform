@@ -40,35 +40,55 @@ export const getProductDocumentChecklist = (product) => {
   const codeOrName = `${product?.code || ''} ${product?.name || ''}`.toUpperCase();
   if (codeOrName.includes('SHB') || codeOrName.includes('SMALLHOLDER') || codeOrName.includes('MICRO')) {
     return [
-      { type: 'NATIONAL_ID', label: 'National ID / KRA PIN Copy', required: true },
-      { type: 'BUSINESS_PERMIT', label: 'Business Permit / Market Receipt / Farming Record', required: true },
-      { type: 'BANK_STATEMENT', label: 'M-Pesa / Sales Cashflow Statement', required: true },
+      { type: 'NATIONAL_ID', label: 'National ID Card Copy (Front / Back)', required: true },
+      { type: 'KRA_PIN', label: 'KRA PIN Certificate / Form', required: true },
+      { type: 'BUSINESS_PERMIT', label: 'Business Permit / Market Receipt (Optional)', required: false },
     ];
   }
   if (codeOrName.includes('EMG') || codeOrName.includes('EMERGENCY')) {
     return [
-      { type: 'NATIONAL_ID', label: 'National ID / Passport Copy', required: true },
-      { type: 'INCOME_PROOF', label: 'Latest Payslip or Income Proof', required: true },
+      { type: 'NATIONAL_ID', label: 'National ID Card Copy (Front / Back)', required: true },
+      { type: 'KRA_PIN', label: 'KRA PIN Certificate / Form', required: true },
+      { type: 'INCOME_PROOF', label: 'Latest Payslip or Income Proof (Optional)', required: false },
     ];
   }
   if (codeOrName.includes('BUS') || codeOrName.includes('BUSINESS') || codeOrName.includes('ASSET')) {
     return [
-      { type: 'NATIONAL_ID', label: 'National ID / KRA PIN Copy', required: true },
-      { type: 'BUSINESS_PERMIT', label: 'Business Registration / Single Business Permit', required: true },
-      { type: 'BANK_STATEMENT', label: '6-Month Bank or M-Pesa Cashflow Statement', required: true },
-      { type: 'COLLATERAL_PROOF', label: 'Asset / Collateral Ownership Proof', required: false },
+      { type: 'NATIONAL_ID', label: 'National ID Card Copy (Front / Back)', required: true },
+      { type: 'KRA_PIN', label: 'KRA PIN Certificate / Form', required: true },
+      { type: 'BUSINESS_PERMIT', label: 'Business Registration / Single Business Permit (Optional)', required: false },
+      { type: 'COLLATERAL_PROOF', label: 'Asset / Collateral Ownership Proof (Optional)', required: false },
     ];
   }
   return [
-    { type: 'NATIONAL_ID', label: 'National ID / KRA PIN Copy', required: true },
-    { type: 'INCOME_PROOF', label: 'Latest 3 Months Payslips or Income Statement', required: true },
-    { type: 'BANK_STATEMENT', label: '6-Month Bank or M-Pesa Statement', required: true },
-    { type: 'GUARANTOR_FORM', label: 'Signed Guarantor Commitment Form', required: false },
+    { type: 'NATIONAL_ID', label: 'National ID Card Copy (Front / Back)', required: true },
+    { type: 'KRA_PIN', label: 'KRA PIN Certificate / Form', required: true },
+    { type: 'BANK_STATEMENT', label: 'M-Pesa / Bank Statement (Optional)', required: false },
+    { type: 'GUARANTOR_FORM', label: 'Signed Guarantor Commitment Form (Optional)', required: false },
   ];
 };
 
+const checkIdentityVerificationReady = (docRows = []) => {
+  const returned = docRows.filter((d) => String(d.status || '').toUpperCase() === 'RETURNED_FOR_CORRECTION');
+  const uploadedOrComplete = docRows.filter(
+    (d) => Boolean(d.stored_filename) || ['UPLOADED', 'COMPLETE'].includes(String(d.status || '').toUpperCase())
+  );
+  const identityDocs = uploadedOrComplete.filter((d) =>
+    ['NATIONAL_ID', 'KRA_PIN', 'ID_CARD'].includes(String(d.document_type || '').toUpperCase())
+  );
+  const hasVerificationUpload = identityDocs.length > 0 || uploadedOrComplete.length > 0;
+  const hasCompletedVerification =
+    (identityDocs.length > 0 && identityDocs.some((d) => String(d.status || '').toUpperCase() === 'COMPLETE')) ||
+    uploadedOrComplete.some((d) => String(d.status || '').toUpperCase() === 'COMPLETE');
+
+  return {
+    returned,
+    uploadedOrComplete,
+    hasVerificationUpload,
+    hasCompletedVerification,
+  };
+};
 const STATUS_FROM_SNAKE = {
-  DRAFT: 'pending',
   SUBMITTED: 'pending',
   VERIFIED: 'under_review',
   APPROVED: 'approved',
@@ -441,9 +461,10 @@ class LoanSnakeService {
           appIds
         ),
         safeQuery(
-          `SELECT application_id, document_label, status, return_reason
+          `SELECT id, application_id, document_type, document_label, is_required, status, file_name, stored_filename, uploaded_at, return_reason
            FROM loan_application_documents
-           WHERE application_id IN (${ph})`,
+           WHERE application_id IN (${ph})
+           ORDER BY is_required DESC, created_at ASC`,
           appIds
         ),
       ]);
@@ -459,10 +480,23 @@ class LoanSnakeService {
             missing: 0,
             returned: 0,
             returnedItems: [],
+            uploadedDocuments: [],
           });
         }
         const entry = docSummaryMap.get(doc.application_id);
         entry.total += 1;
+        if (doc.stored_filename) {
+          entry.uploadedDocuments.push({
+            id: doc.id,
+            applicationId: doc.application_id,
+            documentType: doc.document_type,
+            documentLabel: doc.document_label,
+            status: doc.status,
+            fileName: doc.file_name || doc.stored_filename,
+            uploadedAt: doc.uploaded_at || null,
+            hasFile: true,
+          });
+        }
         if (doc.status === 'COMPLETE') entry.complete += 1;
         else if (doc.status === 'UPLOADED') entry.uploaded += 1;
         else if (doc.status === 'RETURNED_FOR_CORRECTION') {
@@ -555,7 +589,9 @@ class LoanSnakeService {
         isReturned,
         documentSummary: docSummary,
       };
-      return formatUnifiedRecord(app, loan, appraisal, milestones);
+      const formatted = formatUnifiedRecord(app, loan, appraisal, milestones);
+      formatted.uploadedDocuments = docSummary?.uploadedDocuments || [];
+      return formatted;
     });
 
     return { loans, total, page, limit };
@@ -798,11 +834,36 @@ class LoanSnakeService {
       { replacements: [rejectorId, application.id] }
     );
 
-    await sequelize.query(
+    const [apprUpdated] = await sequelize.query(
       `UPDATE approval_requests SET decision = 'REJECTED', checker_id = ?, checker_role = ?, decision_notes = ?, decided_at = NOW()
        WHERE entity_id = ? AND request_type = 'LOAN_APPROVAL' AND decision = 'PENDING'`,
       { replacements: [rejectorId, rejectorRole || 'manager', reason, application.id] }
     );
+    if (!apprUpdated?.affectedRows) {
+      await ensureGovernanceTables();
+      await sequelize.query(
+        `INSERT INTO approval_requests (
+           id, organization_id, branch_id, request_type, entity_id, reference_no, amount, title, reason,
+           maker_id, checker_id, checker_role, decision, decision_notes, created_at, decided_at
+         ) VALUES (?, ?, ?, 'LOAN_APPROVAL', ?, ?, ?, ?, ?, ?, ?, ?, 'REJECTED', ?, NOW(), NOW())`,
+        {
+          replacements: [
+            crypto.randomUUID(),
+            organizationId,
+            application.branch_id || null,
+            application.id,
+            application.application_number,
+            parseFloat(application.applied_amount || 0),
+            `Loan Application Declined: ${application.application_number}`,
+            reason,
+            actors.appliedBy || application.member_id,
+            rejectorId,
+            rejectorRole || 'sacco_admin',
+            reason,
+          ],
+        }
+      );
+    }
 
     await writeAudit(rejectorId, 'LOAN_REJECTED', 'loan_applications', application.id, null, { rejectedBy: rejectorId, reason });
     const updated = await resolveLoanOrApp(application.id, organizationId);
@@ -818,27 +879,27 @@ class LoanSnakeService {
     }
 
     if (String(application.intake_channel || '').toUpperCase() === 'MEMBER_PORTAL') {
-      const applicantDetails = parseApplicantDetails(application.applicant_details);
       const docRows = await safeQuery(
-        `SELECT document_label, is_required, status FROM loan_application_documents WHERE application_id = ?`,
+        `SELECT id, document_type, document_label, is_required, status, stored_filename FROM loan_application_documents WHERE application_id = ?`,
         [application.id]
       );
-      const incompleteRequired = docRows.filter(
-        (d) => !!d.is_required && ['MISSING', 'RETURNED_FOR_CORRECTION'].includes(String(d.status || '').toUpperCase())
-      );
-      if (incompleteRequired.length > 0) {
+      const docCheck = checkIdentityVerificationReady(docRows);
+      if (docCheck.returned.length > 0) {
         throw new AppError(
-          `Member must upload all required documents before disbursement (${incompleteRequired.map((d) => d.document_label).join(', ')}).`,
+          `Returned document(s) must be re-uploaded and verified before disbursement: ${docCheck.returned.map((d) => d.document_label).join(', ')}.`,
           400
         );
       }
-      const requiredDocsVerified = docRows
-        .filter((d) => !!d.is_required)
-        .every((d) => String(d.status || '').toUpperCase() === 'COMPLETE');
-      const isVerified = Boolean(application.details_verified_at) || (Boolean(applicantDetails?.memberConfirmedAt) && requiredDocsVerified);
+      if (!docCheck.hasVerificationUpload) {
+        throw new AppError(
+          'Member must upload a National ID card copy or KRA PIN certificate before disbursement.',
+          400
+        );
+      }
+      const isVerified = Boolean(application.details_verified_at) || docCheck.hasCompletedVerification;
       if (!isVerified) {
         throw new AppError(
-          'Member details must be confirmed by the applicant and verified by an Administrator or Loan Officer before disbursement.',
+          'Uploaded ID card or KRA document must be verified by an Administrator or Loan Officer before disbursement.',
           400
         );
       }
@@ -1655,21 +1716,20 @@ class LoanSnakeService {
     const staffId = typeof staffUser === 'string' ? staffUser : staffUser?.id;
 
     if (verified) {
-      const existingDetails = parseApplicantDetails(application.applicant_details);
-      if (String(application.intake_channel || '').toUpperCase() === 'MEMBER_PORTAL' && !existingDetails?.memberConfirmedAt) {
-        throw new AppError('Applicant must confirm their personal and business details before verification.', 400);
-      }
-
       const docs = await safeQuery(
-        `SELECT id, document_label, is_required, status FROM loan_application_documents WHERE application_id = ?`,
+        `SELECT id, document_type, document_label, is_required, status, stored_filename FROM loan_application_documents WHERE application_id = ?`,
         [application.id]
       );
-      const blocking = docs.filter(
-        (d) => !!d.is_required && ['MISSING', 'RETURNED_FOR_CORRECTION'].includes(String(d.status || '').toUpperCase())
-      );
-      if (blocking.length > 0) {
+      const docCheck = checkIdentityVerificationReady(docs);
+      if (docCheck.returned.length > 0) {
         throw new AppError(
-          `Cannot verify application until required documents are uploaded: ${blocking.map((d) => d.document_label).join(', ')}`,
+          `Returned document(s) must be re-uploaded before verification: ${docCheck.returned.map((d) => d.document_label).join(', ')}`,
+          400
+        );
+      }
+      if (!docCheck.hasVerificationUpload) {
+        throw new AppError(
+          'Cannot verify application until the member uploads their National ID card or KRA PIN form.',
           400
         );
       }

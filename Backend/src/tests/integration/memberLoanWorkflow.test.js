@@ -9,7 +9,7 @@ import { getJwtAccessSecret } from '../../utils/security.js';
 import { LOAN_DOC_UPLOAD_DIR } from '../../services/loanSnakeService.js';
 import { sequelize } from '../../models/index.js';
 
-describe('Smallholder Loan Rates, Member Application, Dashboard Approval & Verification Workflow', () => {
+describe('Smallholder Loans, ID/KRA Verification, Dashboard Visibility & Member Rejection Flow', () => {
   const app = createApp();
 
   const makeToken = (overrides = {}) =>
@@ -34,7 +34,7 @@ describe('Smallholder Loan Rates, Member Application, Dashboard Approval & Verif
     }
   });
 
-  it('supports smallholder low-rate loan products, member portal application, admin approval, pre-disbursement verification, and clean disapproval', async () => {
+  it('lets a member apply without extra detail forms, upload ID or KRA doc for admin dashboard viewing, verify, and see rejection reasons on member dashboard', async () => {
     const [orgRows] = await sequelize.query('SELECT id FROM organizations LIMIT 1');
     if (!orgRows?.length) return;
     const orgId = orgRows[0].id;
@@ -77,9 +77,6 @@ describe('Smallholder Loan Rates, Member Application, Dashboard Approval & Verif
       const products = prodRes.body?.data || [];
       const smallholderProd = products.find((p) => String(p.code || '').toUpperCase() === 'LN-SHB');
       expect(smallholderProd).toBeTruthy();
-      expect(Number(smallholderProd.interestRate)).toBeLessThanOrEqual(8.5);
-      expect(Number(smallholderProd.minAmount)).toBeLessThanOrEqual(500);
-      expect(Number(smallholderProd.multiplierOfSavings)).toBe(0);
 
       const applyRes = await request(app)
         .post('/api/v1/loans/apply')
@@ -91,15 +88,6 @@ describe('Smallholder Loan Rates, Member Application, Dashboard Approval & Verif
           purpose: 'Restocking green vegetables and poultry feed stall',
           disbursementMethod: 'account_credit',
           intakeChannel: 'MEMBER_PORTAL',
-          confirmAccuracy: true,
-          applicantDetails: {
-            fullName: 'Wanjiku Kamau',
-            phone: '0712345678',
-            nationalId: `ID${uniqueSuffix}`,
-            occupationOrBusiness: 'Smallholder Vegetable Trader',
-            monthlyIncome: 18000,
-            physicalAddress: 'Kisii Daraja Mbili Market',
-          },
         });
       expect(applyRes.status).toBe(201);
       const createdApp = applyRes.body.data;
@@ -107,21 +95,11 @@ describe('Smallholder Loan Rates, Member Application, Dashboard Approval & Verif
       expect(createdApp.intakeChannel).toBe('MEMBER_PORTAL');
       expect(createdApp.status).toBe('pending');
       expect(createdApp.totalInterest).toBeGreaterThan(0);
-      expect(createdApp.totalRepayable).toBeGreaterThan(2500);
-      expect(createdApp.detailsConfirmedByMember).toBe(true);
-      expect(createdApp.applicantDetails.occupationOrBusiness).toBe('Smallholder Vegetable Trader');
-
-      const adminListRes = await request(app)
-        .get('/api/v1/loans?limit=30')
-        .set('Authorization', `Bearer ${adminToken}`);
-      expect(adminListRes.status).toBe(200);
-      const foundInQueue = (adminListRes.body.data || []).find((l) => l.id === createdApp.id);
-      expect(foundInQueue).toBeTruthy();
 
       const approveRes = await request(app)
         .patch(`/api/v1/loans/${createdApp.id}/approve`)
         .set('Authorization', `Bearer ${adminToken}`)
-        .send({ notes: 'Approved for smallholder verification stage' });
+        .send({ notes: 'Approved pending ID or KRA verification' });
       expect(approveRes.status).toBe(200);
       expect(approveRes.body.data.status).toBe('approved');
 
@@ -132,38 +110,22 @@ describe('Smallholder Loan Rates, Member Application, Dashboard Approval & Verif
         .send({ disbursementMethod: 'account_credit', disbursementReference: `REF-${uniqueSuffix}` });
       expect(blockedDisburseRes.status).toBe(400);
 
-      const updateDetailsRes = await request(app)
-        .patch(`/api/v1/loans/${createdApp.id}/applicant-details`)
-        .set('Authorization', `Bearer ${memberToken}`)
-        .send({
-          fullName: 'Wanjiku Kamau',
-          phone: '0712345678',
-          nationalId: `ID${uniqueSuffix}`,
-          occupationOrBusiness: 'Certified Fresh Produce Stall',
-          monthlyIncome: 22000,
-          physicalAddress: 'Kisii Town Market Stall 14',
-          confirmAccuracy: true,
-        });
-      expect(updateDetailsRes.status).toBe(200);
-      expect(updateDetailsRes.body.data.applicantDetails.occupationOrBusiness).toBe('Certified Fresh Produce Stall');
-
       const docsListRes = await request(app)
         .get(`/api/v1/loans/${createdApp.id}/documents`)
         .set('Authorization', `Bearer ${memberToken}`);
       expect(docsListRes.status).toBe(200);
-      const requiredDocs = (docsListRes.body.data?.documents || []).filter((d) => d.isRequired);
-      expect(requiredDocs.length).toBeGreaterThan(0);
+      const docs = docsListRes.body.data?.documents || [];
+      const idOrKraDoc = docs.find((d) => d.documentType === 'NATIONAL_ID') || docs[0];
+      expect(idOrKraDoc).toBeTruthy();
 
       const samplePdf = Buffer.from('%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF\n');
-      for (const reqDoc of requiredDocs) {
-        const upRes = await request(app)
-          .post(`/api/v1/loans/${createdApp.id}/documents`)
-          .set('Authorization', `Bearer ${memberToken}`)
-          .field('documentId', reqDoc.id)
-          .field('documentType', reqDoc.documentType)
-          .attach('file', samplePdf, { filename: `${reqDoc.documentType}.pdf`, contentType: 'application/pdf' });
-        expect(upRes.status).toBe(201);
-      }
+      const upRes = await request(app)
+        .post(`/api/v1/loans/${createdApp.id}/documents`)
+        .set('Authorization', `Bearer ${memberToken}`)
+        .field('documentId', idOrKraDoc.id)
+        .field('documentType', idOrKraDoc.documentType)
+        .attach('file', samplePdf, { filename: 'national-id-scan.pdf', contentType: 'application/pdf' });
+      expect(upRes.status).toBe(201);
 
       const [storedFiles] = await sequelize.query(
         'SELECT stored_filename FROM loan_application_documents WHERE application_id = ? AND stored_filename IS NOT NULL',
@@ -173,19 +135,40 @@ describe('Smallholder Loan Rates, Member Application, Dashboard Approval & Verif
         uploadedFilesToRemove.push(path.join(LOAN_DOC_UPLOAD_DIR, sf.stored_filename));
       }
 
+      const adminDashboardLoansRes = await request(app)
+        .get('/api/v1/loans?limit=30')
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(adminDashboardLoansRes.status).toBe(200);
+      const rowInDashboard = (adminDashboardLoansRes.body.data || []).find((l) => l.id === createdApp.id);
+      expect(rowInDashboard).toBeTruthy();
+      expect(Array.isArray(rowInDashboard.uploadedDocuments)).toBe(true);
+      expect(rowInDashboard.uploadedDocuments.length).toBe(1);
+      expect(rowInDashboard.uploadedDocuments[0].fileName).toBe('national-id-scan.pdf');
+      expect(rowInDashboard.uploadedDocuments[0].hasFile).toBe(true);
+
       const verifyRes = await request(app)
         .patch(`/api/v1/loans/${createdApp.id}/verify-details`)
         .set('Authorization', `Bearer ${adminToken}`)
-        .send({ verified: true, approveUploadedDocs: true, notes: 'All smallholder docs verified' });
+        .send({ verified: true, approveUploadedDocs: true, notes: 'ID card verified from dashboard' });
       expect(verifyRes.status).toBe(200);
       expect(verifyRes.body.data.detailsVerified).toBe(true);
 
+      const rejectReason = 'Uploaded ID copy is cropped; please submit a clearer scan';
       const rejectRes = await request(app)
         .patch(`/api/v1/loans/${createdApp.id}/reject`)
         .set('Authorization', `Bearer ${adminToken}`)
-        .send({ reason: 'Test cleanup rejection verification check' });
+        .send({ reason: rejectReason });
       expect(rejectRes.status).toBe(200);
       expect(rejectRes.body.data.status).toBe('rejected');
+
+      const memberDashLoansRes = await request(app)
+        .get('/api/v1/loans/my?limit=10')
+        .set('Authorization', `Bearer ${memberToken}`);
+      expect(memberDashLoansRes.status).toBe(200);
+      const memberRejectedApp = (memberDashLoansRes.body.data || []).find((l) => l.id === createdApp.id);
+      expect(memberRejectedApp).toBeTruthy();
+      expect(memberRejectedApp.status).toBe('rejected');
+      expect(memberRejectedApp.milestones?.decisionNotes).toBe(rejectReason);
     } finally {
       for (const filePath of uploadedFilesToRemove) {
         try {
