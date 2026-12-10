@@ -543,6 +543,47 @@ export const ensureGovernanceTables = async () => {
       )
     `);
 
+    await sequelize.query(`
+      CREATE TABLE IF NOT EXISTS idempotency_keys (
+        id VARCHAR(36) PRIMARY KEY,
+        organization_id VARCHAR(36) NOT NULL,
+        user_id VARCHAR(36) NOT NULL,
+        route_key VARCHAR(160) NOT NULL,
+        idempotency_key VARCHAR(120) NOT NULL,
+        request_hash VARCHAR(64) NOT NULL,
+        status ENUM('PROCESSING','COMPLETED','FAILED') NOT NULL DEFAULT 'PROCESSING',
+        response_status INT NULL,
+        response_body JSON NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        UNIQUE KEY uq_idem_scope (organization_id, user_id, route_key, idempotency_key),
+        INDEX idx_idem_created (created_at)
+      )
+    `);
+
+    await sequelize.query(`
+      CREATE TABLE IF NOT EXISTS error_diagnostics (
+        id VARCHAR(64) PRIMARY KEY,
+        reference_id VARCHAR(40) NOT NULL,
+        request_id VARCHAR(80) NULL,
+        organization_id VARCHAR(36) NULL,
+        user_id VARCHAR(36) NULL,
+        user_role VARCHAR(50) NULL,
+        error_type VARCHAR(100) NOT NULL,
+        error_code VARCHAR(80) NOT NULL,
+        status_code INT NOT NULL,
+        message VARCHAR(500) NOT NULL,
+        module_name VARCHAR(80) NOT NULL,
+        http_method VARCHAR(12) NOT NULL,
+        request_path VARCHAR(255) NOT NULL,
+        metadata JSON NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        UNIQUE KEY uq_err_diag_ref (reference_id),
+        INDEX idx_err_diag_org_time (organization_id, created_at),
+        INDEX idx_err_diag_status (status_code, created_at)
+      )
+    `);
+
     await ensureBaselineMasterData();
 
     governanceReady = true;

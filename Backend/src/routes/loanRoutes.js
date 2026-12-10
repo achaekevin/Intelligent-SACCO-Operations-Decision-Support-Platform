@@ -7,6 +7,7 @@ import loanController from '../controllers/loanController.js';
 import { authenticate, authorize, tenantIsolation, requireSelfOrRoles } from '../middlewares/auth.js';
 import validate from '../middlewares/validate.js';
 import { auditLog } from '../middlewares/auditLog.js';
+import { requireIdempotency } from '../middlewares/idempotency.js';
 import { resolveMemberIdForUser } from '../utils/schemaHelper.js';
 import { verifyUploadedFilesMiddleware } from '../utils/security.js';
 import { LOAN_DOC_UPLOAD_DIR } from '../services/loanSnakeService.js';
@@ -112,8 +113,8 @@ router.patch('/guarantors/:id/release', authorize(...approvers), loanController.
 
 router.patch('/:id/approve',  authorize(...approvers), validate(approveLoanSchema), auditLog('approve', 'loan'), loanController.approve);
 router.patch('/:id/reject',   authorize(...approvers), validate(rejectLoanSchema), auditLog('reject', 'loan'), loanController.reject);
-router.patch('/:id/disburse', authorize(...accountants), validate(disburseLoanSchema), auditLog('disburse', 'loan'), loanController.disburse);
-router.post('/:id/repay',     authorize(ROLES.ACCOUNTANT), validate(repayLoanSchema), auditLog('deposit', 'loan'), loanController.repay);
+router.patch('/:id/disburse', authorize(...accountants), requireIdempotency('loan_disburse'), validate(disburseLoanSchema), auditLog('disburse', 'loan'), loanController.disburse);
+router.post('/:id/repay',     authorize(ROLES.ACCOUNTANT), requireIdempotency('loan_repay'), validate(repayLoanSchema), auditLog('deposit', 'loan'), loanController.repay);
 router.get('/repayments/:repaymentId/receipt', loanController.getRepaymentReceipt);
 
 export default router;

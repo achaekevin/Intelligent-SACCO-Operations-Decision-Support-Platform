@@ -4,6 +4,7 @@ import Joi from 'joi';
 import { authenticate, authorize, tenantIsolation } from '../middlewares/auth.js';
 import validate from '../middlewares/validate.js';
 import { auditLog } from '../middlewares/auditLog.js';
+import { requireIdempotency } from '../middlewares/idempotency.js';
 import { resolveOrganizationId } from '../utils/schemaHelper.js';
 import { ForbiddenError } from '../utils/errors.js';
 import mpesaService from '../services/mpesaService.js';
@@ -45,6 +46,7 @@ router.post(
   authenticate,
   tenantIsolation,
   authorize(ROLES.SACCO_ADMIN, ROLES.MANAGER, ROLES.ACCOUNTANT, ROLES.MEMBER),
+  requireIdempotency('mpesa_stk_push'),
   validate(stkPushSchema),
   auditLog('create', 'mpesa_stk_push'),
   async (req, res, next) => {
@@ -110,7 +112,8 @@ router.post('/c2b/confirmation', async (req, res, next) => {
 
 router.get('/status/:checkoutRequestId', authenticate, tenantIsolation, async (req, res, next) => {
   try {
-    const record = await mpesaService.getStatus(req.user.organizationId, req.params.checkoutRequestId);
+    const skipGateway = req.query.localOnly === 'true';
+    const record = await mpesaService.getStatus(req.user.organizationId, req.params.checkoutRequestId, { skipGateway });
     if (!record) return notFoundResponse(res, 'Transaction not found.');
     return successResponse(res, { data: record });
   } catch (err) { next(err); }
@@ -134,6 +137,7 @@ router.post(
   authenticate,
   tenantIsolation,
   authorize(ROLES.SACCO_ADMIN, ROLES.ACCOUNTANT),
+  requireIdempotency('mpesa_b2c'),
   validate(b2cSchema),
   auditLog('disburse', 'mpesa_b2c'),
   async (req, res, next) => {

@@ -1,7 +1,7 @@
 import crypto from 'crypto';
 import axios from 'axios';
 import { sequelize } from '../models/index.js';
-import { AppError, NotFoundError } from '../utils/errors.js';
+import { AppError, NotFoundError, BadGatewayError, RequestTimeoutError } from '../utils/errors.js';
 import { formatAmount, getPagination } from '../utils/helpers.js';
 import { getDbSchema, safeQuery, safeScalar, ensureGovernanceTables, resolveOrganizationId } from '../utils/schemaHelper.js';
 import savingsSnakeService from './savingsSnakeService.js';
@@ -24,20 +24,37 @@ class MpesaService {
     this.callbackUrl = process.env.MPESA_CALLBACK_URL;
   }
 
+  _hasCredentials() {
+    return Boolean(this.consumerKey && this.consumerSecret && this.shortcode && this.passkey && this.callbackUrl);
+  }
+
   _assertConfigured() {
-    if (!this.consumerKey || !this.consumerSecret || !this.shortcode || !this.passkey || !this.callbackUrl) {
+    if (!this._hasCredentials()) {
       throw new AppError('M-Pesa Daraja credentials are not configured in server environment.', 400);
     }
   }
 
+  _translateDarajaError(err, actionLabel) {
+    if (err instanceof AppError) return err;
+    if (err?.code === 'ECONNABORTED' || err?.code === 'ETIMEDOUT') {
+      return new RequestTimeoutError(`${actionLabel} timed out waiting for M-Pesa gateway. Verify transaction status before retrying.`);
+    }
+    return new BadGatewayError(`${actionLabel} failed due to an upstream payment gateway error. Verify transaction status before retrying.`);
+  }
+
   async getAccessToken() {
     this._assertConfigured();
-    const credentials = Buffer.from(`${this.consumerKey}:${this.consumerSecret}`).toString('base64');
-    const res = await axios.get(`${this.baseUrl}/oauth/v1/generate?grant_type=client_credentials`, {
-      headers: { Authorization: `Basic ${credentials}` },
-      timeout: 15000,
-    });
-    return res.data.access_token;
+    try {
+      const credentials = Buffer.from(`${this.consumerKey}:${this.consumerSecret}`).toString('base64');
+      const res = await axios.get(`${this.baseUrl}/oauth/v1/generate?grant_type=client_credentials`, {
+        headers: { Authorization: `Basic ${credentials}` },
+        timeout: 15000,
+      });
+      return res.data.access_token;
+    } catch (err) {
+      logger.error('M-Pesa token request failed', { error: err?.message, code: err?.code });
+      throw this._translateDarajaError(err, 'M-Pesa gateway authentication');
+    }
   }
 
   getPassword(timestamp) {
@@ -66,10 +83,16 @@ class MpesaService {
       TransactionDesc: description,
     };
 
-    const res = await axios.post(`${this.baseUrl}/mpesa/stkpush/v1/processrequest`, payload, {
-      headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
-      timeout: 15000,
-    });
+    let res;
+    try {
+      res = await axios.post(`${this.baseUrl}/mpesa/stkpush/v1/processrequest`, payload, {
+        headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' },
+        timeout: 15000,
+      });
+    } catch (err) {
+      logger.error('M-Pesa STK Push gateway call failed', { phoneNumber, accountRef, error: err?.message, code: err?.code });
+      throw this._translateDarajaError(err, 'M-Pesa STK Push request');
+    }
 
     await this.recordStkInitiation(organizationId, {
       phoneNumber,
@@ -184,10 +207,40 @@ class MpesaService {
     const parsedAmount = formatAmount(amount);
     if (parsedAmount <= 0) return { reconciled: false, reason: 'Invalid amount' };
 
-    const target = await this._resolveAccountTarget(organizationId, accountReference, phoneNumber);
-    if (!target) {
+    const existingTarget = await this._resolveAccountTarget(organizationId, accountReference, phoneNumber);
+    if (!existingTarget) {
       return { reconciled: false, reason: 'No matching active loan, savings account, or member reference found.' };
     }
+
+    if (receiptNumber) {
+      if (existingTarget.module === 'LOANS') {
+        const existingRepayment = await safeQuery(
+          `SELECT id FROM loan_repayments WHERE loan_id = ? AND receipt_number = ? LIMIT 1`,
+          [existingTarget.entityId, receiptNumber]
+        );
+        if (existingRepayment.length > 0) {
+          await sequelize.query(
+            `UPDATE mpesa_transactions SET status = 'RECONCILED', reconciled_module = ?, reconciled_entity_id = ? WHERE id = ?`,
+            { replacements: [existingTarget.module, existingTarget.entityId, mpesaTxId] }
+          );
+          return { alreadyReconciled: true, reconciled: true, module: existingTarget.module, entityId: existingTarget.entityId, label: existingTarget.label };
+        }
+      } else {
+        const existingDeposit = await safeQuery(
+          `SELECT id FROM deposits WHERE savings_account_id = ? AND channel_reference = ? LIMIT 1`,
+          [existingTarget.entityId, receiptNumber]
+        );
+        if (existingDeposit.length > 0) {
+          await sequelize.query(
+            `UPDATE mpesa_transactions SET status = 'RECONCILED', reconciled_module = ?, reconciled_entity_id = ? WHERE id = ?`,
+            { replacements: [existingTarget.module, existingTarget.entityId, mpesaTxId] }
+          );
+          return { alreadyReconciled: true, reconciled: true, module: existingTarget.module, entityId: existingTarget.entityId, label: existingTarget.label };
+        }
+      }
+    }
+
+    const target = existingTarget;
 
     if (target.module === 'LOANS') {
       await loanSnakeService.repay(target.entityId, organizationId, {
@@ -238,6 +291,7 @@ class MpesaService {
       await ensureGovernanceTables();
       const t = await sequelize.transaction();
       let txRow = null;
+      let shouldReconcile = false;
       try {
         const [rows] = await sequelize.query(
           `SELECT * FROM mpesa_transactions WHERE checkout_request_id = ? LIMIT 1 FOR UPDATE`,
@@ -249,7 +303,12 @@ class MpesaService {
           logger.warn(`STK callback for unknown checkout request: ${CheckoutRequestID}`);
           return { notFound: true };
         }
-        if (['COMPLETED', 'RECONCILED'].includes(String(txRow.status).toUpperCase())) {
+
+        const currentStatus = String(txRow.status || '').toUpperCase();
+        const needsRecoveryReconcile =
+          currentStatus === 'COMPLETED' && !txRow.reconciled_module && Number(ResultCode) === 0;
+
+        if (currentStatus === 'RECONCILED' || (currentStatus === 'COMPLETED' && !needsRecoveryReconcile)) {
           await t.commit();
           return { alreadyProcessed: true, status: txRow.status };
         }
@@ -278,16 +337,30 @@ class MpesaService {
           }
         );
         await t.commit();
+        shouldReconcile = Number(ResultCode) === 0;
 
-        if (Number(ResultCode) === 0) {
+        if (shouldReconcile) {
           const resolvedOrg = await resolveOrganizationId(txRow.organization_id || organizationId);
-          return await this.reconcilePaymentRecord(resolvedOrg, {
-            mpesaTxId: txRow.id,
-            amount: meta.Amount || txRow.amount,
-            receiptNumber: meta.MpesaReceiptNumber || CheckoutRequestID,
-            accountReference: txRow.account_reference,
-            phoneNumber: meta.PhoneNumber || txRow.phone_number,
-          });
+          try {
+            return await this.reconcilePaymentRecord(resolvedOrg, {
+              mpesaTxId: txRow.id,
+              amount: meta.Amount || txRow.amount,
+              receiptNumber: meta.MpesaReceiptNumber || txRow.mpesa_receipt_number || CheckoutRequestID,
+              accountReference: txRow.account_reference,
+              phoneNumber: meta.PhoneNumber || txRow.phone_number,
+            });
+          } catch (recErr) {
+            logger.error('M-Pesa STK callback ledger reconciliation failed', {
+              mpesaTxId: txRow.id,
+              checkoutRequestId: CheckoutRequestID,
+              error: recErr.message,
+            });
+            await sequelize.query(
+              `UPDATE mpesa_transactions SET result_desc = ? WHERE id = ? AND status != 'RECONCILED'`,
+              { replacements: [`Payment captured; awaiting manual reconciliation: ${String(recErr.message).slice(0, 180)}`, txRow.id] }
+            ).catch(() => {});
+            return { reconciled: false, pendingManualReconciliation: true, reason: recErr.message };
+          }
         }
         return { failed: true, resultDesc: ResultDesc };
       } catch (err) {
@@ -347,40 +420,49 @@ class MpesaService {
 
     const t = await sequelize.transaction();
     let txId = crypto.randomUUID();
+    let targetRow = null;
     try {
       const [existing] = await sequelize.query(
-        `SELECT id, status FROM mpesa_transactions WHERE mpesa_receipt_number = ? LIMIT 1 FOR UPDATE`,
+        `SELECT id, status, reconciled_module FROM mpesa_transactions WHERE mpesa_receipt_number = ? LIMIT 1 FOR UPDATE`,
         { replacements: [transId], transaction: t }
       );
       if (existing?.[0]) {
-        await t.commit();
-        return { alreadyProcessed: true, status: existing[0].status, receipt: transId };
-      }
-
-      await sequelize.query(
-        `INSERT INTO mpesa_transactions
-         (id, organization_id, transaction_type, mpesa_receipt_number, transaction_date, amount, phone_number, account_reference, raw_callback_payload, status, created_at)
-         VALUES (?, ?, 'C2B_PAYBILL', ?, NOW(), ?, ?, ?, ?, 'COMPLETED', NOW())`,
-        {
-          replacements: [txId, resolvedOrg, transId, amount, phone, accountRef, JSON.stringify(payload)],
-          transaction: t,
+        targetRow = existing[0];
+        if (String(targetRow.status).toUpperCase() === 'RECONCILED' || targetRow.reconciled_module) {
+          await t.commit();
+          return { alreadyProcessed: true, status: targetRow.status, receipt: transId };
         }
-      );
+        txId = targetRow.id;
+      } else {
+        await sequelize.query(
+          `INSERT INTO mpesa_transactions
+           (id, organization_id, transaction_type, mpesa_receipt_number, transaction_date, amount, phone_number, account_reference, raw_callback_payload, status, created_at)
+           VALUES (?, ?, 'C2B_PAYBILL', ?, NOW(), ?, ?, ?, ?, 'COMPLETED', NOW())`,
+          {
+            replacements: [txId, resolvedOrg, transId, amount, phone, accountRef, JSON.stringify(payload)],
+            transaction: t,
+          }
+        );
+      }
       await t.commit();
     } catch (err) {
       await t.rollback();
       throw err;
     }
 
-    const reconciled = await this.reconcilePaymentRecord(resolvedOrg, {
-      mpesaTxId: txId,
-      amount,
-      receiptNumber: transId,
-      accountReference: accountRef,
-      phoneNumber: phone,
-    });
-
-    return { id: txId, receipt: transId, amount, ...reconciled };
+    try {
+      const reconciled = await this.reconcilePaymentRecord(resolvedOrg, {
+        mpesaTxId: txId,
+        amount,
+        receiptNumber: transId,
+        accountReference: accountRef,
+        phoneNumber: phone,
+      });
+      return { id: txId, receipt: transId, amount, ...reconciled };
+    } catch (recErr) {
+      logger.error('M-Pesa C2B ledger reconciliation failed', { mpesaTxId: txId, receipt: transId, error: recErr.message });
+      return { id: txId, receipt: transId, amount, reconciled: false, pendingManualReconciliation: true, reason: recErr.message };
+    }
   }
 
   async listTransactions(organizationId, query = {}) {
@@ -416,7 +498,7 @@ class MpesaService {
     return { rows, count, page, limit };
   }
 
-  async getStatus(organizationId, checkoutRequestId) {
+  async getStatus(organizationId, checkoutRequestId, { skipGateway = false } = {}) {
     const schema = await getDbSchema();
     if (schema.isSnakeCase) {
       await ensureGovernanceTables();
@@ -424,7 +506,48 @@ class MpesaService {
         `SELECT * FROM mpesa_transactions WHERE checkout_request_id = ? AND (organization_id = ? OR organization_id IS NULL) LIMIT 1`,
         [checkoutRequestId, organizationId]
       );
-      return row || null;
+      if (!row) return null;
+
+      const upperStatus = String(row.status || '').toUpperCase();
+      if (upperStatus === 'PENDING' && !skipGateway && this._hasCredentials()) {
+        try {
+          const darajaRes = await this.queryTransactionStatus(checkoutRequestId);
+          if (darajaRes && darajaRes.ResultCode !== undefined && darajaRes.ResultCode !== null) {
+            const numericCode = Number(darajaRes.ResultCode);
+            const syntheticCallback = {
+              Body: {
+                stkCallback: {
+                  CheckoutRequestID: checkoutRequestId,
+                  ResultCode: numericCode,
+                  ResultDesc: darajaRes.ResultDesc || (numericCode === 0 ? 'Success via Daraja query' : 'Failed via Daraja query'),
+                  CallbackMetadata: { Item: [{ Name: 'Amount', Value: row.amount }] },
+                },
+              },
+            };
+            await this.handleCallback(organizationId, syntheticCallback);
+            const [refreshed] = await safeQuery(
+              `SELECT * FROM mpesa_transactions WHERE checkout_request_id = ? LIMIT 1`,
+              [checkoutRequestId]
+            );
+            return {
+              ...(refreshed || row),
+              verificationState: numericCode === 0 ? 'VERIFIED' : 'FAILED',
+            };
+          }
+        } catch (err) {
+          logger.warn('M-Pesa unknown-outcome query failed safely', { checkoutRequestId, error: err.message });
+          return {
+            ...row,
+            verificationState: 'UNKNOWN_REQUIRES_VERIFICATION',
+            unknownOutcome: true,
+          };
+        }
+      }
+
+      return {
+        ...row,
+        verificationState: upperStatus === 'PENDING' ? 'PENDING_CONFIRMATION' : upperStatus,
+      };
     }
     const { MpesaTransaction } = await import('../models/index.js');
     return MpesaTransaction.findOne({ where: { checkoutRequestId, organizationId } });

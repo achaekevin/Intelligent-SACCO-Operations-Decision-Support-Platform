@@ -3,6 +3,7 @@ import savingsController from '../controllers/savingsController.js';
 import { authenticate, authorize, tenantIsolation, requireSelfOrRoles } from '../middlewares/auth.js';
 import validate from '../middlewares/validate.js';
 import { auditLog } from '../middlewares/auditLog.js';
+import { requireIdempotency } from '../middlewares/idempotency.js';
 import {
   createAccountSchema, depositSchema, withdrawalSchema,
   transferSchema, reversalSchema, transactionQuerySchema,
@@ -114,6 +115,7 @@ router.get('/members/:memberId/accounts', requireSelfOrRoles(staffSavingsReaders
  */
 router.post('/deposit',
   authorize(...transactionOperators),
+  requireIdempotency('savings_deposit'),
   validate(depositSchema),
   auditLog('deposit', 'savings'),
   savingsController.deposit,
@@ -129,6 +131,7 @@ router.post('/deposit',
  */
 router.post('/withdraw',
   authorize(...transactionOperators),
+  requireIdempotency('savings_withdrawal'),
   validate(withdrawalSchema),
   auditLog('withdraw', 'savings'),
   savingsController.withdraw,
@@ -144,6 +147,7 @@ router.post('/withdraw',
  */
 router.post('/transfer',
   authorize(...transactionOperators),
+  requireIdempotency('savings_transfer'),
   validate(transferSchema),
   auditLog('transfer', 'savings'),
   savingsController.transfer,
@@ -173,6 +177,7 @@ router.get('/transactions',
  */
 router.post('/transactions/:transactionId/reverse',
   authorize(...reversalInitiators),
+  requireIdempotency('savings_reversal'),
   validate(reversalSchema),
   auditLog('update', 'savings'),
   savingsController.reverseTransaction,
