@@ -16,7 +16,7 @@ import {
   disburseLoanSchema, repayLoanSchema, addGuarantorSchema,
   loanListQuerySchema, guarantorListQuerySchema,
   assessLoanSchema, collateralSchema, followupSchema, restructureLoanSchema,
-  reviewDocumentSchema,
+  reviewDocumentSchema, applicantDetailsSchema, verifyDetailsSchema,
 } from '../validators/loanValidator.js';
 import { ROLES } from '../constants/index.js';
 
@@ -102,6 +102,8 @@ router.get('/:id/documents',          loanController.listDocuments);
 router.post('/:id/documents',         authorize(...applicants), loanDocUpload.single('file'), verifyUploadedFilesMiddleware(['image/jpeg', 'image/png', 'application/pdf']), auditLog('upload', 'loan_document'), loanController.uploadDocument);
 router.patch('/:id/documents/:docId', authorize(...loanOfficers), validate(reviewDocumentSchema), auditLog('review', 'loan_document'), loanController.reviewDocument);
 router.get('/:id/documents/:docId/download', loanController.downloadDocument);
+router.patch('/:id/applicant-details', authorize(...applicants), validate(applicantDetailsSchema), auditLog('update', 'loan_applicant_details'), loanController.updateApplicantDetails);
+router.patch('/:id/verify-details',    authorize(...loanOfficers), validate(verifyDetailsSchema), auditLog('verify', 'loan_details'), loanController.verifyApplicantDetails);
 router.get('/:id/followups',          authorize(...loanOfficers), loanController.listFollowups);
 router.post('/:id/followups',         authorize(...loanOfficers), validate(followupSchema), auditLog('followup', 'loan'), loanController.addFollowup);
 router.post('/:id/restructure-recommend', authorize(...loanOfficers), validate(restructureLoanSchema), auditLog('restructure', 'loan'), loanController.recommendRestructure);

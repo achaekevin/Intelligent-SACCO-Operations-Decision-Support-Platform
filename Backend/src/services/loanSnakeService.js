@@ -38,6 +38,13 @@ export const getProductDocumentChecklist = (product) => {
   }
 
   const codeOrName = `${product?.code || ''} ${product?.name || ''}`.toUpperCase();
+  if (codeOrName.includes('SHB') || codeOrName.includes('SMALLHOLDER') || codeOrName.includes('MICRO')) {
+    return [
+      { type: 'NATIONAL_ID', label: 'National ID / KRA PIN Copy', required: true },
+      { type: 'BUSINESS_PERMIT', label: 'Business Permit / Market Receipt / Farming Record', required: true },
+      { type: 'BANK_STATEMENT', label: 'M-Pesa / Sales Cashflow Statement', required: true },
+    ];
+  }
   if (codeOrName.includes('EMG') || codeOrName.includes('EMERGENCY')) {
     return [
       { type: 'NATIONAL_ID', label: 'National ID / Passport Copy', required: true },
@@ -176,6 +183,16 @@ export const getWorkflowActors = async (applicationId, loanId) => {
   return { appliedBy, recommendedBy, approvedBy, disbursedBy, latestAppraisal: appraisal || null };
 };
 
+const parseApplicantDetails = (raw) => {
+  if (!raw) return null;
+  if (typeof raw === 'object') return raw;
+  try {
+    return JSON.parse(raw);
+  } catch {
+    return null;
+  }
+};
+
 const formatUnifiedRecord = (app, loan, appraisal, milestones = null) => {
   const rawStatus = loan ? loan.status : app.status;
   const principal = parseFloat(loan?.principal_amount ?? app?.applied_amount ?? 0);
@@ -185,6 +202,7 @@ const formatUnifiedRecord = (app, loan, appraisal, milestones = null) => {
   const figs = calcFigures(principal, rate, method, term);
   const balance = parseFloat(loan?.balance_amount ?? figs.totalRepayable);
   const totalRepayable = parseFloat(loan?.total_repayable ?? figs.totalRepayable);
+  const applicantDetails = parseApplicantDetails(app?.applicant_details);
 
   return {
     id: loan?.id || app?.id,
@@ -195,6 +213,11 @@ const formatUnifiedRecord = (app, loan, appraisal, milestones = null) => {
     loanNumber: loan?.loan_number || app?.application_number,
     applicationNumber: app?.application_number || null,
     intakeChannel: app?.intake_channel || loan?.intake_channel || 'STAFF_ASSISTED',
+    applicantDetails,
+    detailsConfirmedByMember: Boolean(applicantDetails?.memberConfirmedAt),
+    detailsVerified: Boolean(app?.details_verified_at),
+    detailsVerifiedAt: app?.details_verified_at || null,
+    detailsVerifiedBy: app?.details_verified_by || null,
     type: (loan?.product_code || app?.product_code || loan?.product_name || app?.product_name || 'personal').toLowerCase(),
     principalAmount: principal,
     interestRate: rate,
@@ -291,11 +314,33 @@ class LoanSnakeService {
     const appNo = `LA-${new Date().getFullYear()}-${uniqueSuffix}`;
     const appId = crypto.randomUUID();
     const intakeChannel = data.intakeChannel === 'MEMBER_PORTAL' ? 'MEMBER_PORTAL' : 'STAFF_ASSISTED';
+    const rawDetails = data.applicantDetails && typeof data.applicantDetails === 'object' ? data.applicantDetails : null;
+    const storedDetails = rawDetails
+      ? {
+          ...rawDetails,
+          monthlyIncome: rawDetails.monthlyIncome !== undefined && rawDetails.monthlyIncome !== ''
+            ? parseFloat(rawDetails.monthlyIncome)
+            : null,
+          memberConfirmedAt: data.confirmAccuracy !== false ? new Date().toISOString() : null,
+        }
+      : null;
 
     await sequelize.query(
-      `INSERT INTO loan_applications (id, member_id, product_id, application_number, applied_amount, duration_months, purpose, status, intake_channel, applied_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 'SUBMITTED', ?, NOW())`,
-      { replacements: [appId, data.memberId, data.loanProductId, appNo, principal, termMonths, data.purpose, intakeChannel] }
+      `INSERT INTO loan_applications (id, member_id, product_id, application_number, applied_amount, duration_months, purpose, status, intake_channel, applicant_details, applied_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, 'SUBMITTED', ?, ?, NOW())`,
+      {
+        replacements: [
+          appId,
+          data.memberId,
+          data.loanProductId,
+          appNo,
+          principal,
+          termMonths,
+          data.purpose,
+          intakeChannel,
+          storedDetails ? JSON.stringify(storedDetails) : null,
+        ],
+      }
     );
 
     await this._seedChecklistIfNeeded({
@@ -360,6 +405,7 @@ class LoanSnakeService {
     const rows = await safeQuery(
       `SELECT a.id AS app_id, a.member_id, a.product_id, a.application_number, a.applied_amount, a.duration_months AS app_duration,
               a.purpose, a.status AS app_status, COALESCE(a.intake_channel, 'STAFF_ASSISTED') AS intake_channel,
+              a.applicant_details, a.details_verified_by, a.details_verified_at,
               a.applied_at, a.approved_at, a.approved_by,
               l.id AS l_id, l.loan_number, l.principal_amount, l.interest_rate AS l_rate, l.duration_months AS l_duration,
               l.total_interest, l.total_repayable, l.balance_amount, l.status AS l_status, l.disbursed_at, l.maturity_date, l.created_at AS l_created_at,
@@ -442,6 +488,9 @@ class LoanSnakeService {
         purpose: r.purpose,
         status: r.app_status,
         intake_channel: r.intake_channel,
+        applicant_details: r.applicant_details,
+        details_verified_by: r.details_verified_by,
+        details_verified_at: r.details_verified_at,
         applied_at: r.applied_at,
         approved_at: r.approved_at,
         approved_by: r.approved_by,
@@ -766,6 +815,33 @@ class LoanSnakeService {
     if (!application) throw new AppError('Loan application not found.', 404);
     if (loan || application.status !== 'APPROVED') {
       throw new AppError(`Only approved loans can be disbursed. Current status: ${application.status}.`, 400);
+    }
+
+    if (String(application.intake_channel || '').toUpperCase() === 'MEMBER_PORTAL') {
+      const applicantDetails = parseApplicantDetails(application.applicant_details);
+      const docRows = await safeQuery(
+        `SELECT document_label, is_required, status FROM loan_application_documents WHERE application_id = ?`,
+        [application.id]
+      );
+      const incompleteRequired = docRows.filter(
+        (d) => !!d.is_required && ['MISSING', 'RETURNED_FOR_CORRECTION'].includes(String(d.status || '').toUpperCase())
+      );
+      if (incompleteRequired.length > 0) {
+        throw new AppError(
+          `Member must upload all required documents before disbursement (${incompleteRequired.map((d) => d.document_label).join(', ')}).`,
+          400
+        );
+      }
+      const requiredDocsVerified = docRows
+        .filter((d) => !!d.is_required)
+        .every((d) => String(d.status || '').toUpperCase() === 'COMPLETE');
+      const isVerified = Boolean(application.details_verified_at) || (Boolean(applicantDetails?.memberConfirmedAt) && requiredDocsVerified);
+      if (!isVerified) {
+        throw new AppError(
+          'Member details must be confirmed by the applicant and verified by an Administrator or Loan Officer before disbursement.',
+          400
+        );
+      }
     }
 
     const actors = await getWorkflowActors(application.id, null);
@@ -1531,6 +1607,99 @@ class LoanSnakeService {
       hasFile: !!saved.stored_filename,
       uploadedAt: saved.uploaded_at,
     };
+  }
+
+  async updateApplicantDetails(id, organizationId, user, payload) {
+    await ensureGovernanceTables();
+    const { application, loan } = await resolveLoanOrApp(id, organizationId);
+    if (!application) throw new AppError('Loan application record not found.', 404);
+    if (loan || !['DRAFT', 'SUBMITTED', 'VERIFIED', 'APPROVED'].includes(application.status)) {
+      throw new AppError(`Cannot modify applicant details for loan with status ${application.status}.`, 400);
+    }
+
+    const existing = parseApplicantDetails(application.applicant_details) || {};
+    const merged = {
+      ...existing,
+      ...payload,
+      monthlyIncome: payload.monthlyIncome !== undefined && payload.monthlyIncome !== '' && payload.monthlyIncome !== null
+        ? parseFloat(payload.monthlyIncome)
+        : (existing.monthlyIncome ?? null),
+      memberConfirmedAt: payload.confirmAccuracy !== false ? new Date().toISOString() : (existing.memberConfirmedAt || null),
+    };
+    delete merged.confirmAccuracy;
+
+    await sequelize.query(
+      `UPDATE loan_applications
+       SET applicant_details = ?, details_verified_by = NULL, details_verified_at = NULL
+       WHERE id = ?`,
+      { replacements: [JSON.stringify(merged), application.id] }
+    );
+
+    const actorId = typeof user === 'string' ? user : user?.id;
+    await writeAudit(actorId, 'LOAN_APPLICANT_DETAILS_UPDATED', 'loan_applications', application.id, null, {
+      memberConfirmedAt: merged.memberConfirmedAt,
+    });
+
+    return this.getById(application.id, organizationId);
+  }
+
+  async verifyApplicantDetails(id, organizationId, staffUser, { verified = true, approveUploadedDocs = true, notes = '' }) {
+    await ensureGovernanceTables();
+    const { application, loan } = await resolveLoanOrApp(id, organizationId);
+    if (!application) throw new AppError('Loan application record not found.', 404);
+    if (loan || !['DRAFT', 'SUBMITTED', 'VERIFIED', 'APPROVED'].includes(application.status)) {
+      throw new AppError(`Cannot verify details for loan with status ${application.status}.`, 400);
+    }
+
+    await this._seedChecklistIfNeeded(application, organizationId);
+    const staffId = typeof staffUser === 'string' ? staffUser : staffUser?.id;
+
+    if (verified) {
+      const existingDetails = parseApplicantDetails(application.applicant_details);
+      if (String(application.intake_channel || '').toUpperCase() === 'MEMBER_PORTAL' && !existingDetails?.memberConfirmedAt) {
+        throw new AppError('Applicant must confirm their personal and business details before verification.', 400);
+      }
+
+      const docs = await safeQuery(
+        `SELECT id, document_label, is_required, status FROM loan_application_documents WHERE application_id = ?`,
+        [application.id]
+      );
+      const blocking = docs.filter(
+        (d) => !!d.is_required && ['MISSING', 'RETURNED_FOR_CORRECTION'].includes(String(d.status || '').toUpperCase())
+      );
+      if (blocking.length > 0) {
+        throw new AppError(
+          `Cannot verify application until required documents are uploaded: ${blocking.map((d) => d.document_label).join(', ')}`,
+          400
+        );
+      }
+
+      if (approveUploadedDocs) {
+        await sequelize.query(
+          `UPDATE loan_application_documents
+           SET status = 'COMPLETE', reviewed_by = ?, reviewed_at = NOW()
+           WHERE application_id = ? AND status = 'UPLOADED'`,
+          { replacements: [staffId || null, application.id] }
+        );
+      }
+
+      await sequelize.query(
+        `UPDATE loan_applications SET details_verified_by = ?, details_verified_at = NOW() WHERE id = ?`,
+        { replacements: [staffId || null, application.id] }
+      );
+    } else {
+      await sequelize.query(
+        `UPDATE loan_applications SET details_verified_by = NULL, details_verified_at = NULL WHERE id = ?`,
+        { replacements: [application.id] }
+      );
+    }
+
+    await writeAudit(staffId, 'LOAN_DETAILS_VERIFIED', 'loan_applications', application.id, null, {
+      verified,
+      notes: notes || null,
+    });
+
+    return this.getById(application.id, organizationId);
   }
 
   async reviewDocument(id, docId, organizationId, reviewerUser, { status, returnReason, notes }) {

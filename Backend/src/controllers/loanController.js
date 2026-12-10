@@ -280,5 +280,21 @@ class LoanController {
       return res.download(fileMeta.filePath, fileMeta.fileName);
     } catch (err) { next(err); }
   }
+
+  async updateApplicantDetails(req, res, next) {
+    try {
+      const loan = await loanService.getById(req.params.id, req.user.organizationId);
+      if (req.user.role === 'member') await assertMemberOwnership(req, loan.memberId);
+      const updated = await loanService.updateApplicantDetails(req.params.id, req.user.organizationId, req.user, req.body);
+      return successResponse(res, { message: 'Applicant details saved and confirmed for verification.', data: updated });
+    } catch (err) { next(err); }
+  }
+
+  async verifyApplicantDetails(req, res, next) {
+    try {
+      const updated = await loanService.verifyApplicantDetails(req.params.id, req.user.organizationId, req.user, req.body);
+      return successResponse(res, { message: 'Applicant details verification updated.', data: updated });
+    } catch (err) { next(err); }
+  }
 }
 export default new LoanController();

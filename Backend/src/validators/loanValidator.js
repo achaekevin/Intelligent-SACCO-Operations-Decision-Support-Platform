@@ -1,5 +1,19 @@
 import Joi from 'joi';
 
+const applicantDetailsFields = {
+  fullName: Joi.string().trim().min(2).max(150).optional().allow('', null),
+  phone: Joi.string().trim().max(40).optional().allow('', null),
+  email: Joi.string().trim().email().optional().allow('', null),
+  nationalId: Joi.string().trim().min(4).max(30).optional().allow('', null),
+  occupationOrBusiness: Joi.string().trim().min(2).max(150).optional().allow('', null),
+  monthlyIncome: Joi.number().min(0).max(100000000).optional().allow(null, ''),
+  physicalAddress: Joi.string().trim().max(255).optional().allow('', null),
+  nextOfKinName: Joi.string().trim().max(150).optional().allow('', null),
+  nextOfKinPhone: Joi.string().trim().max(40).optional().allow('', null),
+  payoutMethod: Joi.string().valid('account_credit', 'mpesa', 'bank_transfer', 'cash').optional().allow('', null),
+  mpesaPhone: Joi.string().trim().max(40).optional().allow('', null),
+};
+
 export const applyLoanSchema = Joi.object({
   memberId: Joi.string().uuid().required().label('Member'),
   loanProductId: Joi.string().uuid().required().label('Loan product'),
@@ -12,6 +26,19 @@ export const applyLoanSchema = Joi.object({
   officerId: Joi.string().uuid().optional().allow(null),
   notes: Joi.string().max(1000).optional().allow('', null),
   intakeChannel: Joi.string().valid('STAFF_ASSISTED', 'MEMBER_PORTAL').optional().allow('', null),
+  applicantDetails: Joi.object(applicantDetailsFields).optional(),
+  confirmAccuracy: Joi.boolean().optional(),
+});
+
+export const applicantDetailsSchema = Joi.object({
+  ...applicantDetailsFields,
+  confirmAccuracy: Joi.boolean().default(true),
+});
+
+export const verifyDetailsSchema = Joi.object({
+  verified: Joi.boolean().default(true),
+  approveUploadedDocs: Joi.boolean().default(true),
+  notes: Joi.string().max(500).optional().allow('', null),
 });
 
 export const approveLoanSchema = Joi.object({

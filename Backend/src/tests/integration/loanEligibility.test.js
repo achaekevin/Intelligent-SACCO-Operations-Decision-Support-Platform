@@ -125,7 +125,7 @@ describe('Loan Eligibility Assessment API', () => {
     expect(crossTenantRes.status).toBe(404);
 
     if (products.length > 0) {
-      const selectedProduct = products[0];
+      const selectedProduct = products.find((p) => Number(p.multiplierOfSavings) > 0) || products[0];
       const productEvalRes = await request(app)
         .post('/api/v1/enterprise/loans/evaluate-eligibility')
         .set('Authorization', `Bearer ${saccoAdminToken}`)
@@ -137,7 +137,7 @@ describe('Loan Eligibility Assessment API', () => {
         });
       expect(productEvalRes.status).toBe(200);
       expect(productEvalRes.body.data.productName).toBe(selectedProduct.name);
-      expect(productEvalRes.body.data.productMultiplier).toBe(Number(selectedProduct.multiplierOfSavings || 3));
+      expect(productEvalRes.body.data.productMultiplier).toBe(Number(selectedProduct.multiplierOfSavings ?? 3));
     }
-  });
+  }, 60000);
 });

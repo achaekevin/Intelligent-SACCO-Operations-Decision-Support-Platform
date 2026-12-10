@@ -5,7 +5,7 @@ import {
   formatAmount, getPagination,
 } from '../utils/helpers.js';
 import { LOAN_STATUSES, TRANSACTION_TYPES } from '../constants/index.js';
-import { getDbSchema, assertMakerChecker, safeQuery } from '../utils/schemaHelper.js';
+import { getDbSchema, assertMakerChecker, safeQuery, ensureGovernanceTables } from '../utils/schemaHelper.js';
 import loanSnakeService, { getProductDocumentChecklist } from './loanSnakeService.js';
 import emailService from './emailService.js';
 import logger from '../utils/logger.js';
@@ -16,8 +16,9 @@ class LoanService {
   async getProducts(organizationId) {
     const schema = await getDbSchema();
     if (schema.isSnakeCase) {
+      await ensureGovernanceTables();
       const rows = await safeQuery(
-        `SELECT * FROM loan_products WHERE organization_id = ? AND status = 'ACTIVE' ORDER BY name ASC`,
+        `SELECT * FROM loan_products WHERE organization_id = ? AND status = 'ACTIVE' ORDER BY interest_rate ASC, name ASC`,
         [organizationId]
       );
       return rows.map((p) => ({
@@ -527,6 +528,18 @@ class LoanService {
     const schema = await getDbSchema();
     if (schema.isSnakeCase) return loanSnakeService.getDocumentForDownload(loanId, docId, organizationId);
     throw new AppError('Loan document download requires v2 schema.', 400);
+  }
+
+  async updateApplicantDetails(loanId, organizationId, user, data) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) return loanSnakeService.updateApplicantDetails(loanId, organizationId, user, data);
+    throw new AppError('Applicant detail verification requires v2 schema.', 400);
+  }
+
+  async verifyApplicantDetails(loanId, organizationId, staffUser, data) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) return loanSnakeService.verifyApplicantDetails(loanId, organizationId, staffUser, data);
+    throw new AppError('Applicant detail verification requires v2 schema.', 400);
   }
 
   async getStats(organizationId) {

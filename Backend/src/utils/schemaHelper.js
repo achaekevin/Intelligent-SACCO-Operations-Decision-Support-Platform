@@ -362,6 +362,21 @@ export const ensureGovernanceTables = async () => {
       );
     }
 
+    const [loanAppCols] = await sequelize.query(
+      `SELECT COLUMN_NAME FROM information_schema.COLUMNS
+       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'loan_applications'`
+    );
+    const loanAppColSet = new Set((loanAppCols || []).map((c) => c.COLUMN_NAME));
+    for (const [col, def] of [
+      ['applicant_details', 'JSON NULL'],
+      ['details_verified_by', 'VARCHAR(36) NULL'],
+      ['details_verified_at', 'TIMESTAMP NULL'],
+    ]) {
+      if (!loanAppColSet.has(col)) {
+        await sequelize.query(`ALTER TABLE loan_applications ADD COLUMN ${col} ${def}`);
+      }
+    }
+
     const [reqDocsCol] = await sequelize.query(
       `SELECT COLUMN_NAME FROM information_schema.COLUMNS
        WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'loan_products' AND COLUMN_NAME = 'required_documents'`
@@ -686,14 +701,61 @@ export const ensureBaselineMasterData = async () => {
     const lpCount = await safeScalar('SELECT COUNT(*) AS total FROM loan_products WHERE organization_id = ?', [orgId]);
     if (lpCount === 0) {
       for (const [name, code, rate, method, minAmt, maxAmt, minM, maxM, mult, pen] of [
-        ['Normal Development Loan', 'LN-DEV', 12.0, 'REDUCING_BALANCE', 5000, 2000000, 3, 48, 3.0, 2.0],
-        ['Instant Emergency Loan', 'LN-EMG', 14.0, 'FLAT', 1000, 250000, 1, 12, 2.0, 3.0],
-        ['Business & Asset Booster', 'LN-BUS', 13.5, 'REDUCING_BALANCE', 10000, 5000000, 6, 60, 4.0, 2.5],
+        ['Smallholder & Micro-Business Loan', 'LN-SHB', 8.0, 'REDUCING_BALANCE', 500, 1500000, 1, 36, 0.0, 1.5],
+        ['Normal Development Loan', 'LN-DEV', 9.5, 'REDUCING_BALANCE', 1000, 2000000, 1, 48, 3.0, 2.0],
+        ['Instant Emergency Loan', 'LN-EMG', 9.0, 'FLAT', 500, 250000, 1, 12, 0.0, 2.0],
+        ['Business & Asset Booster', 'LN-BUS', 10.0, 'REDUCING_BALANCE', 2000, 5000000, 1, 60, 5.0, 2.0],
       ]) {
         await sequelize.query(
           `INSERT INTO loan_products (id, organization_id, name, code, interest_rate, interest_type, min_amount, max_amount, min_duration_months, max_duration_months, max_multiplier_of_savings, penalty_rate, status, created_at, updated_at)
            VALUES (UUID(), ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'ACTIVE', NOW(), NOW())`,
           { replacements: [orgId, name, code, rate, method, minAmt, maxAmt, minM, maxM, mult, pen] }
+        );
+      }
+    }
+
+    const orgRows = await safeQuery(`SELECT id FROM organizations`);
+    for (const orgRow of orgRows) {
+      const targetOrgId = orgRow.id;
+      const alreadyAligned = await safeScalar(
+        `SELECT COUNT(*) AS total FROM organization_settings WHERE organization_id = ? AND setting_key = 'smallholder_loan_catalog_v1'`,
+        [targetOrgId]
+      );
+      if (alreadyAligned > 0) continue;
+
+      const existingShb = await safeScalar(
+        `SELECT COUNT(*) AS total FROM loan_products WHERE organization_id = ? AND code = 'LN-SHB'`,
+        [targetOrgId]
+      );
+      if (existingShb === 0) {
+        await sequelize.query(
+          `INSERT INTO loan_products (id, organization_id, name, code, interest_rate, interest_type, min_amount, max_amount, min_duration_months, max_duration_months, max_multiplier_of_savings, penalty_rate, status, created_at, updated_at)
+           VALUES (UUID(), ?, 'Smallholder & Micro-Business Loan', 'LN-SHB', 8.0, 'REDUCING_BALANCE', 500, 1500000, 1, 36, 0.0, 1.5, 'ACTIVE', NOW(), NOW())`,
+          { replacements: [targetOrgId] }
+        );
+      }
+
+      await sequelize.query(
+        `UPDATE loan_products SET interest_rate = 9.5, min_amount = LEAST(min_amount, 1000), min_duration_months = 1, updated_at = NOW()
+         WHERE organization_id = ? AND code = 'LN-DEV' AND interest_rate >= 12.0`,
+        { replacements: [targetOrgId] }
+      );
+      await sequelize.query(
+        `UPDATE loan_products SET interest_rate = 9.0, min_amount = LEAST(min_amount, 500), max_multiplier_of_savings = 0.0, updated_at = NOW()
+         WHERE organization_id = ? AND code = 'LN-EMG' AND interest_rate >= 14.0`,
+        { replacements: [targetOrgId] }
+      );
+      await sequelize.query(
+        `UPDATE loan_products SET interest_rate = 10.0, min_amount = LEAST(min_amount, 2000), min_duration_months = 1, max_multiplier_of_savings = 5.0, updated_at = NOW()
+         WHERE organization_id = ? AND code = 'LN-BUS' AND interest_rate >= 13.5`,
+        { replacements: [targetOrgId] }
+      );
+
+      if (schema.tables.has('organization_settings')) {
+        await sequelize.query(
+          `INSERT INTO organization_settings (id, organization_id, setting_key, setting_value, data_type, description, updated_at)
+           VALUES (UUID(), ?, 'smallholder_loan_catalog_v1', 'true', 'boolean', 'Smallholder-friendly loan products and rates initialized', NOW())`,
+          { replacements: [targetOrgId] }
         );
       }
     }

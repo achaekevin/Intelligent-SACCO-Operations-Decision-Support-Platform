@@ -69,7 +69,7 @@ export class LoanEligibilityEngine {
         );
         if (prodRow) {
           productInfo = prodRow;
-          if (prodRow.max_multiplier_of_savings) {
+          if (prodRow.max_multiplier_of_savings !== null && prodRow.max_multiplier_of_savings !== undefined) {
             productMultiplier = parseFloat(prodRow.max_multiplier_of_savings);
           }
         }
@@ -128,9 +128,17 @@ export class LoanEligibilityEngine {
 
     // 2. Savings & Multiplier check
     const totalSavings = savingsAccounts.reduce((sum, acc) => sum + parseFloat(acc.balance || 0), 0);
-    const maxMultiplierAmount = totalSavings * productMultiplier;
+    const hasMultiplierCap = productMultiplier > 0;
+    const maxMultiplierAmount = hasMultiplierCap
+      ? totalSavings * productMultiplier
+      : parseFloat(productInfo?.max_amount || 1500000);
 
-    if (totalSavings <= 0) {
+    if (!hasMultiplierCap) {
+      reasons.push({
+        pass: true,
+        text: `${productInfo?.name || 'Loan product'} has open-access eligibility (active savings: KES ${totalSavings.toLocaleString()})`,
+      });
+    } else if (totalSavings <= 0) {
       reasons.push({ pass: false, text: 'Member has KES 0 active savings balance' });
       score -= 35;
     } else {
@@ -212,10 +220,10 @@ export class LoanEligibilityEngine {
       score >= 60 &&
       (amtRequested <= 0 || amtRequested <= calculatedEligibleAmount);
 
-    if (amtRequested > calculatedEligibleAmount && totalSavings > 0) {
+    if (amtRequested > calculatedEligibleAmount && (totalSavings > 0 || !hasMultiplierCap)) {
       reasons.push({
         pass: false,
-        text: `Requested KES ${amtRequested.toLocaleString()} exceeds available multiplier headroom of KES ${Math.round(calculatedEligibleAmount).toLocaleString()}`,
+        text: `Requested KES ${amtRequested.toLocaleString()} exceeds available limit of KES ${Math.round(calculatedEligibleAmount).toLocaleString()}`,
       });
     }
 
