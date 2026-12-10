@@ -9,6 +9,13 @@ import {
 } from '../utils/helpers.js';
 import { assertMakerChecker, safeQuery, safeScalar, ensureGovernanceTables } from '../utils/schemaHelper.js';
 import { resolveContainedPath } from '../utils/security.js';
+import {
+  normalizeKenyanNationalId,
+  normalizeKenyanKraPin,
+  validateKenyanNationalId,
+  validateKenyanKraPin,
+  validateIdentityPair,
+} from '../utils/kenyanIdentity.js';
 import approvalService, { REQUEST_TYPES } from './approvalService.js';
 import LoanEligibilityEngine from './LoanEligibilityEngine.js';
 import logger from '../utils/logger.js';
@@ -120,6 +127,7 @@ const writeAudit = async (userId, action, entityName, entityId, oldValues, newVa
 export const resolveLoanOrApp = async (id, organizationId) => {
   const [loanRow] = await safeQuery(
     `SELECT l.*, m.organization_id, m.branch_id, m.member_number, m.first_name, m.last_name, m.user_id AS member_user_id,
+            m.id_number AS member_national_id, m.tax_number AS member_kra_pin,
             p.name AS product_name, p.code AS product_code, p.interest_type, p.penalty_rate, p.required_documents AS product_required_documents
      FROM loans l
      JOIN members m ON m.id = l.member_id
@@ -132,6 +140,7 @@ export const resolveLoanOrApp = async (id, organizationId) => {
   const appId = loanRow?.application_id || id;
   const [appRow] = await safeQuery(
     `SELECT a.*, m.organization_id, m.branch_id, m.member_number, m.first_name, m.last_name, m.user_id AS member_user_id,
+            m.id_number AS member_national_id, m.tax_number AS member_kra_pin,
             p.name AS product_name, p.code AS product_code, p.interest_rate AS product_rate, p.interest_type, p.penalty_rate, p.required_documents AS product_required_documents
      FROM loan_applications a
      JOIN members m ON m.id = a.member_id
@@ -199,6 +208,8 @@ const formatUnifiedRecord = (app, loan, appraisal, milestones = null) => {
   const balance = parseFloat(loan?.balance_amount ?? figs.totalRepayable);
   const totalRepayable = parseFloat(loan?.total_repayable ?? figs.totalRepayable);
   const applicantDetails = parseApplicantDetails(app?.applicant_details);
+  const resolvedNationalId = applicantDetails?.nationalId || loan?.member_national_id || app?.member_national_id || null;
+  const resolvedKraPin = applicantDetails?.kraPin || loan?.member_kra_pin || app?.member_kra_pin || null;
 
   return {
     id: loan?.id || app?.id,
@@ -209,6 +220,8 @@ const formatUnifiedRecord = (app, loan, appraisal, milestones = null) => {
     loanNumber: loan?.loan_number || app?.application_number,
     applicationNumber: app?.application_number || null,
     intakeChannel: app?.intake_channel || loan?.intake_channel || 'STAFF_ASSISTED',
+    nationalId: resolvedNationalId,
+    kraPin: resolvedKraPin,
     applicantDetails,
     detailsConfirmedByMember: Boolean(applicantDetails?.memberConfirmedAt),
     detailsVerified: Boolean(app?.details_verified_at),
@@ -238,6 +251,8 @@ const formatUnifiedRecord = (app, loan, appraisal, milestones = null) => {
       firstName: loan?.first_name || app?.first_name,
       lastName: loan?.last_name || app?.last_name,
       memberNumber: loan?.member_number || app?.member_number,
+      nationalId: resolvedNationalId,
+      kraPin: resolvedKraPin,
       branchId: loan?.branch_id || app?.branch_id,
     },
     product: {
@@ -257,11 +272,61 @@ class LoanSnakeService {
     const appliedById = typeof appliedByUser === 'string' ? appliedByUser : appliedByUser?.id;
 
     const [member] = await safeQuery(
-      `SELECT id, branch_id, member_number, first_name, last_name, status FROM members WHERE id = ? AND organization_id = ? LIMIT 1`,
+      `SELECT id, branch_id, member_number, first_name, last_name, id_number, tax_number, status FROM members WHERE id = ? AND organization_id = ? LIMIT 1`,
       [data.memberId, organizationId]
     );
     if (!member || String(member.status).toUpperCase() !== 'ACTIVE') {
       throw new NotFoundError('Active member not found.');
+    }
+
+    const submittedNationalId = normalizeKenyanNationalId(data.nationalId ?? data.applicantDetails?.nationalId ?? '');
+    const submittedKraPin = normalizeKenyanKraPin(data.kraPin ?? data.applicantDetails?.kraPin ?? '');
+    const storedIdCheck = member.id_number ? validateKenyanNationalId(member.id_number) : { valid: false };
+    const storedKraCheck = member.tax_number ? validateKenyanKraPin(member.tax_number) : { valid: false };
+    const memberValidId = storedIdCheck.valid ? storedIdCheck.normalized : '';
+    const memberValidKra = storedKraCheck.valid ? storedKraCheck.normalized : '';
+
+    if (submittedNationalId) {
+      const check = validateKenyanNationalId(submittedNationalId);
+      if (!check.valid) throw new AppError(check.message, 400);
+      if (memberValidId && submittedNationalId !== memberValidId) {
+        throw new AppError('Entered National ID does not match the registered National ID on your member profile.', 400);
+      }
+    } else if (!memberValidId) {
+      throw new AppError('Valid Kenyan National ID number (7 to 9 digits) is required before submitting a loan application.', 400);
+    }
+
+    if (submittedKraPin) {
+      const check = validateKenyanKraPin(submittedKraPin);
+      if (!check.valid) throw new AppError(check.message, 400);
+      if (memberValidKra && submittedKraPin !== memberValidKra) {
+        throw new AppError('Entered KRA PIN does not match the verified KRA PIN on your member profile.', 400);
+      }
+    } else if (!memberValidKra) {
+      throw new AppError('Kenyan KRA PIN is required on your first loan application (11 characters, e.g. A014982736K).', 400);
+    }
+
+    const effectiveNationalId = submittedNationalId || memberValidId;
+    const effectiveKraPin = submittedKraPin || memberValidKra;
+    const pairCheck = validateIdentityPair(effectiveNationalId, effectiveKraPin);
+    if (!pairCheck.valid) {
+      throw new AppError(pairCheck.message, 400);
+    }
+
+    const [duplicateIdOwner] = await safeQuery(
+      `SELECT id FROM members WHERE organization_id = ? AND id_number = ? AND id != ? LIMIT 1`,
+      [organizationId, effectiveNationalId, member.id]
+    );
+    if (duplicateIdOwner) {
+      throw new AppError('This National ID number is already linked to another member account.', 409);
+    }
+
+    const [duplicateKraOwner] = await safeQuery(
+      `SELECT id FROM members WHERE organization_id = ? AND UPPER(tax_number) = ? AND id != ? LIMIT 1`,
+      [organizationId, effectiveKraPin, member.id]
+    );
+    if (duplicateKraOwner) {
+      throw new AppError('This KRA PIN is already linked to another member account.', 409);
     }
 
     const [product] = await safeQuery(
@@ -310,16 +375,26 @@ class LoanSnakeService {
     const appNo = `LA-${new Date().getFullYear()}-${uniqueSuffix}`;
     const appId = crypto.randomUUID();
     const intakeChannel = data.intakeChannel === 'MEMBER_PORTAL' ? 'MEMBER_PORTAL' : 'STAFF_ASSISTED';
-    const rawDetails = data.applicantDetails && typeof data.applicantDetails === 'object' ? data.applicantDetails : null;
-    const storedDetails = rawDetails
-      ? {
-          ...rawDetails,
-          monthlyIncome: rawDetails.monthlyIncome !== undefined && rawDetails.monthlyIncome !== ''
-            ? parseFloat(rawDetails.monthlyIncome)
-            : null,
-          memberConfirmedAt: data.confirmAccuracy !== false ? new Date().toISOString() : null,
+    const rawDetails = data.applicantDetails && typeof data.applicantDetails === 'object' ? data.applicantDetails : {};
+    const storedDetails = {
+      ...rawDetails,
+      nationalId: effectiveNationalId,
+      kraPin: effectiveKraPin,
+      identityCapturedAt: new Date().toISOString(),
+      monthlyIncome: rawDetails.monthlyIncome !== undefined && rawDetails.monthlyIncome !== '' && rawDetails.monthlyIncome !== null
+        ? parseFloat(rawDetails.monthlyIncome)
+        : null,
+      memberConfirmedAt: data.confirmAccuracy !== false ? new Date().toISOString() : null,
+    };
+
+    if (!memberValidId || !memberValidKra) {
+      await sequelize.query(
+        `UPDATE members SET id_number = ?, tax_number = ?, updated_at = NOW() WHERE id = ?`,
+        {
+          replacements: [effectiveNationalId, effectiveKraPin, member.id],
         }
-      : null;
+      );
+    }
 
     await sequelize.query(
       `INSERT INTO loan_applications (id, member_id, product_id, application_number, applied_amount, duration_months, purpose, status, intake_channel, applicant_details, applied_at)
@@ -334,7 +409,7 @@ class LoanSnakeService {
           termMonths,
           data.purpose,
           intakeChannel,
-          storedDetails ? JSON.stringify(storedDetails) : null,
+          JSON.stringify(storedDetails),
         ],
       }
     );
@@ -405,7 +480,7 @@ class LoanSnakeService {
               a.applied_at, a.approved_at, a.approved_by,
               l.id AS l_id, l.loan_number, l.principal_amount, l.interest_rate AS l_rate, l.duration_months AS l_duration,
               l.total_interest, l.total_repayable, l.balance_amount, l.status AS l_status, l.disbursed_at, l.maturity_date, l.created_at AS l_created_at,
-              m.first_name, m.last_name, m.member_number, m.branch_id,
+              m.first_name, m.last_name, m.member_number, m.id_number AS member_national_id, m.tax_number AS member_kra_pin, m.branch_id,
               p.name AS product_name, p.code AS product_code, p.interest_rate AS product_rate, p.interest_type, p.penalty_rate,
               ap.recommendation AS ap_rec, ap.eligibility_score AS ap_score, ap.dsr_percent AS ap_dsr, ap.risk_rating AS ap_risk, ap.updated_at AS ap_updated_at
        FROM loan_applications a
@@ -507,6 +582,8 @@ class LoanSnakeService {
         first_name: r.first_name,
         last_name: r.last_name,
         member_number: r.member_number,
+        member_national_id: r.member_national_id,
+        member_kra_pin: r.member_kra_pin,
         branch_id: r.branch_id,
         product_name: r.product_name,
         product_code: r.product_code,
@@ -533,6 +610,8 @@ class LoanSnakeService {
         first_name: r.first_name,
         last_name: r.last_name,
         member_number: r.member_number,
+        member_national_id: r.member_national_id,
+        member_kra_pin: r.member_kra_pin,
         branch_id: r.branch_id,
         product_name: r.product_name,
         product_code: r.product_code,

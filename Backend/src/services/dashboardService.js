@@ -605,6 +605,8 @@ class DashboardService {
         memberSince: member.joined_date || member.created_at,
         memberNumber: member.member_number,
         memberName: `${member.first_name} ${member.last_name}`.trim(),
+        nationalId: member.id_number || null,
+        kraPin: member.tax_number || null,
       };
     }
 

@@ -285,6 +285,7 @@ class MemberSnakeService {
       lastName: r.last_name,
       fullName: `${r.first_name || ''} ${r.last_name || ''}`.trim(),
       nationalId: r.id_number,
+      kraPin: r.tax_number || null,
       gender: String(r.gender || 'OTHER').toLowerCase(),
       dateOfBirth: r.date_of_birth,
       phone: r.contact_phone || r.user_phone || '',

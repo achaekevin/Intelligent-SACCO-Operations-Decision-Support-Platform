@@ -10,6 +10,13 @@ import loanSnakeService, { getProductDocumentChecklist } from './loanSnakeServic
 import emailService from './emailService.js';
 import logger from '../utils/logger.js';
 import { Op } from 'sequelize';
+import {
+  normalizeKenyanNationalId,
+  normalizeKenyanKraPin,
+  validateKenyanNationalId,
+  validateKenyanKraPin,
+  validateIdentityPair,
+} from '../utils/kenyanIdentity.js';
 
 class LoanService {
   // ─── Products ────────────────────────────────────────────────────
@@ -52,6 +59,27 @@ class LoanService {
     const appliedBy = typeof appliedByUser === 'string' ? appliedByUser : appliedByUser?.id;
     const member = await Member.findOne({ where: { id: data.memberId, organizationId, status: 'active' } });
     if (!member) throw new NotFoundError('Active member not found.');
+
+    const submittedId = normalizeKenyanNationalId(data.nationalId ?? data.applicantDetails?.nationalId ?? '');
+    const submittedPin = normalizeKenyanKraPin(data.kraPin ?? data.applicantDetails?.kraPin ?? '');
+    if (submittedId) {
+      const idCheck = validateKenyanNationalId(submittedId);
+      if (!idCheck.valid) throw new AppError(idCheck.message, 400);
+      const profileId = member.nationalId && validateKenyanNationalId(member.nationalId).valid
+        ? normalizeKenyanNationalId(member.nationalId)
+        : '';
+      if (profileId && submittedId !== profileId) {
+        throw new AppError('Entered National ID does not match the registered ID on your member profile.', 400);
+      }
+    }
+    if (submittedPin) {
+      const pinCheck = validateKenyanKraPin(submittedPin);
+      if (!pinCheck.valid) throw new AppError(pinCheck.message, 400);
+    }
+    if (submittedId && submittedPin) {
+      const pairCheck = validateIdentityPair(submittedId, submittedPin);
+      if (!pairCheck.valid) throw new AppError(pairCheck.message, 400);
+    }
 
     const product = await LoanProduct.findOne({ where: { id: data.loanProductId, organizationId, isActive: true } });
     if (!product) throw new NotFoundError('Loan product not found or inactive.');
