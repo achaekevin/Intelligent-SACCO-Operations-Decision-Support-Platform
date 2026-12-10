@@ -268,14 +268,23 @@ const LoanDetail = () => {
       {tab === 'documents' && (
         <div className="space-y-4">
           <div className="p-4 rounded-2xl bg-white border border-[#E8E1D8] flex flex-wrap items-center justify-between gap-2 text-xs">
-            <span className="text-[#746C64]">
-              ID / KRA Verification:{' '}
-              <strong className="text-[#292521]">
-                {loan.detailsVerified
-                  ? 'Verified by Administration'
-                  : 'Pending Administrator Verification'}
-              </strong>
-            </span>
+            <div className="space-y-1">
+              <span className="text-[#746C64]">
+                ID / KRA Verification:{' '}
+                <strong className="text-[#292521]">
+                  {loan.detailsVerified
+                    ? 'Verified by Administration'
+                    : 'Pending Administrator Verification'}
+                </strong>
+              </span>
+              {(loan.nationalId || loan.kraPin) && (
+                <p className="font-mono text-[11px] text-[#79563F]">
+                  {loan.nationalId ? `National ID: ${loan.nationalId}` : ''}
+                  {loan.nationalId && loan.kraPin ? ' · ' : ''}
+                  {loan.kraPin ? `KRA PIN: ${loan.kraPin}` : ''}
+                </p>
+              )}
+            </div>
             {canAppraise && ['pending', 'under_review', 'approved'].includes(loan.status) && !loan.detailsVerified && (
               <Button size="sm" icon={ShieldCheck} onClick={() => handleDecision('verifyDetails')}>
                 Verify Uploaded ID / KRA Docs

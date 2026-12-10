@@ -14,6 +14,13 @@ import InlineErrorAlert from '../../components/errors/InlineErrorAlert'
 import { formatKES, formatDate } from '../../utils/format'
 import { calculateLoanQuote } from '../../utils/loanCalculator'
 import { createIdempotencyKey, formatErrorMessage, parseApiError } from '../../utils/apiError'
+import {
+  normalizeKenyanNationalId,
+  normalizeKenyanKraPin,
+  validateKenyanNationalId,
+  validateKenyanKraPin,
+  validateIdentityPair,
+} from '../../utils/kenyanIdentity'
 
 const buildMemberMilestones = (loan) => {
   const m = loan?.milestones || {}
@@ -125,7 +132,11 @@ const MemberLoans = () => {
     principalAmount: '',
     termMonths: 12,
     purpose: '',
+    nationalId: '',
+    kraPin: '',
   })
+  const [memberIdentity, setMemberIdentity] = useState({ nationalId: '', kraPin: '' })
+  const [fieldErrors, setFieldErrors] = useState({ nationalId: '', kraPin: '' })
   const [submitting, setSubmitting] = useState(false)
   const [loadError, setLoadError] = useState(null)
   const idempotencyKeyRef = useRef(null)
@@ -134,10 +145,11 @@ const MemberLoans = () => {
     setLoading(true)
     setLoadError(null)
     try {
-      const [lRes, pRes, gRes] = await Promise.all([
+      const [lRes, pRes, gRes, statsRes] = await Promise.all([
         api.get('/api/v1/loans/my?limit=50'),
         api.get('/api/v1/loans/products'),
         api.get('/api/v1/loans/guarantors/my?limit=50'),
+        api.get('/api/v1/dashboard/member/stats').catch(() => ({ data: { data: null } })),
       ])
       const loadedLoans = lRes.data?.data || []
       setMyLoans(loadedLoans)
@@ -146,10 +158,27 @@ const MemberLoans = () => {
       }
       const prods = pRes.data?.data || []
       setProducts(prods)
-      if (!form.loanProductId && prods.length > 0) {
-        const smallholder = prods.find((p) => String(p.code || '').toUpperCase() === 'LN-SHB') || prods[0]
-        setForm((f) => ({ ...f, loanProductId: smallholder.id }))
-      }
+
+      const memberStats = statsRes.data?.data || {}
+      const profileId = memberStats.nationalId && validateKenyanNationalId(memberStats.nationalId).valid
+        ? normalizeKenyanNationalId(memberStats.nationalId)
+        : ''
+      const profileKra = memberStats.kraPin && validateKenyanKraPin(memberStats.kraPin).valid
+        ? normalizeKenyanKraPin(memberStats.kraPin)
+        : ''
+      setMemberIdentity({
+        nationalId: memberStats.nationalId || '',
+        kraPin: memberStats.kraPin || '',
+      })
+
+      setForm((f) => ({
+        ...f,
+        loanProductId: !f.loanProductId && prods.length > 0
+          ? (prods.find((p) => String(p.code || '').toUpperCase() === 'LN-SHB') || prods[0]).id
+          : f.loanProductId,
+        nationalId: f.nationalId || profileId,
+        kraPin: f.kraPin || profileKra,
+      }))
       setGuarantors(gRes.data?.data || [])
     } catch (err) {
       const parsed = parseApiError(err)
@@ -193,6 +222,29 @@ const MemberLoans = () => {
     return presets.filter((val) => val >= min && val <= max)
   }, [selectedProduct])
 
+  const hasVerifiedProfileId = useMemo(
+    () => Boolean(memberIdentity.nationalId && validateKenyanNationalId(memberIdentity.nationalId).valid),
+    [memberIdentity.nationalId]
+  )
+
+  const hasVerifiedProfileKra = useMemo(
+    () => Boolean(memberIdentity.kraPin && validateKenyanKraPin(memberIdentity.kraPin).valid),
+    [memberIdentity.kraPin]
+  )
+
+  const validateIdentityInputs = (nextId, nextKra) => {
+    const idRes = validateKenyanNationalId(nextId)
+    const kraRes = validateKenyanKraPin(nextKra)
+    let idMsg = idRes.valid ? '' : idRes.message
+    let kraMsg = kraRes.valid ? '' : kraRes.message
+    if (idRes.valid && kraRes.valid) {
+      const pairRes = validateIdentityPair(idRes.normalized, kraRes.normalized)
+      if (!pairRes.valid) kraMsg = pairRes.message
+    }
+    setFieldErrors({ nationalId: idMsg, kraPin: kraMsg })
+    return { valid: !idMsg && !kraMsg, idNormalized: idRes.normalized, kraNormalized: kraRes.normalized }
+  }
+
   const submitApplication = async (e) => {
     e.preventDefault()
     if (submitting) return
@@ -217,6 +269,12 @@ const MemberLoans = () => {
       return
     }
 
+    const identityCheck = validateIdentityInputs(form.nationalId, form.kraPin)
+    if (!identityCheck.valid) {
+      toast.error('Please provide a valid Kenyan National ID number and Kenyan KRA PIN before submitting.')
+      return
+    }
+
     setSubmitting(true)
     if (!idempotencyKeyRef.current) {
       idempotencyKeyRef.current = createIdempotencyKey('MEMLOAN')
@@ -227,6 +285,8 @@ const MemberLoans = () => {
         principalAmount: amountNum,
         termMonths: termNum,
         purpose: form.purpose.trim(),
+        nationalId: identityCheck.idNormalized,
+        kraPin: identityCheck.kraNormalized,
         disbursementMethod: 'account_credit',
         intakeChannel: 'MEMBER_PORTAL',
       }, {
@@ -237,13 +297,26 @@ const MemberLoans = () => {
       idempotencyKeyRef.current = null
       toast.success('Loan request submitted! Please upload your National ID card or KRA PIN form below to verify.')
       setShowApply(false)
-      setForm((prev) => ({ ...prev, principalAmount: '', purpose: '' }))
+      setFieldErrors({ nationalId: '', kraPin: '' })
+      setForm((prev) => ({
+        ...prev,
+        principalAmount: '',
+        purpose: '',
+        nationalId: identityCheck.idNormalized,
+        kraPin: identityCheck.kraNormalized,
+      }))
       if (res.data?.data?.id) setSelectedLoanId(res.data.data.id)
       loadAll()
     } catch (err) {
       const parsed = parseApiError(err)
       if (!parsed.isFinancialUnknown) idempotencyKeyRef.current = null
-      toast.error(formatErrorMessage(parsed, 'Could not submit loan application'))
+      const msg = formatErrorMessage(parsed, 'Could not submit loan application')
+      if (/kra\s*pin/i.test(msg)) {
+        setFieldErrors((prev) => ({ ...prev, kraPin: msg }))
+      } else if (/national\s*id/i.test(msg)) {
+        setFieldErrors((prev) => ({ ...prev, nationalId: msg }))
+      }
+      toast.error(msg)
     } finally {
       setSubmitting(false)
     }
@@ -360,6 +433,112 @@ const MemberLoans = () => {
               </div>
             </div>
 
+            <div className="p-4 rounded-xl bg-white dark:bg-ink-900/60 border border-[#E8E1D8] dark:border-ink-700 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-bold text-[#493326] dark:text-[#D7BE9D] uppercase">
+                  Kenyan Identity &amp; KRA Tax Verification
+                </p>
+                <span className="text-[11px] text-[#746C64]">
+                  {hasVerifiedProfileKra
+                    ? 'Verified on your member profile'
+                    : 'Required on your first loan application'}
+                </span>
+              </div>
+              {memberIdentity.nationalId && !hasVerifiedProfileId && (
+                <p className="text-[11px] text-[#9A5B13] bg-[#FEF6EB] border border-[#F5D0A9] rounded-lg px-3 py-1.5">
+                  Your saved ID ({memberIdentity.nationalId}) does not meet Kenyan National ID format rules. Enter your authentic 7 to 9 digit National ID below to update your profile.
+                </p>
+              )}
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                <div>
+                  <label className="text-xs font-bold text-[#746C64]">Kenyan National ID Card Number *</label>
+                  <input
+                    required
+                    type="text"
+                    inputMode="numeric"
+                    maxLength={9}
+                    readOnly={hasVerifiedProfileId}
+                    placeholder="e.g. 31849205 (7-9 digits)"
+                    value={form.nationalId}
+                    onChange={(e) => {
+                      const val = e.target.value.replace(/\s+/g, '')
+                      setForm((prev) => ({ ...prev, nationalId: val }))
+                      if (fieldErrors.nationalId || val.length >= 7) {
+                        const res = validateKenyanNationalId(val)
+                        setFieldErrors((prev) => ({ ...prev, nationalId: res.valid ? '' : res.message }))
+                      }
+                    }}
+                    onBlur={() => {
+                      const res = validateKenyanNationalId(form.nationalId)
+                      setFieldErrors((prev) => ({ ...prev, nationalId: res.valid ? '' : res.message }))
+                    }}
+                    className={`w-full px-3 py-2 border rounded-xl mt-1 font-mono tabular-nums ${
+                      hasVerifiedProfileId
+                        ? 'bg-[#FAF7F1] text-[#493326] border-[#E8E1D8]'
+                        : fieldErrors.nationalId
+                          ? 'border-[#B42318] bg-[#FEF3F2]'
+                          : 'border-[#E8E1D8] bg-white'
+                    }`}
+                  />
+                  {fieldErrors.nationalId ? (
+                    <p className="text-[11px] text-[#B42318] mt-1 font-medium">{fieldErrors.nationalId}</p>
+                  ) : (
+                    <p className="text-[11px] text-[#746C64] mt-1">
+                      Numeric Kenyan ID only, minimum 7 digits (7 to 9 digits).
+                    </p>
+                  )}
+                </div>
+
+                <div>
+                  <label className="text-xs font-bold text-[#746C64]">Kenyan KRA PIN Number *</label>
+                  <input
+                    required
+                    type="text"
+                    maxLength={11}
+                    readOnly={hasVerifiedProfileKra}
+                    placeholder="e.g. A014982736K (11 characters)"
+                    value={form.kraPin}
+                    onChange={(e) => {
+                      const val = normalizeKenyanKraPin(e.target.value)
+                      setForm((prev) => ({ ...prev, kraPin: val }))
+                      if (fieldErrors.kraPin || val.length >= 11) {
+                        const res = validateKenyanKraPin(val)
+                        let msg = res.valid ? '' : res.message
+                        if (res.valid && form.nationalId) {
+                          const pair = validateIdentityPair(form.nationalId, val)
+                          if (!pair.valid) msg = pair.message
+                        }
+                        setFieldErrors((prev) => ({ ...prev, kraPin: msg }))
+                      }
+                    }}
+                    onBlur={() => {
+                      const res = validateKenyanKraPin(form.kraPin)
+                      let msg = res.valid ? '' : res.message
+                      if (res.valid && form.nationalId) {
+                        const pair = validateIdentityPair(form.nationalId, res.normalized)
+                        if (!pair.valid) msg = pair.message
+                      }
+                      setFieldErrors((prev) => ({ ...prev, kraPin: msg }))
+                    }}
+                    className={`w-full px-3 py-2 border rounded-xl mt-1 font-mono uppercase tabular-nums ${
+                      hasVerifiedProfileKra
+                        ? 'bg-[#FAF7F1] text-[#493326] border-[#E8E1D8]'
+                        : fieldErrors.kraPin
+                          ? 'border-[#B42318] bg-[#FEF3F2]'
+                          : 'border-[#E8E1D8] bg-white'
+                    }`}
+                  />
+                  {fieldErrors.kraPin ? (
+                    <p className="text-[11px] text-[#B42318] mt-1 font-medium">{fieldErrors.kraPin}</p>
+                  ) : (
+                    <p className="text-[11px] text-[#746C64] mt-1">
+                      Must be 11 characters: starts with A, 9 digits, ends with a letter (A-Z).
+                    </p>
+                  )}
+                </div>
+              </div>
+            </div>
+
             <div className="p-4 rounded-xl bg-[#FAF7F1] dark:bg-ink-900/60 border border-[#D7BE9D] space-y-2">
               <div className="flex items-center justify-between flex-wrap gap-2">
                 <span className="text-xs font-bold text-[#493326] dark:text-[#D7BE9D] flex items-center gap-1.5 uppercase">
@@ -470,6 +649,21 @@ const MemberLoans = () => {
                 </div>
                 <div className="font-medium">{tracker.nextAction}</div>
               </div>
+
+              {(trackedLoan.nationalId || trackedLoan.kraPin) && (
+                <div className="mb-4 flex flex-wrap gap-3 text-xs">
+                  {trackedLoan.nationalId && (
+                    <span className="px-2.5 py-1 rounded-lg bg-[#FAF7F1] border border-[#E8E1D8] font-mono text-[#493326]">
+                      ID Number: <strong>{trackedLoan.nationalId}</strong>
+                    </span>
+                  )}
+                  {trackedLoan.kraPin && (
+                    <span className="px-2.5 py-1 rounded-lg bg-[#FAF7F1] border border-[#E8E1D8] font-mono text-[#493326]">
+                      KRA PIN: <strong>{trackedLoan.kraPin}</strong>
+                    </span>
+                  )}
+                </div>
+              )}
 
               {(tracker.returnedItems.length > 0 || (tracker.decisionNotes && trackedLoan.status !== 'rejected')) && (
                 <div className="mb-4 p-3 rounded-xl bg-[#FAF7F1] dark:bg-ink-900/60 border border-[#E8E1D8] dark:border-ink-700 text-xs space-y-1">

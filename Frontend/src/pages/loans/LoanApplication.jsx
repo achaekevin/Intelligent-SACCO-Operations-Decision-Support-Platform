@@ -12,6 +12,13 @@ import Button from '../../components/common/Button'
 import InlineErrorAlert from '../../components/errors/InlineErrorAlert'
 import { formatKES, classNames } from '../../utils/format'
 import { applyServerValidationErrors, createIdempotencyKey, formatErrorMessage, parseApiError } from '../../utils/apiError'
+import {
+  normalizeKenyanNationalId,
+  normalizeKenyanKraPin,
+  validateKenyanNationalId,
+  validateKenyanKraPin,
+  validateIdentityPair,
+} from '../../utils/kenyanIdentity'
 
 const STEPS = ['Loan Details', 'Guarantors', 'Review & Submit']
 
@@ -21,6 +28,26 @@ const schema = yup.object({
   principalAmount: yup.number().typeError('Enter an amount').positive('Must be positive').required('Amount is required'),
   termMonths: yup.number().typeError('Enter a term').positive().integer().required('Term is required'),
   purpose: yup.string().min(10, 'Describe the purpose (at least 10 characters)').required('Purpose is required'),
+  nationalId: yup
+    .string()
+    .required('Kenyan National ID number is required')
+    .test('kenyan-id', 'Enter a valid Kenyan National ID (7-9 digits)', function (val) {
+      const check = validateKenyanNationalId(val)
+      return check.valid ? true : this.createError({ message: check.message })
+    }),
+  kraPin: yup
+    .string()
+    .required('Kenyan KRA PIN is required')
+    .test('kenyan-kra', 'Enter a valid Kenyan KRA PIN (e.g. A014982736K)', function (val) {
+      const check = validateKenyanKraPin(val)
+      if (!check.valid) return this.createError({ message: check.message })
+      const { nationalId } = this.parent
+      if (nationalId) {
+        const pair = validateIdentityPair(nationalId, check.normalized)
+        if (!pair.valid) return this.createError({ message: pair.message })
+      }
+      return true
+    }),
   guarantor1: yup.string().nullable(),
   guarantor1Amount: yup.number().nullable(),
 })
@@ -76,6 +103,18 @@ const LoanApplication = () => {
   const selectedProduct = products.find((p) => p.id === watched.loanProductId)
   const selectedMember = members.find((m) => m.id === watched.memberId)
 
+  useEffect(() => {
+    if (!selectedMember) return
+    const validId = selectedMember.nationalId && validateKenyanNationalId(selectedMember.nationalId).valid
+      ? normalizeKenyanNationalId(selectedMember.nationalId)
+      : ''
+    const validKra = selectedMember.kraPin && validateKenyanKraPin(selectedMember.kraPin).valid
+      ? normalizeKenyanKraPin(selectedMember.kraPin)
+      : ''
+    setValue('nationalId', validId)
+    setValue('kraPin', validKra)
+  }, [selectedMember, setValue])
+
   const emi = useMemo(() => {
     const principal = Number(watched.principalAmount) || 0
     const rate = (Number(selectedProduct?.interestRate || 12)) / 100 / 12
@@ -86,7 +125,7 @@ const LoanApplication = () => {
 
   const next = async () => {
     const fieldsByStep = [
-      ['memberId', 'loanProductId', 'principalAmount', 'termMonths', 'purpose'],
+      ['memberId', 'loanProductId', 'principalAmount', 'termMonths', 'purpose', 'nationalId', 'kraPin'],
       [],
     ]
     const valid = await trigger(fieldsByStep[step])
@@ -102,6 +141,8 @@ const LoanApplication = () => {
         principalAmount: Number(data.principalAmount),
         termMonths: Number(data.termMonths),
         purpose: data.purpose,
+        nationalId: normalizeKenyanNationalId(data.nationalId),
+        kraPin: normalizeKenyanKraPin(data.kraPin),
         disbursementMethod: 'account_credit',
         intakeChannel: 'STAFF_ASSISTED',
       }, {
@@ -185,6 +226,26 @@ const LoanApplication = () => {
             <FormField label="Loan Purpose" required error={errors.purpose?.message}>
               <TextInput {...register('purpose')} placeholder="e.g. Working capital, land acquisition, school fees" error={errors.purpose?.message} />
             </FormField>
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              <FormField label="Borrower Kenyan National ID" required error={errors.nationalId}>
+                <TextInput
+                  {...register('nationalId')}
+                  maxLength={9}
+                  inputMode="numeric"
+                  placeholder="e.g. 31849205 (7-9 digits)"
+                  error={errors.nationalId}
+                />
+              </FormField>
+              <FormField label="Borrower Kenyan KRA PIN" required error={errors.kraPin}>
+                <TextInput
+                  {...register('kraPin')}
+                  maxLength={11}
+                  placeholder="e.g. A014982736K (11 characters)"
+                  style={{ textTransform: 'uppercase', fontFamily: 'monospace' }}
+                  error={errors.kraPin}
+                />
+              </FormField>
+            </div>
             {emi > 0 && (
               <div className="rounded-xl bg-[#FAF7F1] border border-[#E8E1D8] p-4 flex items-center justify-between text-sm">
                 <span className="text-[#493326] font-medium">Estimated Monthly Installment</span>
@@ -229,6 +290,7 @@ const LoanApplication = () => {
             <h3 className="font-semibold text-[#292521]">Confirm Loan Application</h3>
             <div className="bg-[#FAF7F1] rounded-xl p-4 space-y-2 border">
               <div className="flex justify-between"><span className="text-[#746C64]">Borrower</span><span className="font-bold">{selectedMember ? `${selectedMember.firstName} ${selectedMember.lastName}` : '—'}</span></div>
+              <div className="flex justify-between"><span className="text-[#746C64]">National ID / KRA PIN</span><span className="font-mono font-bold">{normalizeKenyanNationalId(watched.nationalId)} · {normalizeKenyanKraPin(watched.kraPin)}</span></div>
               <div className="flex justify-between"><span className="text-[#746C64]">Product</span><span className="font-bold">{selectedProduct?.name}</span></div>
               <div className="flex justify-between"><span className="text-[#746C64]">Amount</span><span className="font-bold">{formatKES(watched.principalAmount)}</span></div>
               <div className="flex justify-between"><span className="text-[#746C64]">Term</span><span className="font-bold">{watched.termMonths} months</span></div>

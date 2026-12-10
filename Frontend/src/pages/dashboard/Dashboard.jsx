@@ -469,6 +469,13 @@ const Dashboard = () => {
                             {loan.member ? `${loan.member.firstName} ${loan.member.lastName}` : '—'}
                           </p>
                           <p className="text-[11px] text-[#746C64]">{loan.member?.memberNumber}</p>
+                          {(loan.nationalId || loan.kraPin) && (
+                            <p className="text-[10px] font-mono text-[#79563F] dark:text-[#D7BE9D] mt-0.5">
+                              {loan.nationalId ? `ID: ${loan.nationalId}` : ''}
+                              {loan.nationalId && loan.kraPin ? ' · ' : ''}
+                              {loan.kraPin ? `KRA: ${loan.kraPin}` : ''}
+                            </p>
+                          )}
                         </td>
                         <td className="p-3 text-xs max-w-[200px]">
                           <p className="font-semibold text-[#292521] dark:text-ivory">{loan.product?.name || loan.type}</p>
@@ -640,6 +647,14 @@ const Dashboard = () => {
 
             <div className="p-3 rounded-xl border border-[#E8E1D8] bg-white space-y-1">
               <p className="text-[#746C64]"><span className="font-semibold text-[#292521]">Purpose:</span> {reviewLoan.purpose}</p>
+              {(reviewLoan.nationalId || reviewLoan.kraPin) && (
+                <p className="text-[#746C64] font-mono">
+                  <span className="font-sans font-semibold text-[#292521]">Declared Identity:</span>{' '}
+                  {reviewLoan.nationalId ? `National ID ${reviewLoan.nationalId}` : ''}
+                  {reviewLoan.nationalId && reviewLoan.kraPin ? ' · ' : ''}
+                  {reviewLoan.kraPin ? `KRA PIN ${reviewLoan.kraPin}` : ''}
+                </p>
+              )}
               <p className="text-[#746C64]">
                 <span className="font-semibold text-[#292521]">Verification Status:</span>{' '}
                 {reviewLoan.detailsVerified ? 'Verified by Administration' : 'Pending Document Verification'}

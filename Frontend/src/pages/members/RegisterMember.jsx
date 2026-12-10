@@ -12,6 +12,7 @@ import { FormField, TextInput, SelectInput } from '../../components/forms/FormFi
 import Button from '../../components/common/Button';
 import Card from '../../components/common/Card';
 import { fetchMembers } from '../../redux/slices/membersSlice';
+import { validateKenyanNationalId, normalizeKenyanNationalId } from '../../utils/kenyanIdentity';
 import axios from 'axios';
 
 const schema = yup.object({
@@ -19,7 +20,13 @@ const schema = yup.object({
   lastName: yup.string().required('Last name is required'),
   email: yup.string().email('Enter a valid email').required('Email is required'),
   phone: yup.string().required('Phone number is required'),
-  nationalId: yup.string().required('National ID is required'),
+  nationalId: yup
+    .string()
+    .required('National ID is required')
+    .test('kenyan-national-id', 'Enter a valid Kenyan National ID (7-9 digits)', function (val) {
+      const check = validateKenyanNationalId(val);
+      return check.valid ? true : this.createError({ message: check.message });
+    }),
   dateOfBirth: yup.string().required('Date of birth is required'),
   gender: yup.string().oneOf(['male', 'female', 'other']).required('Gender is required'),
   address: yup.string().required('Address is required'),
@@ -104,7 +111,7 @@ const RegisterMember = () => {
           lastName: data.lastName,
           email: data.email || null,
           phone: data.phone,
-          nationalId: data.nationalId,
+          nationalId: normalizeKenyanNationalId(data.nationalId),
           dateOfBirth: data.dateOfBirth,
           gender: data.gender,
           address: data.address,
@@ -277,7 +284,7 @@ const RegisterMember = () => {
                 <TextInput register={register} name="phone" placeholder="+254 7XX XXX XXX" error={errors.phone} />
               </FormField>
               <FormField label="National ID number" error={errors.nationalId} required>
-                <TextInput register={register} name="nationalId" placeholder="e.g. 30123456" error={errors.nationalId} />
+                <TextInput register={register} name="nationalId" placeholder="e.g. 31849205 (7-9 digits)" error={errors.nationalId} />
               </FormField>
               <FormField label="Date of Birth" error={errors.dateOfBirth} required>
                 <TextInput register={register} name="dateOfBirth" type="date" error={errors.dateOfBirth} />

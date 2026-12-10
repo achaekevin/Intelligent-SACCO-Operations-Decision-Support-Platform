@@ -23,6 +23,7 @@ import Button from '../../components/common/Button'
 import axios from 'axios'
 import { logout } from '../../redux/slices/authSlice'
 import { formatErrorMessage } from '../../utils/apiError'
+import { validateKenyanNationalId, normalizeKenyanNationalId } from '../../utils/kenyanIdentity'
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1'
 
@@ -37,7 +38,14 @@ const schema = yup.object({
     .transform(normalizePhone)
     .required('Phone number is required')
     .matches(/^(\+254|254|0)[17][0-9]{8}$/, 'Enter a valid Kenyan phone number e.g. 0712345678'),
-  nationalId: yup.string().trim().min(5, 'National ID must be at least 5 characters').max(30).required('National ID is required'),
+  nationalId: yup
+    .string()
+    .trim()
+    .required('National ID is required')
+    .test('kenyan-national-id', 'Enter a valid Kenyan National ID (7-9 digits)', function (val) {
+      const check = validateKenyanNationalId(val)
+      return check.valid ? true : this.createError({ message: check.message })
+    }),
   dateOfBirth: yup
     .string()
     .required('Date of birth is required')
@@ -102,7 +110,7 @@ const MemberRegister = () => {
         lastName: data.lastName.trim(),
         email: normalizedEmail,
         phone: normalizePhone(data.phone),
-        nationalId: data.nationalId.trim(),
+        nationalId: normalizeKenyanNationalId(data.nationalId),
         dateOfBirth: data.dateOfBirth,
         address: data.address.trim(),
         password: data.password,
@@ -298,7 +306,9 @@ const MemberRegister = () => {
                     <input
                       {...register('nationalId')}
                       type="text"
-                      placeholder="e.g. 30123456"
+                      inputMode="numeric"
+                      maxLength={9}
+                      placeholder="e.g. 31849205 (7-9 digits)"
                       className="w-full bg-[#FAF7F1] border border-[#E8E1D8] rounded-xl pl-11 pr-4 py-3 text-[#292521] focus:outline-none focus:ring-2 focus:ring-[#79563F] focus:border-[#79563F] focus:bg-white transition"
                     />
                   </div>
