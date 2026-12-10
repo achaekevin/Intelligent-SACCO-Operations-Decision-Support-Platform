@@ -3,7 +3,7 @@ import { Bell, Check, Trash2, X } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import { formatDistanceToNow } from 'date-fns'
 import api from '../../services/api'
-import { toast } from 'react-hot-toast'
+import { toast } from 'react-toastify'
 
 const NotificationBell = () => {
   const [isOpen, setIsOpen] = useState(false)

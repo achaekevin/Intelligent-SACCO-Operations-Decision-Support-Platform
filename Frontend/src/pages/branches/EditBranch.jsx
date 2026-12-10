@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { useDispatch, useSelector } from 'react-redux'
-import { toast } from 'react-hot-toast'
+import { toast } from 'react-toastify'
 import axios from 'axios'
 import PageHeader from '../../components/common/PageHeader'
 import Card from '../../components/common/Card'

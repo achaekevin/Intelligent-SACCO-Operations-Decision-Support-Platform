@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react'
 import { Search, Filter, Download, RotateCcw, Eye, Receipt, X } from 'lucide-react'
-import { toast } from 'react-hot-toast'
+import { toast } from 'react-toastify'
 import axios from 'axios'
 import PageHeader from '../../components/common/PageHeader'
 import Card from '../../components/common/Card'

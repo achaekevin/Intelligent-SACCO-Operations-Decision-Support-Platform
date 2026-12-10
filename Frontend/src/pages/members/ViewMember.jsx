@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import { ArrowLeft, Pencil, Phone, Mail, MapPin, Calendar, FileDown, User, Users } from 'lucide-react'
-import { toast } from 'react-hot-toast'
+import { toast } from 'react-toastify'
 import axios from 'axios'
 import PageHeader from '../../components/common/PageHeader'
 import Badge from '../../components/common/Badge'

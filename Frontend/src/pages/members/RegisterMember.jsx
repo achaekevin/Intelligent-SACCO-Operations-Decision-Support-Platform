@@ -4,7 +4,8 @@ import { yupResolver } from '@hookform/resolvers/yup';
 import * as yup from 'yup';
 import { useNavigate } from 'react-router-dom';
 import { useDispatch, useSelector } from 'react-redux';
-import { toast } from 'react-hot-toast';
+import { toast } from 'react-toastify';
+import { formatErrorMessage } from '../../utils/apiError';
 import { Camera, X } from 'lucide-react';
 import PageHeader from '../../components/common/PageHeader';
 import { FormField, TextInput, SelectInput } from '../../components/forms/FormField';
@@ -84,8 +85,11 @@ const RegisterMember = () => {
       const branchId = user?.branchId || user?.branch?.id;
       
       if (!branchId) {
-        toast.error('Branch information missing. Please contact administrator.', {
-          id: loadingToast
+        toast.update(loadingToast, {
+          render: 'Branch information missing. Please contact administrator.',
+          type: 'error',
+          isLoading: false,
+          autoClose: 4000,
         });
         return;
       }
@@ -116,7 +120,7 @@ const RegisterMember = () => {
       const memberNumber = memberRes.data.data.memberNumber;
 
       if (profilePhoto) {
-        toast.loading('Uploading profile photo...', { id: loadingToast });
+        toast.update(loadingToast, { render: 'Uploading profile photo...' });
         const formData = new FormData();
         formData.append('document', profilePhoto);
         formData.append('documentType', 'profile_photo');
@@ -132,12 +136,12 @@ const RegisterMember = () => {
               } 
             }
           );
-        } catch (photoError) {
-          console.error('Photo upload failed:', photoError);
+        } catch {
+          toast.warning('Member record created, though profile photo upload failed. You can retry on the member profile.');
         }
       }
 
-      toast.loading('Adding next of kin...', { id: loadingToast });
+      toast.update(loadingToast, { render: 'Adding next of kin...' });
       try {
         // Split the name into firstName and lastName for backend
         const kinNames = data.nextOfKinName.trim().split(' ');
@@ -156,13 +160,12 @@ const RegisterMember = () => {
           },
           { headers: { Authorization: `Bearer ${token}` } }
         );
-      } catch (kinError) {
-        console.error('Next of kin failed:', kinError);
-        console.error('Next of kin error response:', kinError.response?.data);
+      } catch {
+        toast.warning('Member record saved, though next-of-kin details could not be attached yet.');
       }
 
       if (data.beneficiaryName) {
-        toast.loading('Adding beneficiary...', { id: loadingToast });
+        toast.update(loadingToast, { render: 'Adding beneficiary...' });
         try {
           // Split the name into firstName and lastName for backend
           const benefNames = data.beneficiaryName.trim().split(' ');
@@ -180,35 +183,31 @@ const RegisterMember = () => {
             },
             { headers: { Authorization: `Bearer ${token}` } }
           );
-        } catch (benefError) {
-          console.error('Beneficiary failed:', benefError);
-          console.error('Beneficiary error response:', benefError.response?.data);
+        } catch {
+          toast.warning('Member record saved, though beneficiary details could not be attached yet.');
         }
       }
 
-      toast.success(`Member ${memberNumber} registered successfully! Login credentials have been sent to ${data.email}`, { 
-        id: loadingToast,
-        duration: 5000
+      toast.update(loadingToast, {
+        render: `Member ${memberNumber} registered successfully! Login credentials have been sent to ${data.email}`,
+        type: 'success',
+        isLoading: false,
+        autoClose: 5000,
       });
-      
+
       dispatch(fetchMembers());
-      
-      // Navigate immediately
       navigate('/members');
-      
     } catch (error) {
-      console.error('Registration error:', error);
-      console.error('Error response:', error.response);
-      console.error('Error data:', error.response?.data);
-      console.error('Error message:', error.response?.data?.message);
-      console.error('Error details:', error.response?.data?.errors);
-      
+      const msg = formatErrorMessage(error, 'Failed to register member');
       if (loadingToast) {
-        toast.error(error.response?.data?.message || 'Failed to register member', {
-          id: loadingToast
+        toast.update(loadingToast, {
+          render: msg,
+          type: 'error',
+          isLoading: false,
+          autoClose: 4500,
         });
       } else {
-        toast.error(error.response?.data?.message || 'Failed to register member');
+        toast.error(msg);
       }
     }
   };

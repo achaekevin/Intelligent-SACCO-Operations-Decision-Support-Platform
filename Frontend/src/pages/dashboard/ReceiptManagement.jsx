@@ -1,6 +1,6 @@
 import { useState, useRef } from 'react';
 import axios from 'axios';
-import { toast } from 'react-hot-toast';
+import { toast } from 'react-toastify';
 import {
   FileText, Printer, Download, Mail, Search, Calendar,
   User, DollarSign, Hash, RefreshCcw, X, CheckCircle

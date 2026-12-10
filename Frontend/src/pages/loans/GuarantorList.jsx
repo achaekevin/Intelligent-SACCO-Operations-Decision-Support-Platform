@@ -11,7 +11,7 @@ import Button from '../../components/common/Button'
 import Modal from '../../components/modals/Modal'
 import Card from '../../components/common/Card'
 import { formatKES } from '../../utils/format'
-import { toast } from 'react-hot-toast'
+import { toast } from 'react-toastify'
 import api from '../../services/api'
 
 const GuarantorList = () => {

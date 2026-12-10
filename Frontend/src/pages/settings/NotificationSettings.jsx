@@ -4,7 +4,7 @@ import PageHeader from '../../components/common/PageHeader'
 import Card from '../../components/common/Card'
 import Button from '../../components/common/Button'
 import Badge from '../../components/common/Badge'
-import { toast } from 'react-hot-toast'
+import { toast } from 'react-toastify'
 import api from '../../services/api'
 
 const NotificationSettings = () => {

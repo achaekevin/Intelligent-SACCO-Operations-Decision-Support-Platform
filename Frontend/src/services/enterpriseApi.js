@@ -1,9 +1,12 @@
 import axios from 'axios';
+import { createClientRequestId } from '../utils/apiError';
+import { handleNormalizedResponseError } from './api';
 
 const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1';
 
 const api = axios.create({
   baseURL: `${API_BASE}/enterprise`,
+  timeout: 20000,
   withCredentials: true,
 });
 
@@ -12,8 +15,25 @@ api.interceptors.request.use((config) => {
   if (token) {
     config.headers.Authorization = `Bearer ${token}`;
   }
+  if (!config.headers['X-Request-Id']) {
+    config.headers['X-Request-Id'] = createClientRequestId();
+  }
   return config;
 });
+
+api.interceptors.response.use(
+  (response) => {
+    if (typeof response.data === 'string' && response.data.trim().startsWith('<!')) {
+      const err = new Error('Received an unexpected non-JSON server response.');
+      err.isMalformedResponse = true;
+      err.config = response.config;
+      err.response = { status: 502, headers: response.headers, data: null };
+      return handleNormalizedResponseError(err);
+    }
+    return response;
+  },
+  handleNormalizedResponseError
+);
 
 export const evaluateLoanEligibility = async (payload) => {
   const res = await api.post('/loans/evaluate-eligibility', payload);

@@ -1,5 +1,6 @@
 import { createSlice } from '@reduxjs/toolkit'
 import axios from 'axios'
+import { parseApiError } from '../../utils/apiError'
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1'
 
@@ -94,14 +95,17 @@ export const loginUser = ({ email, password, otpCode, companyWebsite, rememberMe
     }))
     return user
   } catch (error) {
+    const parsed = parseApiError(error)
     const data = error.response?.data
     const fieldErrors = Array.isArray(data?.errors) ? data.errors : []
-    let message = data?.message
+    let message = data?.message || parsed.message
 
-    if (!error.response) {
-      message = 'Unable to connect to the authentication server. Please verify the backend service is running and try again.'
+    if (parsed.isNetworkError || parsed.isTimeout) {
+      message = parsed.isTimeout
+        ? 'Sign-in request timed out. Please verify server connectivity and try again.'
+        : 'Unable to connect to the authentication server. Please verify your connection and try again.'
     } else if (!message) {
-      message = error.response.status >= 500
+      message = error.response?.status >= 500
         ? 'Authentication server encountered an error. Please try again shortly.'
         : 'Invalid login credentials. Please check your email address and password.'
     }
@@ -110,7 +114,8 @@ export const loginUser = ({ email, password, otpCode, companyWebsite, rememberMe
     const authError = new Error(message)
     authError.fieldErrors = fieldErrors
     authError.statusCode = error.response?.status
-    authError.isNetworkError = !error.response
+    authError.referenceId = parsed.referenceId
+    authError.isNetworkError = parsed.isNetworkError
     throw authError
   }
 }

@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import axios from 'axios'
 import { FileDown } from 'lucide-react'
-import { toast } from 'react-hot-toast'
+import { toast } from 'react-toastify'
 import PageHeader from '../../components/common/PageHeader'
 import Button from '../../components/common/Button'
 
