@@ -10,6 +10,7 @@ import {
   incomeExpenseSchema,
   createReconciliationSchema,
   createPeriodSchema,
+  updatePeriodSchema,
   closePeriodSchema,
 } from '../validators/operationsValidator.js';
 import { ROLES } from '../constants/index.js';
@@ -211,6 +212,23 @@ router.post('/periods', authorize(...accountants), validate(createPeriodSchema),
   try {
     const data = await accountingSnakeService.createPeriod(req.user.organizationId, req.body);
     return createdResponse(res, { message: 'Financial period opened.', data });
+  } catch (err) { next(err); }
+});
+
+const handleUpdatePeriod = async (req, res, next) => {
+  try {
+    const data = await accountingSnakeService.updatePeriod(req.params.id, req.user.organizationId, req.body);
+    return successResponse(res, { message: 'Financial period updated.', data });
+  } catch (err) { next(err); }
+};
+
+router.put('/periods/:id', authorize(...accountants), validate(updatePeriodSchema), sanitizeTextFields(['periodName']), auditLog('update', 'financial_period'), handleUpdatePeriod);
+router.patch('/periods/:id', authorize(...accountants), validate(updatePeriodSchema), sanitizeTextFields(['periodName']), auditLog('update', 'financial_period'), handleUpdatePeriod);
+
+router.delete('/periods/:id', authorize(...accountants), auditLog('delete', 'financial_period'), async (req, res, next) => {
+  try {
+    const data = await accountingSnakeService.deletePeriod(req.params.id, req.user.organizationId);
+    return successResponse(res, { message: 'Financial period deleted.', data });
   } catch (err) { next(err); }
 });
 

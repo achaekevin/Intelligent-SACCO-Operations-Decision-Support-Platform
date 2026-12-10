@@ -88,10 +88,16 @@ export const createReconciliationSchema = Joi.object({
 });
 
 export const createPeriodSchema = Joi.object({
-  periodName: Joi.string().min(2).max(100).required(),
+  periodName: Joi.string().trim().min(2).max(100).required(),
   startDate: Joi.date().required(),
   endDate: Joi.date().required(),
 });
+
+export const updatePeriodSchema = Joi.object({
+  periodName: Joi.string().trim().min(2).max(100).optional(),
+  startDate: Joi.date().optional(),
+  endDate: Joi.date().optional(),
+}).min(1);
 
 export const closePeriodSchema = Joi.object({
   closingNotes: Joi.string().max(1000).optional().allow('', null),

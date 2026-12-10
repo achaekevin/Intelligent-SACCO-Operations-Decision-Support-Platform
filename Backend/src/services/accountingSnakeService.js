@@ -511,6 +511,24 @@ class AccountingSnakeService {
     return { id: rec.id, status: 'APPROVED' };
   }
 
+  _normalizePeriodDates(startDate, endDate) {
+    const toDateStr = (value) => {
+      if (value instanceof Date) return value.toISOString().slice(0, 10);
+      const raw = String(value || '').trim();
+      const parsed = new Date(raw);
+      if (!raw || Number.isNaN(parsed.getTime())) {
+        throw new AppError('Valid start and end dates are required.', 400);
+      }
+      return /^\d{4}-\d{2}-\d{2}/.test(raw) ? raw.slice(0, 10) : parsed.toISOString().slice(0, 10);
+    };
+    const startStr = toDateStr(startDate);
+    const endStr = toDateStr(endDate);
+    if (endStr < startStr) {
+      throw new AppError('End date must be on or after start date.', 400);
+    }
+    return { startStr, endStr };
+  }
+
   async listPeriods(organizationId) {
     await ensureGovernanceTables();
     return safeQuery(`SELECT * FROM financial_periods WHERE organization_id = ? ORDER BY start_date DESC`, [organizationId]);
@@ -518,13 +536,66 @@ class AccountingSnakeService {
 
   async createPeriod(organizationId, { periodName, startDate, endDate }) {
     await ensureGovernanceTables();
+    const { startStr, endStr } = this._normalizePeriodDates(startDate, endDate);
     const id = crypto.randomUUID();
     await sequelize.query(
       `INSERT INTO financial_periods (id, organization_id, period_name, start_date, end_date, status, created_at)
        VALUES (?, ?, ?, ?, ?, 'OPEN', NOW())`,
-      { replacements: [id, organizationId, periodName, startDate, endDate] }
+      { replacements: [id, organizationId, String(periodName).trim(), startStr, endStr] }
     );
-    return { id, periodName, startDate, endDate, status: 'OPEN' };
+    return { id, periodName: String(periodName).trim(), startDate: startStr, endDate: endStr, status: 'OPEN' };
+  }
+
+  async updatePeriod(id, organizationId, { periodName, startDate, endDate }) {
+    await ensureGovernanceTables();
+    const [period] = await safeQuery(
+      `SELECT * FROM financial_periods WHERE id = ? AND organization_id = ? LIMIT 1`,
+      [id, organizationId]
+    );
+    if (!period) throw new NotFoundError('Financial period not found.');
+    if (String(period.status).toUpperCase() !== 'OPEN') {
+      throw new AppError('Closed financial periods cannot be edited.', 400);
+    }
+
+    const nextName = periodName !== undefined ? String(periodName).trim() : period.period_name;
+    if (!nextName || nextName.length < 2) {
+      throw new AppError('Period name must be at least 2 characters.', 400);
+    }
+
+    const { startStr, endStr } = this._normalizePeriodDates(
+      startDate ?? period.start_date,
+      endDate ?? period.end_date
+    );
+
+    await sequelize.query(
+      `UPDATE financial_periods SET period_name = ?, start_date = ?, end_date = ? WHERE id = ? AND organization_id = ?`,
+      { replacements: [nextName, startStr, endStr, period.id, organizationId] }
+    );
+    return {
+      id: period.id,
+      periodName: nextName,
+      startDate: startStr,
+      endDate: endStr,
+      status: period.status,
+    };
+  }
+
+  async deletePeriod(id, organizationId) {
+    await ensureGovernanceTables();
+    const [period] = await safeQuery(
+      `SELECT * FROM financial_periods WHERE id = ? AND organization_id = ? LIMIT 1`,
+      [id, organizationId]
+    );
+    if (!period) throw new NotFoundError('Financial period not found.');
+    if (String(period.status).toUpperCase() !== 'OPEN') {
+      throw new AppError('Closed financial periods cannot be deleted.', 400);
+    }
+
+    await sequelize.query(
+      `DELETE FROM financial_periods WHERE id = ? AND organization_id = ?`,
+      { replacements: [period.id, organizationId] }
+    );
+    return { id: period.id, periodName: period.period_name };
   }
 
   async closePeriod(id, organizationId, user, notes) {
