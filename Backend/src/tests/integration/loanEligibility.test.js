@@ -38,6 +38,11 @@ describe('Loan Eligibility Assessment API', () => {
     const realOrgId = orgRows[0].id;
 
     const saccoAdminToken = makeToken({ role: 'sacco_admin', organizationId: realOrgId });
+    const clampedMembersRes = await request(app)
+      .get('/api/v1/members?limit=200&status=active')
+      .set('Authorization', `Bearer ${saccoAdminToken}`);
+    expect(clampedMembersRes.status).toBe(200);
+
     const membersRes = await request(app)
       .get('/api/v1/members?limit=10')
       .set('Authorization', `Bearer ${saccoAdminToken}`);

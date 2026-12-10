@@ -62,7 +62,7 @@ export const suspendMemberSchema = Joi.object({
 
 export const memberListQuerySchema = Joi.object({
   page: Joi.number().integer().min(1).default(1),
-  limit: Joi.number().integer().min(1).max(100).default(20),
+  limit: Joi.number().integer().min(1).default(20).custom((val) => Math.min(val, 100)),
   search: Joi.string().max(100).optional().allow('', null),
   status: Joi.string().valid('active', 'inactive', 'suspended', 'pending').optional(),
   branchId: Joi.string().uuid().optional(),

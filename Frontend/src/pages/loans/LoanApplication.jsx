@@ -2,19 +2,16 @@ import { useState, useMemo, useEffect } from 'react'
 import { useForm } from 'react-hook-form'
 import { yupResolver } from '@hookform/resolvers/yup'
 import * as yup from 'yup'
-import { useNavigate } from 'react-router-dom'
-import axios from 'axios'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { toast } from 'react-toastify'
 import { Check } from 'lucide-react'
+import api from '../../services/api'
 import PageHeader from '../../components/common/PageHeader'
 import { FormField, TextInput, SelectInput } from '../../components/forms/FormField'
 import Button from '../../components/common/Button'
 import InlineErrorAlert from '../../components/errors/InlineErrorAlert'
 import { formatKES, classNames } from '../../utils/format'
 import { applyServerValidationErrors, createIdempotencyKey, formatErrorMessage, parseApiError } from '../../utils/apiError'
-
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1'
-const authHeader = () => ({ headers: { Authorization: `Bearer ${localStorage.getItem('accessToken')}` } })
 
 const STEPS = ['Loan Details', 'Guarantors', 'Review & Submit']
 
@@ -30,31 +27,50 @@ const schema = yup.object({
 
 const LoanApplication = () => {
   const navigate = useNavigate()
+  const location = useLocation()
+  const prefill = location.state || {}
   const [step, setStep] = useState(0)
   const [members, setMembers] = useState([])
   const [products, setProducts] = useState([])
   const [submitError, setSubmitError] = useState(null)
 
+  const { register, handleSubmit, watch, trigger, setError, setValue, formState: { errors, isSubmitting } } = useForm({
+    resolver: yupResolver(schema),
+    defaultValues: {
+      memberId: prefill.memberId ? String(prefill.memberId) : '',
+      loanProductId: prefill.loanProductId ? String(prefill.loanProductId) : '',
+      principalAmount: prefill.principalAmount ? Number(prefill.principalAmount) : '',
+      termMonths: 12,
+    },
+  })
+
   useEffect(() => {
     Promise.all([
-      axios.get(`${API_URL}/members?limit=200&status=active`, authHeader()),
-      axios.get(`${API_URL}/loans/products`, authHeader()),
+      api.get('/api/v1/members', { params: { limit: 100, status: 'active' } }),
+      api.get('/api/v1/loans/products'),
     ])
       .then(([mRes, pRes]) => {
-        setMembers(mRes.data?.data || [])
-        setProducts(pRes.data?.data || [])
+        const memberList = mRes.data?.data || []
+        const productList = pRes.data?.data || []
+        setMembers(memberList)
+        setProducts(productList)
+        if (prefill.memberId && memberList.some((m) => String(m.id) === String(prefill.memberId))) {
+          setValue('memberId', String(prefill.memberId))
+        }
+        if (prefill.loanProductId && productList.some((p) => String(p.id) === String(prefill.loanProductId))) {
+          setValue('loanProductId', String(prefill.loanProductId))
+        }
+        if (prefill.principalAmount) {
+          setValue('principalAmount', Number(prefill.principalAmount))
+        }
       })
       .catch((err) => {
         const parsed = parseApiError(err)
         setSubmitError(parsed)
         toast.error(formatErrorMessage(parsed, 'Failed to load members or loan products'))
       })
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
-
-  const { register, handleSubmit, watch, trigger, setError, formState: { errors, isSubmitting } } = useForm({
-    resolver: yupResolver(schema),
-    defaultValues: { termMonths: 12 },
-  })
 
   const watched = watch()
   const selectedProduct = products.find((p) => p.id === watched.loanProductId)
@@ -80,11 +96,7 @@ const LoanApplication = () => {
   const onSubmit = async (data) => {
     setSubmitError(null)
     try {
-      const idemHeaders = {
-        ...authHeader().headers,
-        'Idempotency-Key': createIdempotencyKey('LOANAPP'),
-      }
-      const res = await axios.post(`${API_URL}/loans/apply`, {
+      const res = await api.post('/api/v1/loans/apply', {
         memberId: data.memberId,
         loanProductId: data.loanProductId,
         principalAmount: Number(data.principalAmount),
@@ -92,15 +104,19 @@ const LoanApplication = () => {
         purpose: data.purpose,
         disbursementMethod: 'account_credit',
         intakeChannel: 'STAFF_ASSISTED',
-      }, { headers: idemHeaders })
+      }, {
+        headers: {
+          'Idempotency-Key': createIdempotencyKey('LOANAPP'),
+        },
+      })
 
       const createdLoan = res.data?.data
       if (data.guarantor1 && createdLoan?.id) {
         try {
-          await axios.post(`${API_URL}/loans/${createdLoan.applicationId || createdLoan.id}/guarantors`, {
+          await api.post(`/api/v1/loans/${createdLoan.applicationId || createdLoan.id}/guarantors`, {
             memberId: data.guarantor1,
             amountGuaranteed: Number(data.guarantor1Amount || Math.round(Number(data.principalAmount) * 0.5)),
-          }, authHeader())
+          })
         } catch (guarantorErr) {
           toast.warning(
             formatErrorMessage(guarantorErr, 'Loan submitted, but primary guarantor could not be attached. Add the guarantor on the loan detail screen.')
