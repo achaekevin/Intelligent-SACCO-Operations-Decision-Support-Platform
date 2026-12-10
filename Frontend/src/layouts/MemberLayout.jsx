@@ -42,10 +42,10 @@ const MemberLayout = () => {
   const unread = notifications.filter((n) => !n.read).length
 
   const handleLogout = () => {
-    if (window.confirm('Are you sure you want to logout?')) {
-      logout()
-      navigate('/login')
-    }
+    setProfileOpen(false)
+    dispatch(closeMobileSidebar())
+    logout()
+    navigate('/login')
   }
 
   return (

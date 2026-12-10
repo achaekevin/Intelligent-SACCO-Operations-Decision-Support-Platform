@@ -21,10 +21,9 @@ const Sidebar = () => {
   })
 
   const handleLogout = () => {
-    if (window.confirm('Are you sure you want to logout?')) {
-      logout()
-      navigate('/login')
-    }
+    dispatch(closeMobileSidebar())
+    logout()
+    navigate('/login')
   }
 
   return (
