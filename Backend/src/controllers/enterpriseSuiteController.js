@@ -11,8 +11,8 @@ import { ProductBuilderService } from '../services/ProductBuilderService.js';
 import { ProcessAutomationEngine } from '../services/ProcessAutomationEngine.js';
 import { AnalyticsService } from '../services/AnalyticsService.js';
 import { InternalMessagingService } from '../services/InternalMessagingService.js';
-import { getDbSchema, safeScalar } from '../utils/schemaHelper.js';
-import { ForbiddenError } from '../utils/errors.js';
+import { getDbSchema, safeScalar, resolveMemberIdForUser } from '../utils/schemaHelper.js';
+import { ForbiddenError, BadRequestError } from '../utils/errors.js';
 import { Member } from '../models/index.js';
 
 async function assertEnterpriseMemberInOrg(memberId, organizationId) {
@@ -32,14 +32,30 @@ async function assertEnterpriseMemberInOrg(memberId, organizationId) {
 
 export const evaluateLoanEligibility = async (req, res, next) => {
   try {
-    const requestedMemberId = req.user.role === 'member' ? req.user.memberId : req.body.memberId;
+    let requestedMemberId = req.body.memberId ? String(req.body.memberId).trim() : '';
+    if (req.user.role === 'member') {
+      requestedMemberId = await resolveMemberIdForUser({
+        organizationId: req.user.organizationId,
+        userId: req.user.id,
+        email: req.user.email,
+        memberId: req.user.memberId,
+      });
+    }
+    if (!requestedMemberId) {
+      throw new BadRequestError('Please select a member before running eligibility assessment.');
+    }
+
     const { requestedAmount = 0, loanProductId, monthlyIncome } = req.body;
+    const parsedRequested = Number(requestedAmount);
+    const hasIncome = monthlyIncome !== undefined && monthlyIncome !== null && monthlyIncome !== '';
+    const parsedIncome = hasIncome ? Number(monthlyIncome) : undefined;
+
     const result = await LoanEligibilityEngine.evaluateEligibility({
       memberId: requestedMemberId,
       organizationId: req.user.organizationId,
-      requestedAmount: parseFloat(requestedAmount || 0),
-      loanProductId,
-      monthlyIncome: monthlyIncome ? parseFloat(monthlyIncome) : undefined,
+      requestedAmount: Number.isFinite(parsedRequested) ? parsedRequested : 0,
+      loanProductId: loanProductId ? String(loanProductId).trim() : undefined,
+      monthlyIncome: parsedIncome !== undefined && Number.isFinite(parsedIncome) ? parsedIncome : undefined,
     });
     res.json({ success: true, data: result });
   } catch (err) {

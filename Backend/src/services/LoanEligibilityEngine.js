@@ -18,6 +18,7 @@ export class LoanEligibilityEngine {
     let loans = [];
     let shareCapital = 0;
     let productMultiplier = 3;
+    let productInfo = null;
 
     if (schema.isSnakeCase) {
       const [mRow] = await safeQuery(
@@ -35,6 +36,7 @@ export class LoanEligibilityEngine {
         id: mRow.id,
         name: `${mRow.first_name || ''} ${mRow.last_name || ''}`.trim(),
         memberNumber: mRow.member_number,
+        status: String(mRow.status || 'ACTIVE').toUpperCase(),
         joinDate: mRow.joined_date || mRow.created_at,
         employer: mRow.employer_name || null,
         employmentStatus: mRow.employer_name ? 'EMPLOYED' : 'SELF_EMPLOYED',
@@ -42,7 +44,7 @@ export class LoanEligibilityEngine {
       };
 
       savingsAccounts = await safeQuery(
-        `SELECT id, balance, locked_balance, status FROM savings_accounts WHERE member_id = ? AND status = 'ACTIVE'`,
+        `SELECT id, balance, locked_balance, status FROM savings_accounts WHERE member_id = ? AND UPPER(status) = 'ACTIVE'`,
         [memberId]
       );
 
@@ -52,18 +54,24 @@ export class LoanEligibilityEngine {
       );
 
       const [shareRow] = await safeQuery(
-        `SELECT COALESCE(SUM(total_amount), 0) AS total_shares FROM share_accounts WHERE member_id = ? AND status = 'ACTIVE'`,
+        `SELECT COALESCE(SUM(total_amount), 0) AS total_shares FROM share_accounts WHERE member_id = ? AND UPPER(status) = 'ACTIVE'`,
         [memberId]
       );
       shareCapital = parseFloat(shareRow?.total_shares || 0);
 
       if (loanProductId) {
         const [prodRow] = await safeQuery(
-          `SELECT max_multiplier_of_savings FROM loan_products WHERE id = ? LIMIT 1`,
-          [loanProductId]
+          `SELECT id, name, code, interest_rate, min_amount, max_amount, max_multiplier_of_savings
+           FROM loan_products
+           WHERE id = ? ${organizationId ? 'AND organization_id = ?' : ''}
+           LIMIT 1`,
+          organizationId ? [loanProductId, organizationId] : [loanProductId]
         );
-        if (prodRow?.max_multiplier_of_savings) {
-          productMultiplier = parseFloat(prodRow.max_multiplier_of_savings);
+        if (prodRow) {
+          productInfo = prodRow;
+          if (prodRow.max_multiplier_of_savings) {
+            productMultiplier = parseFloat(prodRow.max_multiplier_of_savings);
+          }
         }
       }
     } else {
@@ -79,6 +87,7 @@ export class LoanEligibilityEngine {
         id: member.id,
         name: `${member.firstName} ${member.lastName}`,
         memberNumber: member.memberNumber,
+        status: String(member.status || 'ACTIVE').toUpperCase(),
         joinDate: member.joinedDate || member.createdAt,
         employer: member.employer || null,
         employmentStatus: member.employmentStatus,
@@ -91,6 +100,14 @@ export class LoanEligibilityEngine {
 
     const reasons = [];
     let score = 100;
+
+    if (memberData.status !== 'ACTIVE') {
+      reasons.push({
+        pass: false,
+        text: `Member account status is ${memberData.status} (must be ACTIVE to apply for a loan)`,
+      });
+      score -= 40;
+    }
 
     // 1. Membership Duration check
     const joinDate = new Date(memberData.joinDate || Date.now());
@@ -147,9 +164,12 @@ export class LoanEligibilityEngine {
     }
 
     // 5. Debt-to-Income (DTI) ratio check
-    const declaredIncome = parseFloat(monthlyIncome || memberData.monthlyIncome || 0);
-    const amtRequested = parseFloat(requestedAmount || 0);
-    const estimatedNewRepayment = (amtRequested * 1.12) / 12;
+    const incomeInput = monthlyIncome !== undefined && monthlyIncome !== null ? monthlyIncome : memberData.monthlyIncome;
+    const declaredIncome = Number.isFinite(parseFloat(incomeInput)) ? parseFloat(incomeInput) : 0;
+    const rawRequested = parseFloat(requestedAmount || 0);
+    const amtRequested = Number.isFinite(rawRequested) ? Math.max(0, rawRequested) : 0;
+    const annualRatePct = parseFloat(productInfo?.interest_rate || 12);
+    const estimatedNewRepayment = (amtRequested * (1 + annualRatePct / 100)) / 12;
     const totalMonthlyDebt = estimatedNewRepayment + existingLoanBalance * 0.08;
     const dtiRatio = declaredIncome > 0 ? (totalMonthlyDebt / declaredIncome) * 100 : 0;
 
@@ -170,7 +190,22 @@ export class LoanEligibilityEngine {
       reasons.push({ pass: true, text: 'Individual / business member profile (requires guarantor or collateral coverage)' });
     }
 
-    const calculatedEligibleAmount = Math.max(0, maxMultiplierAmount - existingLoanBalance);
+    let calculatedEligibleAmount = Math.max(0, maxMultiplierAmount - existingLoanBalance);
+    if (productInfo?.max_amount) {
+      calculatedEligibleAmount = Math.min(calculatedEligibleAmount, parseFloat(productInfo.max_amount));
+    }
+
+    if (productInfo && amtRequested > 0) {
+      const prodMin = parseFloat(productInfo.min_amount || 0);
+      const prodMax = parseFloat(productInfo.max_amount || Number.MAX_SAFE_INTEGER);
+      if (amtRequested < prodMin || amtRequested > prodMax) {
+        reasons.push({
+          pass: false,
+          text: `Requested amount KES ${amtRequested.toLocaleString()} is outside ${productInfo.name} range (KES ${prodMin.toLocaleString()} - KES ${prodMax.toLocaleString()})`,
+        });
+      }
+    }
+
     const failedReasons = reasons.filter((r) => !r.pass);
     const isEligible =
       failedReasons.length === 0 &&
@@ -188,6 +223,8 @@ export class LoanEligibilityEngine {
       memberId: memberData.id,
       memberName: memberData.name,
       memberNumber: memberData.memberNumber,
+      productName: productInfo?.name || 'Standard Policy (3x Savings)',
+      productMultiplier,
       isEligible,
       score: Math.max(0, Math.round(score)),
       eligibleAmount: Math.round(calculatedEligibleAmount),

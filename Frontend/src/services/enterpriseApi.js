@@ -2,12 +2,11 @@ import axios from 'axios';
 import { createClientRequestId } from '../utils/apiError';
 import { handleNormalizedResponseError } from './api';
 
-const API_BASE = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1';
+const API_BASE = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1').replace(/\/+$/, '');
 
 const api = axios.create({
   baseURL: `${API_BASE}/enterprise`,
   timeout: 20000,
-  withCredentials: true,
 });
 
 api.interceptors.request.use((config) => {

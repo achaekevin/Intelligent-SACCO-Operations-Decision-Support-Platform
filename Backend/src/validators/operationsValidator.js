@@ -123,9 +123,9 @@ export const adminSettingsSchema = Joi.object({
 
 export const evaluateEligibilitySchema = Joi.object({
   memberId: Joi.string().optional().allow('', null),
-  requestedAmount: Joi.number().min(0).max(100000000).default(0),
+  requestedAmount: Joi.number().min(0).max(100000000).allow(null, '').default(0),
   loanProductId: Joi.string().optional().allow('', null),
-  monthlyIncome: Joi.number().min(0).optional().allow(null),
+  monthlyIncome: Joi.number().min(0).max(100000000).optional().allow(null, ''),
 });
 
 export const signEnterpriseDocumentSchema = Joi.object({

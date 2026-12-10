@@ -21,7 +21,16 @@ router.use(authenticate, tenantIsolation);
 
 const admins = [ROLES.SACCO_ADMIN];
 const managers = [ROLES.SACCO_ADMIN, ROLES.MANAGER];
-const loanTeam = [ROLES.SACCO_ADMIN, ROLES.MANAGER, ROLES.LOAN_OFFICER];
+const loanTeam = [
+  ROLES.SACCO_ADMIN,
+  'admin',
+  'system_admin',
+  'super_admin',
+  ROLES.MANAGER,
+  'branch_manager',
+  ROLES.LOAN_OFFICER,
+  'credit_officer',
+];
 const financeManagers = [ROLES.SACCO_ADMIN, ROLES.MANAGER, ROLES.ACCOUNTANT];
 const allStaff = [ROLES.SACCO_ADMIN, ROLES.MANAGER, ROLES.LOAN_OFFICER, ROLES.ACCOUNTANT];
 
