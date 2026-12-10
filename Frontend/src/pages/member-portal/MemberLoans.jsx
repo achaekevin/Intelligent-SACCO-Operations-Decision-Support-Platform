@@ -2,10 +2,9 @@ import { useState, useEffect, useRef, useMemo } from 'react'
 import { toast } from 'react-toastify'
 import {
   Plus, Eye, Check, X, ShieldCheck, CheckCircle2, Clock,
-  AlertCircle, FileCheck2, Calculator, UserCheck,
+  AlertCircle, FileCheck2, Calculator, UploadCloud,
 } from 'lucide-react'
 import api from '../../services/api'
-import { useAuth } from '../../hooks/useAuth'
 import PageHeader from '../../components/common/PageHeader'
 import Card from '../../components/common/Card'
 import Badge from '../../components/common/Badge'
@@ -23,105 +22,97 @@ const buildMemberMilestones = (loan) => {
   const isDisbursed = ['DISBURSED', 'ACTIVE', 'PAID_OFF', 'COMPLETED', 'DEFAULTED', 'RESTRUCTURED'].includes(raw)
   const isPaidOff = raw === 'PAID_OFF' || raw === 'COMPLETED'
   const isApproved = raw === 'APPROVED' || isDisbursed
-  const isVerified = raw === 'VERIFIED' || isApproved
   const isReturned = !!m.isReturned
-  const missingDocs = m.documentSummary?.missing || 0
-  const returnedDocs = m.documentSummary?.returned || 0
-  const memberConfirmed = Boolean(loan?.detailsConfirmedByMember)
-  const adminVerified = Boolean(loan?.detailsVerified)
+  const docSummary = m.documentSummary || {}
+  const uploadedCount = (loan?.uploadedDocuments?.length || 0) || ((docSummary.uploaded || 0) + (docSummary.complete || 0))
+  const docsVerified = Boolean(loan?.detailsVerified) || (docSummary.complete || 0) > 0
 
-  let stageHolder = 'Administrator / Loan Officer Desk'
-  let nextAction = 'Your application is awaiting review and approval.'
+  let stageHolder = 'Waiting for Your ID / KRA Upload'
+  let nextAction = 'Upload your National ID card or KRA PIN form below so the Administrator can process your loan.'
 
   if (isRejected) {
-    stageHolder = 'Closed (Declined)'
+    stageHolder = 'Application Rejected'
     nextAction = m.decisionNotes
-      ? `Decision notice: ${m.decisionNotes}`
-      : 'Contact your SACCO branch or Administrator for guidance before re-applying.'
+      ? `Reason: ${m.decisionNotes}`
+      : 'Your loan application was declined. You may contact the SACCO or submit a new application when ready.'
   } else if (isPaidOff) {
-    stageHolder = 'Completed'
-    nextAction = 'Your loan has been fully settled.'
+    stageHolder = 'Loan Completed'
+    nextAction = 'Your loan has been fully repaid.'
   } else if (isDisbursed) {
-    stageHolder = 'Active Repayment'
-    nextAction = 'View your repayment schedule and keep up with due installments.'
-  } else if (isApproved && (!memberConfirmed || missingDocs > 0 || returnedDocs > 0)) {
-    stageHolder = 'Your Action Required (Post-Approval Verification)'
-    nextAction = 'Loan approved! Verify your personal/business details and upload all required supporting documents below before disbursement.'
-  } else if (isApproved && !adminVerified) {
-    stageHolder = 'Administrator Verification Desk'
-    nextAction = 'Details and documents submitted. Awaiting final Administrator verification before releasing funds.'
-  } else if (isApproved && adminVerified) {
-    stageHolder = 'Finance / Disbursement Desk'
-    nextAction = 'Details and documents verified. Finance is releasing your approved loan.'
+    stageHolder = 'Loan Disbursed (Active)'
+    nextAction = 'Your loan has been released. Check your repayment schedule below.'
   } else if (isReturned) {
-    stageHolder = 'Your Action Required (Applicant)'
-    nextAction = 'Please upload or correct the returned item(s) below so verification can proceed.'
-  } else if (missingDocs > 0 || !memberConfirmed) {
-    stageHolder = 'Admin Approval & Document Upload'
-    nextAction = 'Admin can approve your application right away, and you can confirm your details and upload required documents below.'
-  } else if (isVerified) {
-    stageHolder = 'Administrator / Credit Committee'
-    nextAction = 'Documents checked. Awaiting authorization decision.'
+    stageHolder = 'Document Returned — Action Required'
+    nextAction = 'Please re-upload the returned ID card or KRA document below so processing can continue.'
+  } else if (isApproved && docsVerified) {
+    stageHolder = 'Approved & Verified — Ready for Release'
+    nextAction = 'Your documents are verified and your loan is approved for disbursement.'
+  } else if (isApproved && uploadedCount > 0) {
+    stageHolder = 'Approved — Document Processing'
+    nextAction = 'Your uploaded document is being processed by the Administrator before loan release.'
+  } else if (isApproved) {
+    stageHolder = 'Approved — Upload ID Card or KRA Form'
+    nextAction = 'Your loan is approved! Upload your National ID card or KRA PIN form below before receiving your loan.'
+  } else if (uploadedCount > 0) {
+    stageHolder = 'Document Processing & Admin Review'
+    nextAction = 'Your ID/KRA document has been uploaded. Wait for Administrator review and approval.'
   }
 
   const steps = [
     {
       label: 'Application Submitted',
-      detail: `Received via ${loan?.intakeChannel === 'MEMBER_PORTAL' ? 'Member Portal' : 'Staff-Assisted Desk'}`,
+      detail: `Received via ${loan?.intakeChannel === 'MEMBER_PORTAL' ? 'Member Portal' : 'Staff Desk'}`,
       timestamp: m.appliedAt || loan?.applicationDate,
       state: 'done',
     },
     {
-      label: isRejected ? 'Application Declined' : 'Admin Review & Approval',
+      label: 'Upload ID or KRA Form',
+      detail: isReturned
+        ? 'Document returned — please re-upload below'
+        : uploadedCount > 0
+          ? `${uploadedCount} verification document(s) uploaded`
+          : 'Attach National ID card or KRA PIN certificate',
+      timestamp: null,
+      state: isReturned ? 'attention' : uploadedCount > 0 ? 'done' : 'current',
+    },
+    {
+      label: isRejected ? 'Application Rejected' : 'Document Processing & Approval',
       detail: isRejected
-        ? (m.decisionNotes || 'Declined during review')
-        : isApproved
-          ? 'Approved — proceed to final verification'
-          : 'Visible on Administrator dashboard for approval decision',
-      timestamp: isRejected ? (m.decidedAt || m.approvedAt) : m.approvedAt,
-      state: isRejected ? 'rejected' : isApproved ? 'done' : 'current',
+        ? (m.decisionNotes || 'Declined during Administrator review')
+        : isApproved && docsVerified
+          ? 'Approved & ID/KRA verified'
+          : isApproved
+            ? 'Approved — waiting for ID/KRA processing'
+            : 'Under Administrator review',
+      timestamp: isRejected ? (m.decidedAt || m.approvedAt) : (loan?.detailsVerifiedAt || m.approvedAt),
+      state: isRejected ? 'rejected' : isApproved && docsVerified ? 'done' : uploadedCount > 0 || isApproved ? 'current' : 'upcoming',
     },
     {
-      label: 'Details & Document Verification',
-      detail: adminVerified
-        ? 'Member details & required documents verified by Admin'
-        : isReturned
-          ? 'Returned for missing/corrected documents'
-          : (memberConfirmed && missingDocs === 0)
-            ? 'Submitted by member — awaiting Admin verification'
-            : 'Confirm personal/business details & upload required docs',
-      timestamp: loan?.detailsVerifiedAt || m.assessedAt || null,
-      state: isReturned ? 'attention' : adminVerified ? 'done' : isApproved ? 'current' : 'upcoming',
-    },
-    {
-      label: 'Disbursement & Active Loan',
+      label: 'Receive Loan / Disbursement',
       detail: isPaidOff
-        ? 'Loan cleared & paid in full'
+        ? 'Loan cleared in full'
         : isDisbursed
-          ? 'Disbursed to account. Repayment schedule active.'
-          : 'Released after details & document verification',
+          ? 'Funds released — repayment schedule active'
+          : isRejected
+            ? 'Application closed'
+            : 'Released after approval & document verification',
       timestamp: m.disbursedAt || null,
-      state: isDisbursed ? 'done' : adminVerified && isApproved ? 'current' : 'upcoming',
+      state: isDisbursed ? 'done' : isRejected ? 'rejected' : isApproved && docsVerified ? 'current' : 'upcoming',
     },
   ]
 
-  return { stageHolder, nextAction, steps, returnedItems: m.documentSummary?.returnedItems || [], decisionNotes: m.decisionNotes }
-}
-
-const emptyDetails = {
-  fullName: '',
-  phone: '',
-  email: '',
-  nationalId: '',
-  occupationOrBusiness: '',
-  monthlyIncome: '',
-  physicalAddress: '',
-  payoutMethod: 'account_credit',
-  mpesaPhone: '',
+  return {
+    stageHolder,
+    nextAction,
+    steps,
+    uploadedCount,
+    docsVerified,
+    returnedItems: docSummary.returnedItems || [],
+    decisionNotes: m.decisionNotes,
+  }
 }
 
 const MemberLoans = () => {
-  const { user } = useAuth()
   const [myLoans, setMyLoans] = useState([])
   const [products, setProducts] = useState([])
   const [guarantors, setGuarantors] = useState([])
@@ -134,50 +125,10 @@ const MemberLoans = () => {
     principalAmount: '',
     termMonths: 12,
     purpose: '',
-    confirmAccuracy: true,
   })
-  const [applyDetails, setApplyDetails] = useState(emptyDetails)
-  const [verifyDetailsForm, setVerifyDetailsForm] = useState(emptyDetails)
-  const [savingDetails, setSavingDetails] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [loadError, setLoadError] = useState(null)
   const idempotencyKeyRef = useRef(null)
-
-  const prefillProfile = async () => {
-    try {
-      const meRes = await api.get('/api/v1/auth/me')
-      const me = meRes.data?.data || {}
-      let memberProf = null
-      if (user?.memberId) {
-        const mRes = await api.get(`/api/v1/members/${user.memberId}/profile`).catch(() => null)
-        memberProf = mRes?.data?.data || null
-      }
-      const next = {
-        fullName: memberProf?.fullName || `${me.firstName || user?.firstName || ''} ${me.lastName || user?.lastName || ''}`.trim() || user?.name || '',
-        phone: memberProf?.phone || me.phone || user?.phone || '',
-        email: memberProf?.email || me.email || user?.email || '',
-        nationalId: memberProf?.nationalId || '',
-        occupationOrBusiness: memberProf?.occupation || memberProf?.employer || '',
-        monthlyIncome: memberProf?.monthlyIncome || '',
-        physicalAddress: memberProf?.address || '',
-        payoutMethod: 'account_credit',
-        mpesaPhone: memberProf?.phone || me.phone || user?.phone || '',
-      }
-      setApplyDetails((prev) => ({
-        fullName: prev.fullName || next.fullName,
-        phone: prev.phone || next.phone,
-        email: prev.email || next.email,
-        nationalId: prev.nationalId || next.nationalId,
-        occupationOrBusiness: prev.occupationOrBusiness || next.occupationOrBusiness,
-        monthlyIncome: prev.monthlyIncome || next.monthlyIncome,
-        physicalAddress: prev.physicalAddress || next.physicalAddress,
-        payoutMethod: prev.payoutMethod || next.payoutMethod,
-        mpesaPhone: prev.mpesaPhone || next.mpesaPhone,
-      }))
-    } catch {
-      // Ignore profile prefill failure
-    }
-  }
 
   const loadAll = async () => {
     setLoading(true)
@@ -211,7 +162,6 @@ const MemberLoans = () => {
 
   useEffect(() => {
     loadAll()
-    prefillProfile()
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
@@ -219,22 +169,6 @@ const MemberLoans = () => {
     () => myLoans.find((item) => item.id === selectedLoanId) || null,
     [myLoans, selectedLoanId]
   )
-
-  useEffect(() => {
-    if (!trackedLoan) return
-    const saved = trackedLoan.applicantDetails || {}
-    setVerifyDetailsForm({
-      fullName: saved.fullName || applyDetails.fullName || '',
-      phone: saved.phone || applyDetails.phone || '',
-      email: saved.email || applyDetails.email || '',
-      nationalId: saved.nationalId || applyDetails.nationalId || '',
-      occupationOrBusiness: saved.occupationOrBusiness || applyDetails.occupationOrBusiness || '',
-      monthlyIncome: saved.monthlyIncome ?? applyDetails.monthlyIncome ?? '',
-      physicalAddress: saved.physicalAddress || applyDetails.physicalAddress || '',
-      payoutMethod: saved.payoutMethod || trackedLoan.disbursementMethod || 'account_credit',
-      mpesaPhone: saved.mpesaPhone || saved.phone || applyDetails.phone || '',
-    })
-  }, [trackedLoan, applyDetails])
 
   const selectedProduct = useMemo(
     () => products.find((p) => String(p.id) === String(form.loanProductId)) || products[0] || null,
@@ -293,20 +227,15 @@ const MemberLoans = () => {
         principalAmount: amountNum,
         termMonths: termNum,
         purpose: form.purpose.trim(),
-        disbursementMethod: applyDetails.payoutMethod || 'account_credit',
+        disbursementMethod: 'account_credit',
         intakeChannel: 'MEMBER_PORTAL',
-        confirmAccuracy: form.confirmAccuracy,
-        applicantDetails: {
-          ...applyDetails,
-          monthlyIncome: applyDetails.monthlyIncome !== '' ? Number(applyDetails.monthlyIncome) : null,
-        },
       }, {
         headers: {
           'Idempotency-Key': idempotencyKeyRef.current,
         },
       })
       idempotencyKeyRef.current = null
-      toast.success('Loan application submitted! Your details are now visible to the Administrator for review.')
+      toast.success('Loan request submitted! Please upload your National ID card or KRA PIN form below to verify.')
       setShowApply(false)
       setForm((prev) => ({ ...prev, principalAmount: '', purpose: '' }))
       if (res.data?.data?.id) setSelectedLoanId(res.data.data.id)
@@ -317,26 +246,6 @@ const MemberLoans = () => {
       toast.error(formatErrorMessage(parsed, 'Could not submit loan application'))
     } finally {
       setSubmitting(false)
-    }
-  }
-
-  const saveVerificationDetails = async (e) => {
-    e.preventDefault()
-    if (!trackedLoan || savingDetails) return
-    setSavingDetails(true)
-    try {
-      const targetId = trackedLoan.applicationId || trackedLoan.id
-      await api.patch(`/api/v1/loans/${targetId}/applicant-details`, {
-        ...verifyDetailsForm,
-        monthlyIncome: verifyDetailsForm.monthlyIncome !== '' ? Number(verifyDetailsForm.monthlyIncome) : null,
-        confirmAccuracy: true,
-      })
-      toast.success('Details verified and saved. Make sure required documents below are uploaded for Admin sign-off.')
-      await loadAll()
-    } catch (err) {
-      toast.error(formatErrorMessage(err, 'Failed to save verification details'))
-    } finally {
-      setSavingDetails(false)
     }
   }
 
@@ -363,7 +272,7 @@ const MemberLoans = () => {
     <div className="space-y-6">
       <PageHeader
         title="My Loans &amp; Guarantor Commitments"
-        subtitle="Apply for affordable smallholder &amp; personal loans, preview instant interest, and complete verification"
+        subtitle="Apply for affordable smallholder &amp; personal loans, calculate interest immediately, and upload your ID or KRA form"
         actions={<Button icon={Plus} onClick={() => setShowApply((s) => !s)}>{showApply ? 'Cancel Application' : 'Apply for a Loan'}</Button>}
       />
       {loadError && <InlineErrorAlert error={loadError} onRetry={loadAll} />}
@@ -480,95 +389,12 @@ const MemberLoans = () => {
               </div>
             </div>
 
-            <div className="p-4 rounded-xl bg-white dark:bg-ink-900/40 border border-[#E8E1D8] dark:border-ink-700 space-y-3">
-              <div className="flex items-center justify-between flex-wrap gap-2">
-                <p className="text-xs font-bold text-[#493326] dark:text-[#D7BE9D] flex items-center gap-1.5 uppercase">
-                  <UserCheck size={14} /> Your Personal &amp; Business Details (Submitted for Verification)
-                </p>
-                <span className="text-[11px] text-[#746C64]">Also editable after approval before disbursement</span>
-              </div>
-              <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 text-xs">
-                <div>
-                  <label className="font-semibold text-[#746C64]">Full Name</label>
-                  <input
-                    required
-                    value={applyDetails.fullName}
-                    onChange={(e) => setApplyDetails({ ...applyDetails, fullName: e.target.value })}
-                    className="w-full px-3 py-2 border border-[#E8E1D8] rounded-xl mt-1"
-                  />
-                </div>
-                <div>
-                  <label className="font-semibold text-[#746C64]">Phone Number</label>
-                  <input
-                    required
-                    value={applyDetails.phone}
-                    onChange={(e) => setApplyDetails({ ...applyDetails, phone: e.target.value })}
-                    className="w-full px-3 py-2 border border-[#E8E1D8] rounded-xl mt-1"
-                  />
-                </div>
-                <div>
-                  <label className="font-semibold text-[#746C64]">National ID / Passport No</label>
-                  <input
-                    required
-                    value={applyDetails.nationalId}
-                    onChange={(e) => setApplyDetails({ ...applyDetails, nationalId: e.target.value })}
-                    placeholder="e.g. 32456789"
-                    className="w-full px-3 py-2 border border-[#E8E1D8] rounded-xl mt-1"
-                  />
-                </div>
-                <div>
-                  <label className="font-semibold text-[#746C64]">Business / Occupation Type</label>
-                  <input
-                    required
-                    value={applyDetails.occupationOrBusiness}
-                    onChange={(e) => setApplyDetails({ ...applyDetails, occupationOrBusiness: e.target.value })}
-                    placeholder="e.g. Mama Mboga, Poultry Farming, Tailoring"
-                    className="w-full px-3 py-2 border border-[#E8E1D8] rounded-xl mt-1"
-                  />
-                </div>
-                <div>
-                  <label className="font-semibold text-[#746C64]">Est. Monthly Income (KES)</label>
-                  <input
-                    type="number"
-                    min="0"
-                    value={applyDetails.monthlyIncome}
-                    onChange={(e) => setApplyDetails({ ...applyDetails, monthlyIncome: e.target.value })}
-                    placeholder="e.g. 25000"
-                    className="w-full px-3 py-2 border border-[#E8E1D8] rounded-xl mt-1"
-                  />
-                </div>
-                <div>
-                  <label className="font-semibold text-[#746C64]">Location / Business Address</label>
-                  <input
-                    required
-                    value={applyDetails.physicalAddress}
-                    onChange={(e) => setApplyDetails({ ...applyDetails, physicalAddress: e.target.value })}
-                    placeholder="e.g. Kisii Town, Daraja Mbili"
-                    className="w-full px-3 py-2 border border-[#E8E1D8] rounded-xl mt-1"
-                  />
-                </div>
-              </div>
-              <label className="flex items-center gap-2 text-xs text-[#292521] pt-1">
-                <input
-                  type="checkbox"
-                  checked={form.confirmAccuracy}
-                  onChange={(e) => setForm({ ...form, confirmAccuracy: e.target.checked })}
-                />
-                <span>I confirm my personal and business details above are accurate for Administrator verification.</span>
-              </label>
+            <div className="p-3 rounded-xl bg-[#FAF7F1] border border-[#E8E1D8] text-xs flex items-start gap-2.5">
+              <UploadCloud size={16} className="text-[#493326] shrink-0 mt-0.5" />
+              <p className="text-[#493326]">
+                After clicking <strong>Submit Loan Application</strong>, simply upload your <strong>National ID card</strong> or <strong>KRA PIN form</strong> below and wait for document verification and final approval.
+              </p>
             </div>
-
-            {selectedProduct?.requiredDocuments?.length > 0 && (
-              <div className="p-3 rounded-xl bg-[#FAF7F1] border border-[#E8E1D8] text-xs space-y-1">
-                <p className="font-bold text-[#493326]">Required Supporting Documents ({selectedProduct.name}):</p>
-                <ul className="list-disc pl-4 text-[#746C64]">
-                  {selectedProduct.requiredDocuments.map((d) => (
-                    <li key={d.type}>{d.label} ({d.required ? 'Required' : 'Optional'})</li>
-                  ))}
-                </ul>
-                <p className="text-[11px] text-[#746C64]">Upload documents immediately after clicking Submit (or right after Admin approval).</p>
-              </div>
-            )}
 
             <div className="flex justify-end">
               <Button type="submit" loading={submitting}>Submit Loan Application</Button>
@@ -594,7 +420,7 @@ const MemberLoans = () => {
                   <th className="p-3">Term</th>
                   <th className="p-3">Applied</th>
                   <th className="p-3">Status</th>
-                  <th className="p-3">Progress &amp; Schedule</th>
+                  <th className="p-3">Docs &amp; Schedule</th>
                 </tr>
               </thead>
               <tbody className="divide-y">
@@ -610,7 +436,7 @@ const MemberLoans = () => {
                     <td className="p-3">
                       <div className="flex items-center gap-3">
                         <button onClick={() => setSelectedLoanId(l.id)} className="text-xs font-bold text-[#493326] hover:underline flex items-center gap-1">
-                          <FileCheck2 size={13} /> Verify &amp; Docs
+                          <FileCheck2 size={13} /> Upload ID / KRA
                         </button>
                         <button onClick={() => openSchedule(l)} className="text-xs font-bold text-[#79563F] hover:underline flex items-center gap-1">
                           <Eye size={13} /> Schedule
@@ -627,21 +453,27 @@ const MemberLoans = () => {
 
       {trackedLoan && (() => {
         const tracker = buildMemberMilestones(trackedLoan)
-        const canEditVerification = ['pending', 'under_review', 'approved'].includes(trackedLoan.status)
+        const canUploadDocs = !['disbursed', 'completed', 'rejected'].includes(trackedLoan.status)
         return (
           <div className="space-y-4">
             <Card title={`Application Progress: ${trackedLoan.loanNumber} (${trackedLoan.product?.name || trackedLoan.type})`}>
-              <div className="p-3 rounded-xl bg-[#FAF7F1] dark:bg-ink-900/60 border border-[#E8E1D8] dark:border-ink-700 flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4 text-xs">
+              <div
+                className={`p-3 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4 text-xs ${
+                  trackedLoan.status === 'rejected'
+                    ? 'bg-[#FDECEC] border-[#F7C5C5] text-[#B42318]'
+                    : 'bg-[#FAF7F1] dark:bg-ink-900/60 border-[#E8E1D8] dark:border-ink-700'
+                }`}
+              >
                 <div>
-                  <span className="text-[#746C64] dark:text-ink-300 uppercase font-semibold">Current Stage: </span>
-                  <span className="font-bold text-[#493326] dark:text-[#D7BE9D]">{tracker.stageHolder}</span>
+                  <span className="uppercase font-semibold">Status: </span>
+                  <span className="font-bold">{tracker.stageHolder}</span>
                 </div>
-                <div className="text-[#292521] dark:text-ivory font-medium">Next Step: {tracker.nextAction}</div>
+                <div className="font-medium">{tracker.nextAction}</div>
               </div>
 
-              {(tracker.returnedItems.length > 0 || tracker.decisionNotes) && (
+              {(tracker.returnedItems.length > 0 || (tracker.decisionNotes && trackedLoan.status !== 'rejected')) && (
                 <div className="mb-4 p-3 rounded-xl bg-[#FAF7F1] dark:bg-ink-900/60 border border-[#E8E1D8] dark:border-ink-700 text-xs space-y-1">
-                  <p className="font-bold text-[#9A5B13] dark:text-[#FCD34D]">Officer / Decision Instructions</p>
+                  <p className="font-bold text-[#9A5B13] dark:text-[#FCD34D]">Officer / Decision Notes</p>
                   {tracker.decisionNotes && <p className="text-[#292521] dark:text-ivory">{tracker.decisionNotes}</p>}
                   {tracker.returnedItems.map((ri, idx) => (
                     <p key={idx} className="text-[#B42318] dark:text-[#FCA5A5] font-medium">
@@ -680,101 +512,10 @@ const MemberLoans = () => {
               </div>
             </Card>
 
-            {canEditVerification && (
-              <Card title="Verify Personal &amp; Business Details Before Disbursement">
-                <form onSubmit={saveVerificationDetails} className="space-y-3 text-xs">
-                  <div className="flex flex-wrap items-center justify-between gap-2 pb-2 border-b border-[#E8E1D8]">
-                    <p className="text-[#746C64]">
-                      Review and confirm your details below so the Administrator can verify them together with your uploaded documents before releasing funds.
-                    </p>
-                    <span
-                      className={`px-2.5 py-1 rounded-full font-bold ${
-                        trackedLoan.detailsVerified
-                          ? 'bg-[#EAF5EF] text-[#287A52]'
-                          : trackedLoan.detailsConfirmedByMember
-                            ? 'bg-[#EEF2F6] text-[#355070]'
-                            : 'bg-[#FEF6EB] text-[#9A5B13]'
-                      }`}
-                    >
-                      {trackedLoan.detailsVerified
-                        ? 'Admin Verified'
-                        : trackedLoan.detailsConfirmedByMember
-                          ? 'Confirmed — Pending Admin Verification'
-                          : 'Confirmation Required'}
-                    </span>
-                  </div>
-
-                  <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
-                    <div>
-                      <label className="font-semibold text-[#746C64]">Full Name</label>
-                      <input
-                        required
-                        value={verifyDetailsForm.fullName}
-                        onChange={(e) => setVerifyDetailsForm({ ...verifyDetailsForm, fullName: e.target.value })}
-                        className="w-full px-3 py-2 border border-[#E8E1D8] rounded-xl mt-1"
-                      />
-                    </div>
-                    <div>
-                      <label className="font-semibold text-[#746C64]">Phone Number</label>
-                      <input
-                        required
-                        value={verifyDetailsForm.phone}
-                        onChange={(e) => setVerifyDetailsForm({ ...verifyDetailsForm, phone: e.target.value })}
-                        className="w-full px-3 py-2 border border-[#E8E1D8] rounded-xl mt-1"
-                      />
-                    </div>
-                    <div>
-                      <label className="font-semibold text-[#746C64]">National ID / KRA PIN</label>
-                      <input
-                        required
-                        value={verifyDetailsForm.nationalId}
-                        onChange={(e) => setVerifyDetailsForm({ ...verifyDetailsForm, nationalId: e.target.value })}
-                        className="w-full px-3 py-2 border border-[#E8E1D8] rounded-xl mt-1"
-                      />
-                    </div>
-                    <div>
-                      <label className="font-semibold text-[#746C64]">Business / Occupation</label>
-                      <input
-                        required
-                        value={verifyDetailsForm.occupationOrBusiness}
-                        onChange={(e) => setVerifyDetailsForm({ ...verifyDetailsForm, occupationOrBusiness: e.target.value })}
-                        className="w-full px-3 py-2 border border-[#E8E1D8] rounded-xl mt-1"
-                      />
-                    </div>
-                    <div>
-                      <label className="font-semibold text-[#746C64]">Monthly Income (KES)</label>
-                      <input
-                        type="number"
-                        min="0"
-                        value={verifyDetailsForm.monthlyIncome}
-                        onChange={(e) => setVerifyDetailsForm({ ...verifyDetailsForm, monthlyIncome: e.target.value })}
-                        className="w-full px-3 py-2 border border-[#E8E1D8] rounded-xl mt-1"
-                      />
-                    </div>
-                    <div>
-                      <label className="font-semibold text-[#746C64]">Physical / Business Location</label>
-                      <input
-                        required
-                        value={verifyDetailsForm.physicalAddress}
-                        onChange={(e) => setVerifyDetailsForm({ ...verifyDetailsForm, physicalAddress: e.target.value })}
-                        className="w-full px-3 py-2 border border-[#E8E1D8] rounded-xl mt-1"
-                      />
-                    </div>
-                  </div>
-
-                  <div className="flex justify-end">
-                    <Button type="submit" size="sm" icon={UserCheck} loading={savingDetails}>
-                      {trackedLoan.detailsConfirmedByMember ? 'Update & Re-confirm Details' : 'Verify & Confirm My Details'}
-                    </Button>
-                  </div>
-                </form>
-              </Card>
-            )}
-
             <LoanDocumentChecklist
               loanId={trackedLoan.applicationId || trackedLoan.id}
               canReview={false}
-              canUpload={canEditVerification}
+              canUpload={canUploadDocs}
               onUpdated={loadAll}
             />
           </div>

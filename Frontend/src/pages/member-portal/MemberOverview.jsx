@@ -1,19 +1,18 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
-import axios from 'axios'
 import { toast } from 'react-toastify'
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip } from 'recharts'
-import { PiggyBank, Coins, HandCoins, Calendar, Megaphone } from 'lucide-react'
+import { PiggyBank, Coins, HandCoins, Calendar, Megaphone, AlertTriangle, FileCheck2, ArrowRight } from 'lucide-react'
+import api from '../../services/api'
 import StatCard from '../../components/cards/StatCard'
 import ChartCard from '../../components/charts/ChartCard'
 import DataTable from '../../components/tables/DataTable'
+import Badge from '../../components/common/Badge'
 import { SkeletonCard } from '../../components/loaders/Skeleton'
 import InlineErrorAlert from '../../components/errors/InlineErrorAlert'
 import { useAuth } from '../../hooks/useAuth'
 import { formatKES, formatDate } from '../../utils/format'
 import { formatErrorMessage, parseApiError } from '../../utils/apiError'
-
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1'
 
 const MemberOverview = () => {
   const { user } = useAuth()
@@ -22,6 +21,7 @@ const MemberOverview = () => {
   const [loadError, setLoadError] = useState(null)
   const [stats, setStats] = useState(null)
   const [transactions, setTransactions] = useState([])
+  const [myLoans, setMyLoans] = useState([])
   const [savingsGrowth, setSavingsGrowth] = useState([])
   const [announcements, setAnnouncements] = useState([])
 
@@ -33,18 +33,17 @@ const MemberOverview = () => {
     setLoading(true)
     setLoadError(null)
     try {
-      const token = localStorage.getItem('accessToken')
-      const headers = { Authorization: `Bearer ${token}` }
-
-      const [statsRes, txRes, savingsRes, annRes] = await Promise.all([
-        axios.get(`${API_URL}/dashboard/member/stats`, { headers }),
-        axios.get(`${API_URL}/dashboard/member/transactions?limit=5`, { headers }),
-        axios.get(`${API_URL}/dashboard/charts/savings-growth?months=6`, { headers }),
-        axios.get(`${API_URL}/operations/announcements`, { headers }).catch(() => ({ data: { data: [] } })),
+      const [statsRes, txRes, loansRes, savingsRes, annRes] = await Promise.all([
+        api.get('/api/v1/dashboard/member/stats'),
+        api.get('/api/v1/dashboard/member/transactions?limit=5'),
+        api.get('/api/v1/loans/my?limit=10').catch(() => ({ data: { data: [] } })),
+        api.get('/api/v1/dashboard/charts/savings-growth?months=6'),
+        api.get('/api/v1/operations/announcements').catch(() => ({ data: { data: [] } })),
       ])
 
       setStats(statsRes.data.data)
       setTransactions(txRes.data.data || [])
+      setMyLoans(loansRes.data?.data || [])
       setSavingsGrowth(savingsRes.data.data || [])
       setAnnouncements(annRes.data?.data || [])
     } catch (error) {
@@ -137,6 +136,78 @@ const MemberOverview = () => {
             <span className="text-sm font-medium">
               Member Since: {formatDate(stats.memberSince)}
             </span>
+          </div>
+        </div>
+      )}
+
+      {!loading && myLoans.length > 0 && (
+        <div className="bg-white dark:bg-ink-800 rounded-2xl p-5 border border-[#E8E1D8] dark:border-ink-700 shadow-card space-y-3">
+          <div className="flex items-center justify-between gap-2">
+            <h3 className="text-sm font-bold text-[#493326] dark:text-[#D7BE9D] flex items-center gap-2">
+              <FileCheck2 size={16} /> My Loan Applications &amp; Status
+            </h3>
+            <button
+              type="button"
+              onClick={() => navigate('/portal/loans')}
+              className="text-xs font-semibold text-[#493326] dark:text-[#D7BE9D] hover:underline flex items-center gap-1"
+            >
+              Manage Loans &amp; Upload ID/KRA <ArrowRight size={13} />
+            </button>
+          </div>
+          <div className="space-y-2.5">
+            {myLoans.slice(0, 4).map((loan) => {
+              const isRejected = loan.status === 'rejected'
+              const uploadedDocsCount = (loan.uploadedDocuments?.length || 0) || ((loan.milestones?.documentSummary?.uploaded || 0) + (loan.milestones?.documentSummary?.complete || 0))
+              const needsUpload = !['disbursed', 'completed', 'rejected'].includes(loan.status) && uploadedDocsCount === 0
+              return (
+                <div
+                  key={loan.id}
+                  className={`p-3.5 rounded-xl border text-xs flex flex-col sm:flex-row sm:items-center justify-between gap-3 ${
+                    isRejected
+                      ? 'bg-[#FDECEC] border-[#F7C5C5] text-[#7A1B14]'
+                      : 'bg-[#FAF7F1] dark:bg-ink-900/60 border-[#E8E1D8] dark:border-ink-700'
+                  }`}
+                >
+                  <div className="space-y-1">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-mono font-bold">{loan.loanNumber}</span>
+                      <span className="font-semibold">{loan.product?.name || loan.type}</span>
+                      <Badge>{loan.status}</Badge>
+                    </div>
+                    <p className="font-medium">
+                      Requested: {formatKES(loan.principalAmount)} · Total Repayable: {formatKES(loan.totalRepayable)} ({loan.termMonths} months)
+                    </p>
+                    {isRejected && (
+                      <p className="font-semibold flex items-center gap-1.5 text-[#B42318]">
+                        <AlertTriangle size={13} />
+                        Declined: {loan.milestones?.decisionNotes || 'Your application did not pass verification or credit review.'}
+                      </p>
+                    )}
+                    {!isRejected && needsUpload && (
+                      <p className="text-[#9A5B13] font-semibold">
+                        Action needed: Upload your National ID card or KRA PIN form to complete verification.
+                      </p>
+                    )}
+                    {!isRejected && !needsUpload && ['pending', 'under_review', 'approved'].includes(loan.status) && (
+                      <p className="text-[#287A52] font-semibold">
+                        {uploadedDocsCount} verification document(s) uploaded — {loan.detailsVerified ? 'verified and ready for release' : 'awaiting Administrator document processing'}.
+                      </p>
+                    )}
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => navigate('/portal/loans')}
+                    className={`shrink-0 px-3 py-1.5 rounded-lg text-xs font-semibold ${
+                      isRejected
+                        ? 'bg-[#B42318] text-white hover:bg-[#911b12]'
+                        : 'bg-[#493326] text-white hover:bg-[#3A271C]'
+                    }`}
+                  >
+                    {isRejected ? 'View & Re-apply' : needsUpload ? 'Upload ID / KRA' : 'View Progress'}
+                  </button>
+                </div>
+              )
+            })}
           </div>
         </div>
       )}

@@ -115,7 +115,10 @@ const LoanDocumentChecklist = ({ loanId, canReview = false, canUpload = true, on
   const { summary = {}, documents = [] } = data
 
   return (
-    <Card title={`Required Document Checklist (${data.productName || 'Loan'})`}>
+    <Card title={`Identity & Verification Documents (${data.productName || 'Loan'})`}>
+      <p className="text-xs text-[#746C64] mb-3">
+        Upload your National ID card copy or your KRA PIN certificate/form (PDF, JPG, or PNG) so the Administrator can verify and process your loan.
+      </p>
       <div className="flex flex-wrap gap-2 mb-4 text-xs">
         <span className="px-2.5 py-1 rounded-full bg-[#EAF5EF] text-[#287A52] font-bold">
           Complete: {summary.complete || 0}

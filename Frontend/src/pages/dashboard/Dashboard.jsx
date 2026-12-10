@@ -11,7 +11,7 @@ import {
 } from 'recharts'
 import {
   Users, PiggyBank, HandCoins, Clock, Landmark, TrendingUp,
-  AlertTriangle, Wallet, Check, X, Eye, ShieldCheck, Banknote,
+  AlertTriangle, Wallet, Check, X, Eye, ShieldCheck, Banknote, Download, FileText,
 } from 'lucide-react'
 import api from '../../services/api'
 import PageHeader from '../../components/common/PageHeader'
@@ -39,6 +39,7 @@ const Dashboard = () => {
   const [savingsGrowth, setSavingsGrowth] = useState([])
   const [memberGrowth, setMemberGrowth] = useState([])
   const [loanQueue, setLoanQueue] = useState([])
+  const [loanViewTab, setLoanViewTab] = useState('actionable')
   const [reviewLoan, setReviewLoan] = useState(null)
   const [rejectModalLoan, setRejectModalLoan] = useState(null)
   const [rejectReason, setRejectReason] = useState('')
@@ -87,8 +88,7 @@ const Dashboard = () => {
       setSavingsGrowth(savingsRes.data?.data || [])
       setMemberGrowth(membersRes.data?.data || [])
       const allLoans = loansRes.data?.data || []
-      const actionable = allLoans.filter((l) => ['pending', 'under_review', 'approved'].includes(l.status))
-      setLoanQueue(actionable)
+      setLoanQueue(allLoans)
       setReviewLoan((prev) => (prev ? allLoans.find((item) => item.id === prev.id) || prev : null))
     } catch (error) {
       const parsed = parseApiError(error)
@@ -144,14 +144,33 @@ const Dashboard = () => {
       await api.patch(`/api/v1/loans/${targetId}/verify-details`, {
         verified: true,
         approveUploadedDocs: true,
-        notes: 'Applicant details & required documents verified from Admin dashboard',
+        notes: 'Uploaded ID/KRA document verified from Admin dashboard',
       })
-      toast.success(`Details and required documents verified for ${loan.loanNumber}.`)
+      toast.success(`Uploaded verification documents verified for ${loan.loanNumber}.`)
       await fetchDashboardData()
     } catch (err) {
-      toast.error(formatErrorMessage(err, 'Verification incomplete — check member details & required documents'))
+      toast.error(formatErrorMessage(err, 'Verification blocked — member has not uploaded ID card or KRA form yet'))
     } finally {
       setLoanBusyId(null)
+    }
+  }
+
+  const handleDownloadLoanDoc = async (loan, doc) => {
+    const targetId = loan.applicationId || loan.id
+    try {
+      const res = await api.get(`/api/v1/loans/${targetId}/documents/${doc.id}/download`, {
+        responseType: 'blob',
+      })
+      const url = window.URL.createObjectURL(res.data)
+      const link = document.createElement('a')
+      link.href = url
+      link.setAttribute('download', doc.fileName || 'loan-document')
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      window.URL.revokeObjectURL(url)
+    } catch {
+      toast.error('Failed to download member document')
     }
   }
 
@@ -162,7 +181,7 @@ const Dashboard = () => {
       await api.patch(
         `/api/v1/loans/${targetId}/disburse`,
         {
-          disbursementMethod: loan.applicantDetails?.payoutMethod || 'account_credit',
+          disbursementMethod: 'account_credit',
           disbursementReference: `DISB-${Date.now()}`,
         },
         {
@@ -175,7 +194,7 @@ const Dashboard = () => {
       setReviewLoan(null)
       await fetchDashboardData()
     } catch (err) {
-      toast.error(formatErrorMessage(err, 'Disbursement blocked — ensure member verification is complete'))
+      toast.error(formatErrorMessage(err, 'Disbursement blocked — ensure ID/KRA document is uploaded and verified'))
     } finally {
       setLoanBusyId(null)
     }
@@ -366,29 +385,57 @@ const Dashboard = () => {
         </div>
       )}
 
-      {!loading && (
+      {!loading && (() => {
+        const visibleLoans = loanViewTab === 'actionable'
+          ? loanQueue.filter((l) => ['pending', 'under_review', 'approved'].includes(l.status))
+          : loanQueue
+        return (
         <div className="bg-white dark:bg-ink-800 rounded-2xl border border-[#E8E1D8] dark:border-ink-700 shadow-card p-5 space-y-4">
           <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E8E1D8] dark:border-ink-700 pb-3">
             <div>
               <h3 className="font-semibold text-ink-800 dark:text-ink-50 text-sm sm:text-base">
-                Loan Applications — Approval &amp; Verification Queue
+                Loan Applications &amp; Uploaded ID / KRA Documents
               </h3>
               <p className="text-xs text-[#746C64] dark:text-ink-300">
-                Approve or decline member loan requests directly from your dashboard, verify member details &amp; required documents, and disburse.
+                View uploaded ID cards and KRA PIN forms directly below, approve or decline requests, and release verified loans.
               </p>
             </div>
-            <button
-              type="button"
-              onClick={() => navigate('/loans')}
-              className="text-xs font-semibold text-[#493326] dark:text-[#D7BE9D] hover:underline"
-            >
-              Open Full Loan Queue &rarr;
-            </button>
+            <div className="flex items-center gap-2 flex-wrap">
+              <button
+                type="button"
+                onClick={() => setLoanViewTab('actionable')}
+                className={`px-3 py-1 rounded-lg text-xs font-semibold border ${
+                  loanViewTab === 'actionable'
+                    ? 'bg-[#493326] text-white border-[#493326]'
+                    : 'bg-white dark:bg-ink-900 text-[#493326] dark:text-[#D7BE9D] border-[#E8E1D8]'
+                }`}
+              >
+                Action Queue ({loanQueue.filter((l) => ['pending', 'under_review', 'approved'].includes(l.status)).length})
+              </button>
+              <button
+                type="button"
+                onClick={() => setLoanViewTab('all')}
+                className={`px-3 py-1 rounded-lg text-xs font-semibold border ${
+                  loanViewTab === 'all'
+                    ? 'bg-[#493326] text-white border-[#493326]'
+                    : 'bg-white dark:bg-ink-900 text-[#493326] dark:text-[#D7BE9D] border-[#E8E1D8]'
+                }`}
+              >
+                All Loans ({loanQueue.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate('/loans')}
+                className="text-xs font-semibold text-[#493326] dark:text-[#D7BE9D] hover:underline ml-1"
+              >
+                Full Queue &rarr;
+              </button>
+            </div>
           </div>
 
-          {loanQueue.length === 0 ? (
+          {visibleLoans.length === 0 ? (
             <p className="text-xs text-[#746C64] dark:text-ink-300 py-3">
-              No pending or awaiting-verification loan applications right now.
+              No loan applications in this view right now.
             </p>
           ) : (
             <div className="overflow-x-auto">
@@ -397,19 +444,18 @@ const Dashboard = () => {
                   <tr className="border-b bg-[#FAF7F1] dark:bg-ink-900/50 text-xs uppercase text-[#746C64] dark:text-ink-300">
                     <th className="p-3">Reference</th>
                     <th className="p-3">Applicant</th>
-                    <th className="p-3">Product</th>
+                    <th className="p-3">Product &amp; Purpose</th>
                     <th className="p-3 text-right">Amount / Total</th>
-                    <th className="p-3">Docs &amp; Details</th>
+                    <th className="p-3">Uploaded Documents (Click to View)</th>
                     <th className="p-3">Status</th>
-                    <th className="p-3">Decision &amp; Verify</th>
+                    <th className="p-3">Admin Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E8E1D8] dark:divide-ink-700">
-                  {loanQueue.slice(0, 8).map((loan) => {
-                    const docSum = loan.milestones?.documentSummary || {}
-                    const uploadedOrComplete = (docSum.complete || 0) + (docSum.uploaded || 0)
-                    const totalDocs = docSum.total || 0
+                  {visibleLoans.slice(0, 12).map((loan) => {
+                    const uploadedDocs = loan.uploadedDocuments || loan.milestones?.documentSummary?.uploadedDocuments || []
                     const busy = loanBusyId === loan.id
+                    const hasVerifiedDocs = Boolean(loan.detailsVerified) || uploadedDocs.some((d) => d.status === 'COMPLETE')
                     return (
                       <tr key={loan.id} className="hover:bg-[#FAF7F1]/70 dark:hover:bg-ink-700/30">
                         <td className="p-3 font-mono font-bold text-xs">
@@ -424,29 +470,42 @@ const Dashboard = () => {
                           </p>
                           <p className="text-[11px] text-[#746C64]">{loan.member?.memberNumber}</p>
                         </td>
-                        <td className="p-3 text-xs">{loan.product?.name || loan.type}</td>
+                        <td className="p-3 text-xs max-w-[200px]">
+                          <p className="font-semibold text-[#292521] dark:text-ivory">{loan.product?.name || loan.type}</p>
+                          {loan.purpose && <p className="text-[11px] text-[#746C64] truncate" title={loan.purpose}>{loan.purpose}</p>}
+                        </td>
                         <td className="p-3 text-right tabular-nums">
                           <p className="font-bold">{formatKES(loan.principalAmount)}</p>
                           <p className="text-[11px] text-[#746C64]">Total: {formatKES(loan.totalRepayable)}</p>
                         </td>
-                        <td className="p-3 text-xs space-y-1">
-                          <span className={`inline-block px-2 py-0.5 rounded-full text-[11px] font-semibold ${
-                            loan.detailsVerified
-                              ? 'bg-[#EAF5EF] text-[#287A52]'
-                              : loan.detailsConfirmedByMember
-                                ? 'bg-[#EEF2F6] text-[#355070]'
-                                : 'bg-[#FEF6EB] text-[#9A5B13]'
-                          }`}>
-                            {loan.detailsVerified
-                              ? 'Verified'
-                              : loan.detailsConfirmedByMember
-                                ? 'Details Confirmed'
-                                : 'Details Pending'}
-                          </span>
-                          {totalDocs > 0 && (
-                            <p className="text-[11px] text-[#746C64]">
-                              Docs: {uploadedOrComplete}/{totalDocs} attached
-                            </p>
+                        <td className="p-3 text-xs space-y-1.5">
+                          {uploadedDocs.length === 0 ? (
+                            <span className="inline-block px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#FEF6EB] text-[#9A5B13]">
+                              No ID / KRA uploaded yet
+                            </span>
+                          ) : (
+                            <div className="flex flex-col gap-1">
+                              {uploadedDocs.map((doc) => (
+                                <button
+                                  key={doc.id}
+                                  type="button"
+                                  onClick={() => handleDownloadLoanDoc(loan, doc)}
+                                  title={`Download ${doc.fileName}`}
+                                  className="inline-flex items-center justify-between gap-2 px-2 py-1 rounded-lg border border-[#E8E1D8] bg-[#FAF7F1] hover:border-[#79563F] text-left text-[11px] font-medium text-[#292521]"
+                                >
+                                  <span className="flex items-center gap-1 truncate max-w-[180px]">
+                                    <FileText size={12} className="text-[#493326] shrink-0" />
+                                    <span className="truncate">{doc.documentLabel}</span>
+                                  </span>
+                                  <span className="flex items-center gap-1 shrink-0 font-bold text-[#493326]">
+                                    <span className={doc.status === 'COMPLETE' ? 'text-[#287A52]' : 'text-[#355070]'}>
+                                      {doc.status === 'COMPLETE' ? 'Verified' : 'Uploaded'}
+                                    </span>
+                                    <Download size={11} />
+                                  </span>
+                                </button>
+                              ))}
+                            </div>
                           )}
                         </td>
                         <td className="p-3"><Badge>{loan.status}</Badge></td>
@@ -457,41 +516,41 @@ const Dashboard = () => {
                               onClick={() => setReviewLoan(loan)}
                               className="px-2 py-1 rounded-lg border border-[#E8E1D8] bg-white hover:bg-[#FAF7F1] text-[#493326] text-xs font-semibold flex items-center gap-1"
                             >
-                              <Eye size={13} /> Inspect
+                              <Eye size={13} /> Review Docs
                             </button>
                             {['pending', 'under_review'].includes(loan.status) && (
-                              <>
-                                <button
-                                  type="button"
-                                  disabled={busy}
-                                  onClick={() => handleApproveLoan(loan)}
-                                  title="Approve Application"
-                                  className="px-2 py-1 rounded-lg bg-[#287A52] hover:bg-[#1f6241] disabled:opacity-50 text-white text-xs font-semibold flex items-center gap-1"
-                                >
-                                  <Check size={13} /> Approve
-                                </button>
-                                <button
-                                  type="button"
-                                  disabled={busy}
-                                  onClick={() => { setRejectModalLoan(loan); setRejectReason('') }}
-                                  title="Disapprove Application"
-                                  className="px-2 py-1 rounded-lg bg-[#B42318] hover:bg-[#911b12] disabled:opacity-50 text-white text-xs font-semibold flex items-center gap-1"
-                                >
-                                  <X size={13} /> Decline
-                                </button>
-                              </>
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => handleApproveLoan(loan)}
+                                title="Approve Application"
+                                className="px-2 py-1 rounded-lg bg-[#287A52] hover:bg-[#1f6241] disabled:opacity-50 text-white text-xs font-semibold flex items-center gap-1"
+                              >
+                                <Check size={13} /> Approve
+                              </button>
                             )}
-                            {loan.status === 'approved' && !loan.detailsVerified && (
+                            {['pending', 'under_review', 'approved'].includes(loan.status) && (
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => { setRejectModalLoan(loan); setRejectReason('') }}
+                                title="Disapprove Application"
+                                className="px-2 py-1 rounded-lg bg-[#B42318] hover:bg-[#911b12] disabled:opacity-50 text-white text-xs font-semibold flex items-center gap-1"
+                              >
+                                <X size={13} /> Decline
+                              </button>
+                            )}
+                            {['pending', 'under_review', 'approved'].includes(loan.status) && uploadedDocs.length > 0 && !hasVerifiedDocs && (
                               <button
                                 type="button"
                                 disabled={busy}
                                 onClick={() => handleVerifyLoanDetails(loan)}
                                 className="px-2 py-1 rounded-lg bg-[#79563F] hover:bg-[#614432] disabled:opacity-50 text-white text-xs font-semibold flex items-center gap-1"
                               >
-                                <ShieldCheck size={13} /> Verify Details
+                                <ShieldCheck size={13} /> Verify Docs
                               </button>
                             )}
-                            {loan.status === 'approved' && loan.detailsVerified && (
+                            {loan.status === 'approved' && hasVerifiedDocs && (
                               <button
                                 type="button"
                                 disabled={busy}
@@ -511,7 +570,8 @@ const Dashboard = () => {
             </div>
           )}
         </div>
-      )}
+        )
+      })()}
 
       {!loading && transactions.length > 0 && (
         <div className="mt-4 overflow-x-auto">
@@ -533,19 +593,19 @@ const Dashboard = () => {
               <Button variant="outline" onClick={() => navigate(`/loans/${reviewLoan.id}`)}>
                 Open Full Workspace
               </Button>
+              {['pending', 'under_review', 'approved'].includes(reviewLoan.status) && (
+                <Button variant="outline" onClick={() => { setRejectModalLoan(reviewLoan); setRejectReason('') }}>
+                  Decline
+                </Button>
+              )}
               {['pending', 'under_review'].includes(reviewLoan.status) && (
-                <>
-                  <Button variant="outline" onClick={() => { setRejectModalLoan(reviewLoan); setRejectReason('') }}>
-                    Disapprove
-                  </Button>
-                  <Button icon={Check} loading={loanBusyId === reviewLoan.id} onClick={() => handleApproveLoan(reviewLoan)}>
-                    Approve Application
-                  </Button>
-                </>
+                <Button icon={Check} loading={loanBusyId === reviewLoan.id} onClick={() => handleApproveLoan(reviewLoan)}>
+                  Approve Application
+                </Button>
               )}
               {['pending', 'under_review', 'approved'].includes(reviewLoan.status) && !reviewLoan.detailsVerified && (
                 <Button icon={ShieldCheck} loading={loanBusyId === reviewLoan.id} onClick={() => handleVerifyLoanDetails(reviewLoan)}>
-                  Verify Details &amp; Docs
+                  Verify ID / KRA Docs
                 </Button>
               )}
               {reviewLoan.status === 'approved' && reviewLoan.detailsVerified && (
@@ -578,30 +638,12 @@ const Dashboard = () => {
               </div>
             </div>
 
-            <div className="p-3 rounded-xl border border-[#E8E1D8] bg-white space-y-2">
-              <div className="flex items-center justify-between">
-                <p className="font-bold text-[#493326] uppercase">Submitted Member Details</p>
-                <span className="font-semibold text-[#746C64]">
-                  {reviewLoan.detailsVerified
-                    ? 'Verified by Administration'
-                    : reviewLoan.detailsConfirmedByMember
-                      ? 'Confirmed by Member'
-                      : 'Not Yet Confirmed by Member'}
-                </span>
-              </div>
-              {reviewLoan.applicantDetails ? (
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
-                  <p><span className="text-[#746C64]">Name:</span> {reviewLoan.applicantDetails.fullName || '—'}</p>
-                  <p><span className="text-[#746C64]">Phone:</span> {reviewLoan.applicantDetails.phone || '—'}</p>
-                  <p><span className="text-[#746C64]">National ID:</span> {reviewLoan.applicantDetails.nationalId || '—'}</p>
-                  <p><span className="text-[#746C64]">Business/Work:</span> {reviewLoan.applicantDetails.occupationOrBusiness || '—'}</p>
-                  <p><span className="text-[#746C64]">Monthly Income:</span> {reviewLoan.applicantDetails.monthlyIncome !== null && reviewLoan.applicantDetails.monthlyIncome !== undefined ? formatKES(reviewLoan.applicantDetails.monthlyIncome) : '—'}</p>
-                  <p><span className="text-[#746C64]">Location:</span> {reviewLoan.applicantDetails.physicalAddress || '—'}</p>
-                </div>
-              ) : (
-                <p className="text-[#746C64]">Member has not submitted verification details yet.</p>
-              )}
+            <div className="p-3 rounded-xl border border-[#E8E1D8] bg-white space-y-1">
               <p className="text-[#746C64]"><span className="font-semibold text-[#292521]">Purpose:</span> {reviewLoan.purpose}</p>
+              <p className="text-[#746C64]">
+                <span className="font-semibold text-[#292521]">Verification Status:</span>{' '}
+                {reviewLoan.detailsVerified ? 'Verified by Administration' : 'Pending Document Verification'}
+              </p>
             </div>
 
             <LoanDocumentChecklist
