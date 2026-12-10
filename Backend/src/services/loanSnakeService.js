@@ -37,36 +37,12 @@ export const getProductDocumentChecklist = (product) => {
     }
   }
 
-  const codeOrName = `${product?.code || ''} ${product?.name || ''}`.toUpperCase();
-  if (codeOrName.includes('SHB') || codeOrName.includes('SMALLHOLDER') || codeOrName.includes('MICRO')) {
-    return [
-      { type: 'NATIONAL_ID', label: 'National ID Card Copy (Front / Back)', required: true },
-      { type: 'KRA_PIN', label: 'KRA PIN Certificate / Form', required: true },
-      { type: 'BUSINESS_PERMIT', label: 'Business Permit / Market Receipt (Optional)', required: false },
-    ];
-  }
-  if (codeOrName.includes('EMG') || codeOrName.includes('EMERGENCY')) {
-    return [
-      { type: 'NATIONAL_ID', label: 'National ID Card Copy (Front / Back)', required: true },
-      { type: 'KRA_PIN', label: 'KRA PIN Certificate / Form', required: true },
-      { type: 'INCOME_PROOF', label: 'Latest Payslip or Income Proof (Optional)', required: false },
-    ];
-  }
-  if (codeOrName.includes('BUS') || codeOrName.includes('BUSINESS') || codeOrName.includes('ASSET')) {
-    return [
-      { type: 'NATIONAL_ID', label: 'National ID Card Copy (Front / Back)', required: true },
-      { type: 'KRA_PIN', label: 'KRA PIN Certificate / Form', required: true },
-      { type: 'BUSINESS_PERMIT', label: 'Business Registration / Single Business Permit (Optional)', required: false },
-      { type: 'COLLATERAL_PROOF', label: 'Asset / Collateral Ownership Proof (Optional)', required: false },
-    ];
-  }
   return [
-    { type: 'NATIONAL_ID', label: 'National ID Card Copy (Front / Back)', required: true },
-    { type: 'KRA_PIN', label: 'KRA PIN Certificate / Form', required: true },
-    { type: 'BANK_STATEMENT', label: 'M-Pesa / Bank Statement (Optional)', required: false },
-    { type: 'GUARANTOR_FORM', label: 'Signed Guarantor Commitment Form (Optional)', required: false },
+    { type: 'IDENTITY_DOC', label: 'National ID Card OR KRA PIN Certificate / Form', required: true },
   ];
 };
+
+const IDENTITY_DOC_TYPES = ['IDENTITY_DOC', 'NATIONAL_ID', 'KRA_PIN', 'ID_CARD'];
 
 const checkIdentityVerificationReady = (docRows = []) => {
   const returned = docRows.filter((d) => String(d.status || '').toUpperCase() === 'RETURNED_FOR_CORRECTION');
@@ -74,7 +50,7 @@ const checkIdentityVerificationReady = (docRows = []) => {
     (d) => Boolean(d.stored_filename) || ['UPLOADED', 'COMPLETE'].includes(String(d.status || '').toUpperCase())
   );
   const identityDocs = uploadedOrComplete.filter((d) =>
-    ['NATIONAL_ID', 'KRA_PIN', 'ID_CARD'].includes(String(d.document_type || '').toUpperCase())
+    IDENTITY_DOC_TYPES.includes(String(d.document_type || '').toUpperCase())
   );
   const hasVerificationUpload = identityDocs.length > 0 || uploadedOrComplete.length > 0;
   const hasCompletedVerification =
@@ -1545,13 +1521,19 @@ class LoanSnakeService {
       [application.id, organizationId]
     );
 
+    const docCheck = checkIdentityVerificationReady(rows);
+    const missingCount = docCheck.hasVerificationUpload
+      ? rows.filter((d) => d.is_required && !IDENTITY_DOC_TYPES.includes(String(d.document_type || '').toUpperCase()) && d.status === 'MISSING').length
+      : rows.filter((d) => d.is_required && d.status === 'MISSING').length;
+
     const summary = {
       total: rows.length,
       required: rows.filter((d) => !!d.is_required).length,
       complete: rows.filter((d) => d.status === 'COMPLETE').length,
       uploaded: rows.filter((d) => d.status === 'UPLOADED').length,
-      missing: rows.filter((d) => d.status === 'MISSING').length,
+      missing: missingCount,
       returned: rows.filter((d) => d.status === 'RETURNED_FOR_CORRECTION').length,
+      identitySatisfied: docCheck.hasVerificationUpload,
     };
 
     return {
@@ -1597,7 +1579,7 @@ class LoanSnakeService {
         [documentId, application.id]
       );
       targetDoc = rows[0] || null;
-    } else if (documentType) {
+    } else if (documentType && String(documentType).toUpperCase() !== 'SUPPORTING_DOC') {
       const rows = await safeQuery(
         `SELECT * FROM loan_application_documents WHERE application_id = ? AND UPPER(document_type) = UPPER(?) LIMIT 1`,
         [application.id, documentType]
@@ -1607,13 +1589,17 @@ class LoanSnakeService {
 
     let docId = targetDoc?.id || crypto.randomUUID();
     if (targetDoc) {
+      const cleanUpdatedLabel = documentLabel ? String(documentLabel).trim().slice(0, 150) : null;
       await sequelize.query(
         `UPDATE loan_application_documents
-         SET status = 'UPLOADED', file_name = ?, stored_filename = ?, mime_type = ?, file_size = ?,
+         SET status = 'UPLOADED',
+             document_label = COALESCE(?, document_label),
+             file_name = ?, stored_filename = ?, mime_type = ?, file_size = ?,
              notes = COALESCE(?, notes), return_reason = NULL, uploaded_by = ?, uploaded_at = NOW()
          WHERE id = ?`,
         {
           replacements: [
+            cleanUpdatedLabel,
             file.originalname,
             file.filename,
             file.mimetype,

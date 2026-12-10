@@ -115,8 +115,9 @@ describe('Smallholder Loans, ID/KRA Verification, Dashboard Visibility & Member 
         .set('Authorization', `Bearer ${memberToken}`);
       expect(docsListRes.status).toBe(200);
       const docs = docsListRes.body.data?.documents || [];
-      const idOrKraDoc = docs.find((d) => d.documentType === 'NATIONAL_ID') || docs[0];
-      expect(idOrKraDoc).toBeTruthy();
+      expect(docs.length).toBe(1);
+      const idOrKraDoc = docs[0];
+      expect(idOrKraDoc.documentType).toBe('IDENTITY_DOC');
 
       const samplePdf = Buffer.from('%PDF-1.4\n1 0 obj\n<<>>\nendobj\n%%EOF\n');
       const upRes = await request(app)
@@ -124,8 +125,33 @@ describe('Smallholder Loans, ID/KRA Verification, Dashboard Visibility & Member 
         .set('Authorization', `Bearer ${memberToken}`)
         .field('documentId', idOrKraDoc.id)
         .field('documentType', idOrKraDoc.documentType)
-        .attach('file', samplePdf, { filename: 'national-id-scan.pdf', contentType: 'application/pdf' });
+        .field('documentLabel', 'KRA PIN Certificate / Form')
+        .attach('file', samplePdf, { filename: 'kra-pin-cert.pdf', contentType: 'application/pdf' });
       expect(upRes.status).toBe(201);
+
+      const extra1 = await request(app)
+        .post(`/api/v1/loans/${createdApp.id}/documents`)
+        .set('Authorization', `Bearer ${memberToken}`)
+        .field('documentType', 'SUPPORTING_DOC')
+        .field('documentLabel', 'Business Permit')
+        .attach('file', samplePdf, { filename: 'business-permit.pdf', contentType: 'application/pdf' });
+      expect(extra1.status).toBe(201);
+
+      const extra2 = await request(app)
+        .post(`/api/v1/loans/${createdApp.id}/documents`)
+        .set('Authorization', `Bearer ${memberToken}`)
+        .field('documentType', 'SUPPORTING_DOC')
+        .field('documentLabel', 'M-Pesa Statement')
+        .attach('file', samplePdf, { filename: 'mpesa-statement.pdf', contentType: 'application/pdf' });
+      expect(extra2.status).toBe(201);
+
+      const afterDocsRes = await request(app)
+        .get(`/api/v1/loans/${createdApp.id}/documents`)
+        .set('Authorization', `Bearer ${memberToken}`);
+      expect(afterDocsRes.status).toBe(200);
+      expect(afterDocsRes.body.data.summary.missing).toBe(0);
+      expect(afterDocsRes.body.data.summary.identitySatisfied).toBe(true);
+      expect(afterDocsRes.body.data.documents.length).toBe(3);
 
       const [storedFiles] = await sequelize.query(
         'SELECT stored_filename FROM loan_application_documents WHERE application_id = ? AND stored_filename IS NOT NULL',
@@ -142,9 +168,10 @@ describe('Smallholder Loans, ID/KRA Verification, Dashboard Visibility & Member 
       const rowInDashboard = (adminDashboardLoansRes.body.data || []).find((l) => l.id === createdApp.id);
       expect(rowInDashboard).toBeTruthy();
       expect(Array.isArray(rowInDashboard.uploadedDocuments)).toBe(true);
-      expect(rowInDashboard.uploadedDocuments.length).toBe(1);
-      expect(rowInDashboard.uploadedDocuments[0].fileName).toBe('national-id-scan.pdf');
-      expect(rowInDashboard.uploadedDocuments[0].hasFile).toBe(true);
+      expect(rowInDashboard.uploadedDocuments.length).toBe(3);
+      expect(rowInDashboard.uploadedDocuments.some((d) => d.documentLabel === 'KRA PIN Certificate / Form' && d.fileName === 'kra-pin-cert.pdf')).toBe(true);
+      expect(rowInDashboard.uploadedDocuments.some((d) => d.documentLabel === 'Business Permit')).toBe(true);
+      expect(rowInDashboard.uploadedDocuments.some((d) => d.documentLabel === 'M-Pesa Statement')).toBe(true);
 
       const verifyRes = await request(app)
         .patch(`/api/v1/loans/${createdApp.id}/verify-details`)
