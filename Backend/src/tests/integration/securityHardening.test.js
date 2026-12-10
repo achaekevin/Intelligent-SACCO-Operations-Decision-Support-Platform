@@ -125,27 +125,114 @@ describe('Security Hardening Verification', () => {
   });
 
   describe('File Upload Magic-Byte & Path Containment', () => {
-    it('accepts authentic PDF header and rejects spoofed HTML disguised as PNG', () => {
+    it('accepts authentic PDF and PNG structures and rejects spoofed HTML disguised as PNG', () => {
       const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sacco-upload-sec-'));
       const pdfFile = path.join(tmpDir, 'valid.pdf');
+      const pngFile = path.join(tmpDir, 'valid.png');
       const spoofFile = path.join(tmpDir, 'spoof.png');
-      fs.writeFileSync(pdfFile, Buffer.from('%PDF-1.4\n%fakebody'));
+      fs.writeFileSync(pdfFile, Buffer.from('%PDF-1.4\n1 0 obj\n<< /Type /Catalog >>\nendobj\n%%EOF\n'));
+
+      const pngSig = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+      const ihdrData = Buffer.alloc(13);
+      ihdrData.writeUInt32BE(1, 0);
+      ihdrData.writeUInt32BE(1, 4);
+      ihdrData[8] = 8;
+      ihdrData[9] = 2;
+      const makeChunk = (type, data) => {
+        const len = Buffer.alloc(4);
+        len.writeUInt32BE(data.length, 0);
+        return Buffer.concat([len, Buffer.from(type, 'ascii'), data, Buffer.alloc(4)]);
+      };
+      fs.writeFileSync(
+        pngFile,
+        Buffer.concat([
+          pngSig,
+          makeChunk('IHDR', ihdrData),
+          makeChunk('IDAT', Buffer.from([0x78, 0x9c, 0x03, 0x00, 0x00, 0x00, 0x00, 0x01])),
+          makeChunk('IEND', Buffer.alloc(0)),
+        ])
+      );
       fs.writeFileSync(spoofFile, Buffer.from('<html><script>alert(1)</script></html>'));
 
       try {
         expect(detectFileMagicMime(pdfFile)).toBe('application/pdf');
+        expect(detectFileMagicMime(pngFile)).toBe('image/png');
         expect(detectFileMagicMime(spoofFile)).toBeNull();
 
         const middleware = verifyUploadedFilesMiddleware(['image/jpeg', 'image/png', 'application/pdf']);
-        const okNext = jest.fn();
-        middleware({ file: { path: pdfFile, originalname: 'doc.pdf', mimetype: 'application/pdf' } }, {}, okNext);
-        expect(okNext).toHaveBeenCalledWith();
+        const okPdfNext = jest.fn();
+        middleware({ file: { path: pdfFile, originalname: 'doc.pdf', mimetype: 'application/pdf' } }, {}, okPdfNext);
+        expect(okPdfNext).toHaveBeenCalledWith();
         expect(fs.existsSync(pdfFile)).toBe(true);
+
+        const okPngNext = jest.fn();
+        middleware({ file: { path: pngFile, originalname: 'id.png', mimetype: 'image/png' } }, {}, okPngNext);
+        expect(okPngNext).toHaveBeenCalledWith();
+        expect(fs.existsSync(pngFile)).toBe(true);
 
         const badNext = jest.fn();
         middleware({ file: { path: spoofFile, originalname: 'avatar.png', mimetype: 'image/png' } }, {}, badNext);
         expect(badNext).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 400 }));
         expect(fs.existsSync(spoofFile)).toBe(false);
+      } finally {
+        fs.rmSync(tmpDir, { recursive: true, force: true });
+      }
+    });
+
+    it('rejects corrupt files, oversized image dimensions, and PDFs with active script content', () => {
+      const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), 'sacco-upload-corrupt-'));
+      const corruptPdf = path.join(tmpDir, 'corrupt.pdf');
+      const scriptedPdf = path.join(tmpDir, 'scripted.pdf');
+      const corruptPng = path.join(tmpDir, 'corrupt.png');
+      const bombPng = path.join(tmpDir, 'bomb.png');
+      const corruptJpg = path.join(tmpDir, 'corrupt.jpg');
+
+      fs.writeFileSync(corruptPdf, Buffer.from('%PDF-1.4\n%fakebody'));
+      fs.writeFileSync(
+        scriptedPdf,
+        Buffer.from('%PDF-1.4\n1 0 obj\n<< /JS (alert(1)) /JavaScript true >>\nendobj\n%%EOF\n')
+      );
+      fs.writeFileSync(corruptPng, Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00]));
+
+      const pngSig = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a]);
+      const bombIhdr = Buffer.alloc(13);
+      bombIhdr.writeUInt32BE(50000, 0);
+      bombIhdr.writeUInt32BE(50000, 4);
+      bombIhdr[8] = 8;
+      bombIhdr[9] = 2;
+      const makeChunk = (type, data) => {
+        const len = Buffer.alloc(4);
+        len.writeUInt32BE(data.length, 0);
+        return Buffer.concat([len, Buffer.from(type, 'ascii'), data, Buffer.alloc(4)]);
+      };
+      fs.writeFileSync(
+        bombPng,
+        Buffer.concat([
+          pngSig,
+          makeChunk('IHDR', bombIhdr),
+          makeChunk('IDAT', Buffer.from([0x78, 0x9c, 0x03, 0x00, 0x00, 0x00, 0x00, 0x01])),
+          makeChunk('IEND', Buffer.alloc(0)),
+        ])
+      );
+
+      fs.writeFileSync(corruptJpg, Buffer.from([0xff, 0xd8, 0xff, 0xe0, 0x00, 0x10, 0x4a, 0x46, 0x49, 0x46, 0x00, 0x01]));
+
+      try {
+        const middleware = verifyUploadedFilesMiddleware(['image/jpeg', 'image/png', 'application/pdf']);
+        const cases = [
+          { path: corruptPdf, originalname: 'corrupt.pdf', mimetype: 'application/pdf' },
+          { path: scriptedPdf, originalname: 'scripted.pdf', mimetype: 'application/pdf' },
+          { path: corruptPng, originalname: 'corrupt.png', mimetype: 'image/png' },
+          { path: bombPng, originalname: 'bomb.png', mimetype: 'image/png' },
+          { path: corruptJpg, originalname: 'corrupt.jpg', mimetype: 'image/jpeg' },
+        ];
+
+        for (const fileCase of cases) {
+          const next = jest.fn();
+          middleware({ file: fileCase }, {}, next);
+          expect(next).toHaveBeenCalledWith(expect.objectContaining({ statusCode: 400 }));
+          expect(fs.existsSync(fileCase.path)).toBe(false);
+        }
       } finally {
         fs.rmSync(tmpDir, { recursive: true, force: true });
       }

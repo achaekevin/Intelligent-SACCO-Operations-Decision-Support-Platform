@@ -1,3 +1,4 @@
+import path from 'path';
 import loanService from '../services/loanService.js';
 import { successResponse, createdResponse, paginatedResponse } from '../utils/response.js';
 import { resolveMemberIdForUser, assertMemberOwnership } from '../utils/schemaHelper.js';
@@ -277,7 +278,14 @@ class LoanController {
     try {
       const fileMeta = await loanService.getDocumentForDownload(req.params.id, req.params.docId, req.user.organizationId);
       if (req.user.role === 'member') await assertMemberOwnership(req, fileMeta.memberId);
-      return res.download(fileMeta.filePath, fileMeta.fileName);
+      const allowedMimes = ['image/jpeg', 'image/png', 'application/pdf'];
+      const safeContentType = allowedMimes.includes(fileMeta.mimeType) ? fileMeta.mimeType : 'application/octet-stream';
+      const safeFileName = path.basename(String(fileMeta.fileName || 'loan-document')).replace(/[^\w.\-() ]+/g, '_');
+      res.setHeader('Content-Type', safeContentType);
+      res.setHeader('X-Content-Type-Options', 'nosniff');
+      res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+      res.setHeader('Content-Security-Policy', "default-src 'none'; sandbox");
+      return res.download(fileMeta.filePath, safeFileName);
     } catch (err) { next(err); }
   }
 

@@ -237,8 +237,172 @@ function removeUploadedFilesQuietly(files) {
   }
 }
 
+const MAX_SAFE_DIMENSION = 12000;
+const MAX_SAFE_PIXELS = 64000000;
+const DANGEROUS_PDF_TOKEN = /\/(?:JavaScript|JS|Launch|EmbeddedFiles|EmbeddedFile|RichMedia|SubmitForm|ImportData|GoToR)\b/i;
+const DANGEROUS_PDF_OPEN_ACTION = /\/OpenAction\s*<<[\s\S]{0,256}?\/S\s*\/(?:JavaScript|JS|Launch|URI|SubmitForm|ImportData|GoToR)\b/i;
+
+function validateJpegStructure(buf) {
+  if (buf.length < 32 || buf[0] !== 0xff || buf[1] !== 0xd8 || buf[2] !== 0xff) {
+    throw new AppError('Uploaded JPEG file header is corrupt or invalid.', 400);
+  }
+
+  let hasEoi = false;
+  const tailStart = Math.max(2, buf.length - 128);
+  for (let i = buf.length - 2; i >= tailStart; i -= 1) {
+    if (buf[i] === 0xff && buf[i + 1] === 0xd9) {
+      hasEoi = true;
+      break;
+    }
+  }
+  if (!hasEoi) {
+    throw new AppError('Uploaded JPEG file appears incomplete or corrupt (missing end marker).', 400);
+  }
+
+  let pos = 2;
+  let hasSof = false;
+  let hasSos = false;
+  const sofMarkers = new Set([0xc0, 0xc1, 0xc2, 0xc3, 0xc5, 0xc6, 0xc7, 0xc9, 0xca, 0xcb, 0xcd, 0xce, 0xcf]);
+
+  while (pos + 1 < buf.length) {
+    if (buf[pos] !== 0xff) {
+      pos += 1;
+      continue;
+    }
+    while (pos < buf.length && buf[pos] === 0xff) pos += 1;
+    if (pos >= buf.length) break;
+    const marker = buf[pos];
+    pos += 1;
+
+    if (marker === 0x00 || marker === 0x01 || marker === 0xd8 || (marker >= 0xd0 && marker <= 0xd7)) {
+      continue;
+    }
+    if (marker === 0xd9) break;
+    if (marker === 0xda) {
+      hasSos = true;
+      break;
+    }
+    if (pos + 1 >= buf.length) {
+      throw new AppError('Uploaded JPEG file is truncated or corrupt.', 400);
+    }
+    const segLen = buf.readUInt16BE(pos);
+    if (segLen < 2 || pos + segLen > buf.length) {
+      throw new AppError('Uploaded JPEG file contains a corrupted data segment.', 400);
+    }
+    if (sofMarkers.has(marker)) {
+      if (segLen < 8) {
+        throw new AppError('Uploaded JPEG image frame is corrupt.', 400);
+      }
+      const height = buf.readUInt16BE(pos + 3);
+      const width = buf.readUInt16BE(pos + 5);
+      if (
+        width === 0 ||
+        height === 0 ||
+        width > MAX_SAFE_DIMENSION ||
+        height > MAX_SAFE_DIMENSION ||
+        width * height > MAX_SAFE_PIXELS
+      ) {
+        throw new AppError('Uploaded JPEG image has invalid or excessive dimensions.', 400);
+      }
+      hasSof = true;
+    }
+    pos += segLen;
+  }
+
+  if (!hasSof || !hasSos) {
+    throw new AppError('Uploaded JPEG file structure is incomplete or corrupt.', 400);
+  }
+}
+
+function validatePngStructure(buf) {
+  if (buf.length < 45) {
+    throw new AppError('Uploaded PNG file is empty or corrupt.', 400);
+  }
+
+  let pos = 8;
+  let hasIhdr = false;
+  let hasIdat = false;
+  let hasIend = false;
+
+  while (pos + 8 <= buf.length) {
+    const chunkLen = buf.readUInt32BE(pos);
+    const chunkType = buf.toString('ascii', pos + 4, pos + 8);
+    const nextPos = pos + 12 + chunkLen;
+    if (chunkLen > 50 * 1024 * 1024 || nextPos > buf.length) {
+      throw new AppError('Uploaded PNG file is truncated or corrupt.', 400);
+    }
+    if (pos === 8) {
+      if (chunkType !== 'IHDR' || chunkLen !== 13) {
+        throw new AppError('Uploaded PNG image header is corrupt.', 400);
+      }
+      const width = buf.readUInt32BE(pos + 8);
+      const height = buf.readUInt32BE(pos + 12);
+      if (
+        width === 0 ||
+        height === 0 ||
+        width > MAX_SAFE_DIMENSION ||
+        height > MAX_SAFE_DIMENSION ||
+        width * height > MAX_SAFE_PIXELS
+      ) {
+        throw new AppError('Uploaded PNG image has invalid or excessive dimensions.', 400);
+      }
+      hasIhdr = true;
+    }
+    if (chunkType === 'IDAT') hasIdat = true;
+    if (chunkType === 'IEND') {
+      hasIend = true;
+      break;
+    }
+    pos = nextPos;
+  }
+
+  if (!hasIhdr || !hasIdat || !hasIend) {
+    throw new AppError('Uploaded PNG image is incomplete or corrupt.', 400);
+  }
+}
+
+function validatePdfStructure(buf) {
+  if (buf.length < 32) {
+    throw new AppError('Uploaded PDF file is too small or corrupt.', 400);
+  }
+  const headText = buf.subarray(0, 16).toString('latin1');
+  if (!/^%PDF-[12]\./.test(headText)) {
+    throw new AppError('Uploaded PDF version header is invalid or corrupt.', 400);
+  }
+  const tailText = buf.subarray(Math.max(0, buf.length - 2048)).toString('latin1');
+  if (!tailText.includes('%%EOF')) {
+    throw new AppError('Uploaded PDF file appears truncated or corrupt (missing %%EOF).', 400);
+  }
+
+  const content = buf.toString('latin1');
+  if (!/\bobj\b/.test(content) || !/\bendobj\b/.test(content)) {
+    throw new AppError('Uploaded PDF document structure is invalid or corrupt.', 400);
+  }
+  if (DANGEROUS_PDF_TOKEN.test(content) || DANGEROUS_PDF_OPEN_ACTION.test(content)) {
+    throw new AppError('Uploaded PDF contains unsafe active scripts or embedded content and was blocked.', 400);
+  }
+}
+
 /**
- * Express middleware verifying extension, declared MIME type, and actual binary magic bytes.
+ * Inspect full file integrity and block corrupt images/PDFs and dangerous active PDF content.
+ */
+export function validateUploadedFileIntegrity(filePath, detectedMime) {
+  const stat = fs.statSync(filePath);
+  if (!stat.isFile() || stat.size < 32) {
+    throw new AppError('Uploaded file is empty or corrupt.', 400);
+  }
+  const buf = fs.readFileSync(filePath);
+  if (detectedMime === 'image/jpeg') {
+    validateJpegStructure(buf);
+  } else if (detectedMime === 'image/png') {
+    validatePngStructure(buf);
+  } else if (detectedMime === 'application/pdf') {
+    validatePdfStructure(buf);
+  }
+}
+
+/**
+ * Express middleware verifying extension, declared MIME type, binary magic bytes, and structural integrity.
  */
 export function verifyUploadedFilesMiddleware(allowedMimes = ['image/jpeg', 'image/png', 'application/pdf']) {
   const allowedSet = new Set(allowedMimes);
@@ -264,6 +428,7 @@ export function verifyUploadedFilesMiddleware(allowedMimes = ['image/jpeg', 'ima
             throw new AppError('Declared MIME type does not match actual file content.', 400);
           }
         }
+        validateUploadedFileIntegrity(file.path, detectedMime);
         file.verifiedMimeType = detectedMime;
         file.canonicalExtension = MIME_TO_CANONICAL_EXT[detectedMime];
       }
