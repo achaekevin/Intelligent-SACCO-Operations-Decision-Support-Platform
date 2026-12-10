@@ -50,6 +50,9 @@ describe('Smallholder Loans, ID/KRA Verification, Dashboard Visibility & Member 
     const adminUserId = crypto.randomUUID();
     const otherAdminId = crypto.randomUUID();
     const uniqueSuffix = Date.now().toString().slice(-6);
+    const idDigits = uniqueSuffix.slice(-4);
+    const validNationalId = `3${idDigits[0]}8${idDigits[1]}47${idDigits[2]}${idDigits[3]}`;
+    const validKraPin = `A02${idDigits[0]}9${idDigits[1]}7${idDigits[2]}6${idDigits[3]}K`;
     const createdAppIds = [];
     const uploadedFilesToRemove = [];
 
@@ -67,7 +70,7 @@ describe('Smallholder Loans, ID/KRA Verification, Dashboard Visibility & Member 
       await sequelize.query(
         `INSERT INTO members (id, organization_id, branch_id, member_number, first_name, last_name, id_number, date_of_birth, gender, status, joined_date, created_at, updated_at)
          VALUES (?, ?, ?, ?, 'Wanjiku', 'Kamau', ?, '1994-05-12', 'FEMALE', 'ACTIVE', CURDATE(), NOW(), NOW())`,
-        { replacements: [testMemberId, orgId, branchId, `SHB-${uniqueSuffix}`, `ID${uniqueSuffix}`] }
+        { replacements: [testMemberId, orgId, branchId, `SHB-${uniqueSuffix}`, validNationalId] }
       );
 
       const prodRes = await request(app)
@@ -78,6 +81,50 @@ describe('Smallholder Loans, ID/KRA Verification, Dashboard Visibility & Member 
       const smallholderProd = products.find((p) => String(p.code || '').toUpperCase() === 'LN-SHB');
       expect(smallholderProd).toBeTruthy();
 
+      const fakePinRes = await request(app)
+        .post('/api/v1/loans/apply')
+        .set('Authorization', `Bearer ${memberToken}`)
+        .send({
+          loanProductId: smallholderProd.id,
+          principalAmount: 2500,
+          termMonths: 6,
+          purpose: 'Restocking green vegetables and poultry feed stall',
+          nationalId: validNationalId,
+          kraPin: 'A123456789B',
+          disbursementMethod: 'account_credit',
+          intakeChannel: 'MEMBER_PORTAL',
+        });
+      expect(fakePinRes.status).toBe(400);
+
+      const shortIdRes = await request(app)
+        .post('/api/v1/loans/apply')
+        .set('Authorization', `Bearer ${memberToken}`)
+        .send({
+          loanProductId: smallholderProd.id,
+          principalAmount: 2500,
+          termMonths: 6,
+          purpose: 'Restocking green vegetables and poultry feed stall',
+          nationalId: '12346',
+          kraPin: validKraPin,
+          disbursementMethod: 'account_credit',
+          intakeChannel: 'MEMBER_PORTAL',
+        });
+      expect(shortIdRes.status).toBe(400);
+
+      const missingKraFirstRes = await request(app)
+        .post('/api/v1/loans/apply')
+        .set('Authorization', `Bearer ${memberToken}`)
+        .send({
+          loanProductId: smallholderProd.id,
+          principalAmount: 2500,
+          termMonths: 6,
+          purpose: 'Restocking green vegetables and poultry feed stall',
+          nationalId: validNationalId,
+          disbursementMethod: 'account_credit',
+          intakeChannel: 'MEMBER_PORTAL',
+        });
+      expect(missingKraFirstRes.status).toBe(400);
+
       const applyRes = await request(app)
         .post('/api/v1/loans/apply')
         .set('Authorization', `Bearer ${memberToken}`)
@@ -86,6 +133,8 @@ describe('Smallholder Loans, ID/KRA Verification, Dashboard Visibility & Member 
           principalAmount: 2500,
           termMonths: 6,
           purpose: 'Restocking green vegetables and poultry feed stall',
+          nationalId: validNationalId,
+          kraPin: validKraPin.toLowerCase(),
           disbursementMethod: 'account_credit',
           intakeChannel: 'MEMBER_PORTAL',
         });
@@ -95,6 +144,8 @@ describe('Smallholder Loans, ID/KRA Verification, Dashboard Visibility & Member 
       expect(createdApp.intakeChannel).toBe('MEMBER_PORTAL');
       expect(createdApp.status).toBe('pending');
       expect(createdApp.totalInterest).toBeGreaterThan(0);
+      expect(createdApp.nationalId).toBe(validNationalId);
+      expect(createdApp.kraPin).toBe(validKraPin);
 
       const approveRes = await request(app)
         .patch(`/api/v1/loans/${createdApp.id}/approve`)
@@ -167,6 +218,8 @@ describe('Smallholder Loans, ID/KRA Verification, Dashboard Visibility & Member 
       expect(adminDashboardLoansRes.status).toBe(200);
       const rowInDashboard = (adminDashboardLoansRes.body.data || []).find((l) => l.id === createdApp.id);
       expect(rowInDashboard).toBeTruthy();
+      expect(rowInDashboard.nationalId).toBe(validNationalId);
+      expect(rowInDashboard.kraPin).toBe(validKraPin);
       expect(Array.isArray(rowInDashboard.uploadedDocuments)).toBe(true);
       expect(rowInDashboard.uploadedDocuments.length).toBe(3);
       expect(rowInDashboard.uploadedDocuments.some((d) => d.documentLabel === 'KRA PIN Certificate / Form' && d.fileName === 'kra-pin-cert.pdf')).toBe(true);

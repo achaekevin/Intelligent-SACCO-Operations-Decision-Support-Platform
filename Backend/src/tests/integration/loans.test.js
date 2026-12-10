@@ -153,3 +153,58 @@ describe('LoanValidator — loanListQuerySchema', () => {
     expect(result.value.limit).toBe(100);
   });
 });
+
+describe('LoanValidator — Kenyan National ID and KRA PIN Anti-Fake Rules', () => {
+  const validPayload = {
+    memberId: validUUID,
+    loanProductId: validUUID,
+    principalAmount: 50000,
+    termMonths: 12,
+    purpose: 'Purchase of shop inventory and farm supplies',
+  };
+
+  it('accepts genuine 7-9 digit Kenyan National IDs and 11-character KRA PINs', () => {
+    const res1 = validate(applyLoanSchema, {
+      ...validPayload,
+      nationalId: '31849205',
+      kraPin: 'a014982736k',
+    });
+    expect(res1.valid).toBe(true);
+    expect(res1.value.nationalId).toBe('31849205');
+    expect(res1.value.kraPin).toBe('A014982736K');
+
+    const res2 = validate(applyLoanSchema, {
+      ...validPayload,
+      nationalId: '2489173',
+      kraPin: 'A002847193M',
+    });
+    expect(res2.valid).toBe(true);
+  });
+
+  it('rejects National IDs with fewer than 7 digits, letters, leading zero, or fake sequential/repeated digits', () => {
+    ['12346', '318492', 'NID318492', '01849205', '11111111', '00000000', '12345678', '87654321', '12121212', '11223344'].forEach(
+      (badId) => {
+        const res = validate(applyLoanSchema, { ...validPayload, nationalId: badId });
+        expect(res.valid).toBe(false);
+      }
+    );
+  });
+
+  it('rejects KRA PINs shorter than 11 chars, bad prefix/suffix, or fake digit patterns', () => {
+    ['A0149827K', 'A01498273K', 'B014982736K', 'A0149827361', 'A000000000A', 'A111111111Z', 'A012345678Z', 'A987654321K', 'A121212121M'].forEach(
+      (badPin) => {
+        const res = validate(applyLoanSchema, { ...validPayload, kraPin: badPin });
+        expect(res.valid).toBe(false);
+      }
+    );
+  });
+
+  it('rejects KRA PIN that embeds the applicant National ID digits', () => {
+    const res = validate(applyLoanSchema, {
+      ...validPayload,
+      nationalId: '31849205',
+      kraPin: 'A031849205K',
+    });
+    expect(res.valid).toBe(false);
+  });
+});

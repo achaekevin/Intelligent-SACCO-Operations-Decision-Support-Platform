@@ -570,9 +570,10 @@ describe('Security Hardening Verification', () => {
 
     it('allows member self-registration, immediate login, and access to member portal stats while blocking staff endpoints', async () => {
       const uniqueSuffix = Date.now();
+      const sDigits = String(uniqueSuffix).slice(-4);
       const tempEmail = `self-reg-${uniqueSuffix}@example.com`;
       const tempPhone = `07${String(uniqueSuffix).slice(-8)}`;
-      const tempNationalId = `NID${String(uniqueSuffix).slice(-7)}`;
+      const tempNationalId = `3${sDigits[0]}8${sDigits[1]}47${sDigits[2]}${sDigits[3]}`;
       const tempPassword = 'MemberPass@2026!';
       let createdMemberId = null;
       let createdUserId = null;

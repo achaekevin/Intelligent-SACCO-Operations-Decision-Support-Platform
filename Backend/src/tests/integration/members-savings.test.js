@@ -6,7 +6,7 @@ describe('Member API — Validator tests', () => {
   describe('POST /members (registerMember)', () => {
     const validMember = {
       firstName: 'Grace', lastName: 'Wanjiru',
-      phone: '0712100001', nationalId: '30123456',
+      phone: '0712100001', nationalId: '31849205',
       branchId: '11111111-1111-1111-1111-111111111111',
     };
 
@@ -26,6 +26,13 @@ describe('Member API — Validator tests', () => {
       const { nationalId, ...rest } = validMember;
       const result = validatePayload(rest, 'registerMember');
       expect(result.valid).toBe(false);
+    });
+
+    it('should reject fake, sequential, or short national IDs', () => {
+      ['12346', '12345678', '11111111', '30123456'].forEach((badId) => {
+        const result = validatePayload({ ...validMember, nationalId: badId }, 'registerMember');
+        expect(result.valid).toBe(false);
+      });
     });
 
     it('should reject a missing branch ID', () => {
