@@ -1,6 +1,7 @@
 import net from 'net';
 import rateLimit from 'express-rate-limit';
 import logger from '../utils/logger.js';
+import { errorResponse } from '../utils/response.js';
 
 export const AUTH_RATE_LIMIT_WINDOW_MS = 15 * 60 * 1000;
 export const AUTH_RATE_LIMIT_MAX = 5;
@@ -99,9 +100,10 @@ export const createAuthRateLimiter = () =>
         ? Math.max(1, Math.ceil((new Date(req.rateLimit.resetTime).getTime() - Date.now()) / 1000))
         : Math.ceil(AUTH_RATE_LIMIT_WINDOW_MS / 1000);
       res.setHeader('Retry-After', String(retryAfterSeconds));
-      return res.status(429).json({
-        success: false,
+      return errorResponse(res, {
         message: 'Too many authentication attempts from this IP address. Please try again in 15 minutes.',
+        statusCode: 429,
+        code: 'TOO_MANY_REQUESTS',
         retryAfterSeconds,
       });
     },
@@ -128,9 +130,10 @@ export const createRegistrationRateLimiter = () =>
         ? Math.max(1, Math.ceil((new Date(req.rateLimit.resetTime).getTime() - Date.now()) / 1000))
         : Math.ceil(AUTH_RATE_LIMIT_WINDOW_MS / 1000);
       res.setHeader('Retry-After', String(retryAfterSeconds));
-      return res.status(429).json({
-        success: false,
+      return errorResponse(res, {
         message: 'Too many registration attempts from this IP address. Please try again in 15 minutes.',
+        statusCode: 429,
+        code: 'TOO_MANY_REQUESTS',
         retryAfterSeconds,
       });
     },

@@ -10,7 +10,9 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 
+import requestContext from './middlewares/requestContext.js';
 import errorHandler from './middlewares/errorHandler.js';
+import { errorResponse, notFoundResponse } from './utils/response.js';
 import apiRoutes from './routes/index.js';
 import { setupSwagger } from './config/swagger.js';
 import logger from './utils/logger.js';
@@ -19,6 +21,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
 const createApp = () => {
   const app = express();
+  app.use(requestContext);
 
   const trustProxyRaw = String(process.env.TRUST_PROXY || '').trim();
   if (trustProxyRaw) {
@@ -85,17 +88,28 @@ const createApp = () => {
     },
     credentials: true,
     methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With'],
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Requested-With', 'X-Request-Id', 'X-Correlation-Id', 'Idempotency-Key'],
+    exposedHeaders: ['X-Request-Id', 'X-Error-Reference-Id', 'X-Idempotent-Replay', 'Retry-After'],
     maxAge: 86400,
   }));
 
-  // ─── Global Rate Limiter ─────────────────────────────────────
   app.use(rateLimit({
     windowMs: parseInt(process.env.RATE_LIMIT_WINDOW_MS) || 15 * 60 * 1000,
     max: parseInt(process.env.RATE_LIMIT_MAX) || 100,
     standardHeaders: true,
     legacyHeaders: false,
-    message: { success: false, message: 'Too many requests. Please try again later.' },
+    handler: (req, res) => {
+      const retryAfterSeconds = req.rateLimit?.resetTime
+        ? Math.max(1, Math.ceil((new Date(req.rateLimit.resetTime).getTime() - Date.now()) / 1000))
+        : Math.ceil((parseInt(process.env.RATE_LIMIT_WINDOW_MS, 10) || 900000) / 1000);
+      res.setHeader('Retry-After', String(retryAfterSeconds));
+      return errorResponse(res, {
+        message: 'Too many requests. Please try again later.',
+        statusCode: 429,
+        code: 'TOO_MANY_REQUESTS',
+        retryAfterSeconds,
+      });
+    },
     skip: (req) => process.env.NODE_ENV === 'test',
   }));
 
@@ -154,12 +168,8 @@ const createApp = () => {
     });
   }
 
-  // ─── 404 Handler ──────────────────────────────────────────────
   app.use((req, res) => {
-    res.status(404).json({
-      success: false,
-      message: `Route ${req.method} ${req.originalUrl} not found`,
-    });
+    return notFoundResponse(res, `Route ${req.method} ${req.originalUrl} not found`);
   });
 
   // ─── Global Error Handler (must be last) ──────────────────────

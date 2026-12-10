@@ -1,5 +1,5 @@
 import memberService from '../services/memberService.js';
-import { successResponse, createdResponse, paginatedResponse } from '../utils/response.js';
+import { successResponse, createdResponse, paginatedResponse, notFoundResponse } from '../utils/response.js';
 import path from 'path';
 
 class MemberController {
@@ -59,7 +59,7 @@ class MemberController {
         email: req.user.email,
         memberId: req.user.memberId,
       });
-      if (!memberId) return res.status(404).json({ success: false, message: 'Member profile not found.' });
+      if (!memberId) return notFoundResponse(res, 'Member profile not found.');
       const member = await memberService.updatePermittedProfile(memberId, req.user.organizationId, req.body);
       return successResponse(res, { message: 'Personal contact details updated.', data: member });
     } catch (err) { next(err); }

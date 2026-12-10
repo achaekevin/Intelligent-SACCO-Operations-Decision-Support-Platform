@@ -99,11 +99,12 @@ const bootstrap = async () => {
     process.on('SIGINT',  () => shutdown('SIGINT'));
 
     process.on('unhandledRejection', (reason) => {
-      logger.error('Unhandled Promise Rejection:', reason);
+      const err = reason instanceof Error ? reason : new Error(String(reason));
+      logger.error('Unhandled Promise Rejection', { errorType: err.name, message: err.message, stack: err.stack });
     });
 
     process.on('uncaughtException', (err) => {
-      logger.error('Uncaught Exception:', err);
+      logger.error('Uncaught Exception', { errorType: err?.name, message: err?.message, stack: err?.stack });
       process.exit(1);
     });
 

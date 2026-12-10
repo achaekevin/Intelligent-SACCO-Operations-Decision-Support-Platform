@@ -73,7 +73,9 @@ export const startCronJobs = () => {
             to: member.email,
             subject: 'Loan Repayment Reminder',
             html: `<p>Dear ${member.firstName}, your loan repayment of KES ${parseFloat(repayment.dueAmount).toLocaleString()} is due tomorrow (${tomorrowStr}). Please ensure your account is funded.</p>`,
-          }).catch(() => {});
+          }).catch((mailErr) => {
+            logger.warn('[CRON] Repayment reminder email skipped', { repaymentId: repayment.id, error: mailErr?.message });
+          });
         }
       }
       logger.info(`[CRON] Sent ${dueTomorrow.length} reminder(s).`);

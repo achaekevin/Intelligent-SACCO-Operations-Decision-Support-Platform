@@ -14,6 +14,8 @@ import validate from '../middlewares/validate.js';
 import { sanitizeTextFields, encryptBackupBuffer, resolveContainedPath } from '../utils/security.js';
 import { adminSettingsSchema, backupCreateSchema, workflowUpdateSchema } from '../validators/operationsValidator.js';
 import { AppError, NotFoundError, ForbiddenError } from '../utils/errors.js';
+import { findDiagnosticByReferenceId, listDiagnostics } from '../utils/errorDiagnostics.js';
+import logger from '../utils/logger.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const BACKUP_ARCHIVE_DIR = path.join(__dirname, '../../backups');
@@ -28,7 +30,9 @@ const writeAudit = async (userId, action, entityName, entityId, newValues) => {
        VALUES (UUID(), ?, ?, ?, ?, ?, NOW())`,
       { replacements: [userId, action, entityName, entityId || null, JSON.stringify(newValues || {})] }
     );
-  } catch { /* ignore audit notice */ }
+  } catch (err) {
+    logger.warn('Admin audit insert failed', { action, entityName, error: err.message });
+  }
 };
 
 // ─── Roles & Permissions Matrix ───────────────────────────────────────────────
@@ -350,6 +354,29 @@ router.get('/security-summary', async (req, res, next) => {
         securityAlerts: recentDenied,
       },
     });
+  } catch (err) { next(err); }
+});
+
+router.get('/error-diagnostics', async (req, res, next) => {
+  try {
+    const items = await listDiagnostics({
+      organizationId: req.user.organizationId,
+      statusCode: req.query.statusCode || null,
+      moduleName: req.query.module || null,
+      search: req.query.search || null,
+      limit: req.query.limit || 50,
+    });
+    return successResponse(res, { data: items });
+  } catch (err) { next(err); }
+});
+
+router.get('/error-diagnostics/:referenceId', async (req, res, next) => {
+  try {
+    const item = await findDiagnosticByReferenceId(req.params.referenceId, req.user.organizationId);
+    if (!item) {
+      throw new NotFoundError('No error diagnostic record found for that reference ID.');
+    }
+    return successResponse(res, { data: item });
   } catch (err) { next(err); }
 });
 

@@ -17,7 +17,7 @@ import { Account, JournalEntry, JournalLine } from '../models/index.js';
 import { getDbSchema } from '../utils/schemaHelper.js';
 import accountingService from '../services/accountingService.js';
 import accountingSnakeService from '../services/accountingSnakeService.js';
-import { successResponse, createdResponse, paginatedResponse, notFoundResponse } from '../utils/response.js';
+import { successResponse, createdResponse, paginatedResponse, notFoundResponse, conflictResponse, forbiddenResponse } from '../utils/response.js';
 
 const router = Router();
 router.use(authenticate, tenantIsolation);
@@ -50,7 +50,7 @@ router.post('/accounts', authorize(...accountantsOnly), validate(createAccountSc
     }
     const { code, name, type, category, normalBalance, parentId, description } = req.body;
     const existing = await Account.findOne({ where: { organizationId: req.user.organizationId, code } });
-    if (existing) return res.status(409).json({ success: false, message: 'Account code already exists.', errors: [] });
+    if (existing) return conflictResponse(res, 'Account code already exists.');
     const account = await Account.create({
       organizationId: req.user.organizationId,
       code, name, type, category, normalBalance,
@@ -121,10 +121,7 @@ router.post('/journal-entries', authorize(...accountants), validate(createJourna
 
 // Immutability protection: Posted financial records cannot be edited or deleted directly
 const blockMutation = (req, res) =>
-  res.status(403).json({
-    success: false,
-    message: 'Posted financial records cannot be edited or deleted. Use controlled reversal instead.',
-  });
+  forbiddenResponse(res, 'Posted financial records cannot be edited or deleted. Use controlled reversal instead.');
 
 router.put('/journal-entries/:id', authorize(...accountants), blockMutation);
 router.patch('/journal-entries/:id', authorize(...accountants), blockMutation);

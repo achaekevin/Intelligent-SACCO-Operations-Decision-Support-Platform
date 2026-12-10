@@ -124,7 +124,9 @@ class SavingsService {
       // Notify member
       const member = await Member.findByPk(account.memberId);
       if (member) {
-        emailService.sendTransactionNotification(member, transaction).catch(() => {});
+        emailService.sendTransactionNotification(member, transaction).catch((mailErr) => {
+          logger.warn('Savings deposit notification failed', { reference, error: mailErr?.message });
+        });
       }
 
       logger.info(`Deposit: ${reference} — KES ${parsedAmount} to account ${account.accountNumber}`);
@@ -192,7 +194,11 @@ class SavingsService {
       await t.commit();
 
       const member = await Member.findByPk(account.memberId);
-      if (member) emailService.sendTransactionNotification(member, transaction).catch(() => {});
+      if (member) {
+        emailService.sendTransactionNotification(member, transaction).catch((mailErr) => {
+          logger.warn('Savings withdrawal notification failed', { reference, error: mailErr?.message });
+        });
+      }
 
       logger.info(`Withdrawal: ${reference} — KES ${parsedAmount} from account ${account.accountNumber}`);
       return { transaction, account };

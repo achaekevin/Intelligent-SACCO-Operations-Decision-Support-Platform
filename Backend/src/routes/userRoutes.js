@@ -5,7 +5,7 @@ import { sequelize, User, Role, Permission, Branch } from '../models/index.js';
 import { authenticate, authorize, tenantIsolation } from '../middlewares/auth.js';
 import { auditLog } from '../middlewares/auditLog.js';
 import validate from '../middlewares/validate.js';
-import { createdResponse, successResponse, paginatedResponse, notFoundResponse } from '../utils/response.js';
+import { createdResponse, successResponse, paginatedResponse, notFoundResponse, badRequestResponse } from '../utils/response.js';
 import { ConflictError } from '../utils/errors.js';
 import { ROLES } from '../constants/index.js';
 import { getDbSchema, safeQuery, safeScalar, ensureGovernanceTables } from '../utils/schemaHelper.js';
@@ -295,7 +295,7 @@ router.patch('/:id/suspend', authorize(...admins), auditLog('update', 'user'), a
   try {
     const schema = await getDbSchema();
     if (schema.isSnakeCase) {
-      if (req.params.id === req.user.id) return res.status(400).json({ success: false, message: 'You cannot suspend yourself.', errors: [] });
+      if (req.params.id === req.user.id) return badRequestResponse(res, 'You cannot suspend yourself.');
       await sequelize.query(`UPDATE users SET status = 'INACTIVE', updated_at = NOW() WHERE id = ? AND organization_id = ?`, {
         replacements: [req.params.id, req.user.organizationId],
       });
@@ -303,7 +303,7 @@ router.patch('/:id/suspend', authorize(...admins), auditLog('update', 'user'), a
     }
     const user = await User.findOne({ where: { id: req.params.id, organizationId: req.user.organizationId } });
     if (!user) return notFoundResponse(res, 'User not found.');
-    if (user.id === req.user.id) return res.status(400).json({ success: false, message: 'You cannot suspend yourself.', errors: [] });
+    if (user.id === req.user.id) return badRequestResponse(res, 'You cannot suspend yourself.');
     await user.update({ status: 'suspended' });
     await tokenService.clearCachedPermissions(user.id);
     return successResponse(res, { message: 'User suspended.', data: user.toSafeJSON() });
@@ -348,7 +348,7 @@ router.delete('/:id', authorize(ROLES.SACCO_ADMIN), auditLog('delete', 'user'), 
     if (schema.isSnakeCase) {
       await ensureGovernanceTables();
       if (String(req.params.id) === String(req.user.id)) {
-        return res.status(400).json({ success: false, message: 'You cannot delete your own account.', errors: [] });
+        return badRequestResponse(res, 'You cannot delete your own account.');
       }
 
       const [target] = await safeQuery(
@@ -395,7 +395,7 @@ router.delete('/:id', authorize(ROLES.SACCO_ADMIN), auditLog('delete', 'user'), 
 
     const user = await User.findOne({ where: { id: req.params.id, organizationId: req.user.organizationId } });
     if (!user) return notFoundResponse(res, 'User not found.');
-    if (user.id === req.user.id) return res.status(400).json({ success: false, message: 'You cannot delete yourself.', errors: [] });
+    if (user.id === req.user.id) return badRequestResponse(res, 'You cannot delete yourself.');
     await user.destroy({ force: true });
     await redisSet(`revoked_user:${user.id}`, { email: user.email, revokedAt: new Date().toISOString() }, 60 * 60 * 24 * 30);
     await tokenService.clearCachedPermissions(user.id);

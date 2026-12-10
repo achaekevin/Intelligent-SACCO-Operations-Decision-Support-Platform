@@ -94,10 +94,10 @@ class NotificationController {
         return createdResponse(res, { message: 'Notifications sent.', data: results });
       }
 
-      return res.status(400).json({ 
-        success: false, 
-        message: 'Please provide userIds or memberIds', 
-        errors: [] 
+      return errorResponse(res, {
+        message: 'Please provide userIds or memberIds',
+        statusCode: 400,
+        code: 'BAD_REQUEST',
       });
     } catch (err) { next(err); }
   }
