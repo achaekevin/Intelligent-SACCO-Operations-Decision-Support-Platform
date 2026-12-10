@@ -1,8 +1,6 @@
 import { useState } from 'react'
-import { Outlet, NavLink, useNavigate } from 'react-router-dom'
+import { Outlet, NavLink, useNavigate, useLocation } from 'react-router-dom'
 import { useSelector, useDispatch } from 'react-redux'
-import { ToastContainer } from 'react-toastify'
-import 'react-toastify/dist/ReactToastify.css'
 import {
   Menu, X, Sun, Moon, Bell, LogOut, User, HelpCircle,
   ChevronsLeft, ChevronsRight,
@@ -13,10 +11,12 @@ import { useAuth } from '../hooks/useAuth'
 import { useSessionTimeout } from '../hooks/useSessionTimeout'
 import { classNames, initials } from '../utils/format'
 import ImaraLogo from '../components/common/ImaraLogo'
+import ErrorBoundary from '../components/errors/ErrorBoundary'
 
 const MemberLayout = () => {
   const dispatch = useDispatch()
   const navigate = useNavigate()
+  const location = useLocation()
   const { theme, sidebarCollapsed, mobileSidebarOpen } = useSelector((s) => s.ui)
   const { list: notifications = [] } = useSelector((s) => s.notifications || {})
   const { user, logout } = useAuth()
@@ -233,11 +233,12 @@ const MemberLayout = () => {
           </header>
 
           <main className="flex-1 p-4 lg:p-6">
-            <Outlet />
+            <ErrorBoundary scope="route" resetKey={location.pathname}>
+              <Outlet />
+            </ErrorBoundary>
           </main>
         </div>
       </div>
-      <ToastContainer position="top-right" autoClose={3500} theme={theme} />
     </div>
   )
 }

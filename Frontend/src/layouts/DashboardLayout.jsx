@@ -1,13 +1,13 @@
-import { Outlet } from 'react-router-dom'
+import { Outlet, useLocation } from 'react-router-dom'
 import { useSelector } from 'react-redux'
-import { ToastContainer } from 'react-toastify'
-import 'react-toastify/dist/ReactToastify.css'
 import Sidebar from '../components/sidebar/Sidebar'
 import Navbar from '../components/navbar/Navbar'
+import ErrorBoundary from '../components/errors/ErrorBoundary'
 import { useSessionTimeout } from '../hooks/useSessionTimeout'
 
 const DashboardLayout = () => {
   const { theme } = useSelector((s) => s.ui)
+  const location = useLocation()
   useSessionTimeout()
 
   return (
@@ -17,11 +17,12 @@ const DashboardLayout = () => {
         <div className="flex-1 flex flex-col min-w-0">
           <Navbar />
           <main className="flex-1 p-4 lg:p-6">
-            <Outlet />
+            <ErrorBoundary scope="route" resetKey={location.pathname}>
+              <Outlet />
+            </ErrorBoundary>
           </main>
         </div>
       </div>
-      <ToastContainer position="top-right" autoClose={3500} theme={theme} />
     </div>
   )
 }

@@ -1,6 +1,13 @@
-import { Routes, Route } from 'react-router-dom'
+import { useEffect } from 'react'
+import { Routes, Route, useNavigate } from 'react-router-dom'
+import { useSelector } from 'react-redux'
+import { ToastContainer } from 'react-toastify'
+import 'react-toastify/dist/ReactToastify.css'
 import ProtectedRoute from './routes/ProtectedRoute'
 import { ROLES, ROUTE_ACCESS } from './constants/roles'
+import NetworkStatusBanner from './components/errors/NetworkStatusBanner'
+import StatusErrorPage from './pages/errors/StatusErrorPage'
+import { installGlobalAxiosInterceptors, setAppNavigator } from './services/api'
 
 // Layouts
 import AuthLayout from './layouts/AuthLayout'
@@ -122,8 +129,18 @@ import InternalMessagingPage from './pages/enterprise/InternalMessagingPage'
 import AnalyticsCenterPage from './pages/enterprise/AnalyticsCenterPage'
 
 function App() {
+  const navigate = useNavigate()
+  const { theme } = useSelector((s) => s.ui || {})
+
+  useEffect(() => {
+    installGlobalAxiosInterceptors()
+    setAppNavigator(navigate)
+    return () => setAppNavigator(null)
+  }, [navigate])
+
   return (
-    <Routes>
+    <>
+      <Routes>
       {/* Auth */}
       <Route element={<AuthLayout />}>
         <Route path="/login" element={<Login />} />
@@ -244,8 +261,13 @@ function App() {
       <Route path="/privacy" element={<LegalPage type="privacy" />} />
       <Route path="/terms" element={<LegalPage type="terms" />} />
       <Route path="/unauthorized" element={<Unauthorized />} />
+      <Route path="/offline" element={<StatusErrorPage forcedStatus="network" />} />
+      <Route path="/error/:status" element={<StatusErrorPage />} />
       <Route path="*" element={<NotFound />} />
     </Routes>
+    <NetworkStatusBanner />
+    <ToastContainer position="top-right" autoClose={3500} theme={theme || 'light'} />
+    </>
   )
 }
 

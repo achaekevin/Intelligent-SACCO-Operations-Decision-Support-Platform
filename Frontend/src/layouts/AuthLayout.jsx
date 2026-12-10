@@ -1,8 +1,7 @@
 import { Outlet, useLocation, Navigate } from 'react-router-dom'
 import { useSelector } from 'react-redux'
-import { ToastContainer } from 'react-toastify'
-import 'react-toastify/dist/ReactToastify.css'
 import ImaraLogo from '../components/common/ImaraLogo'
+import ErrorBoundary from '../components/errors/ErrorBoundary'
 import { getDefaultHomeRoute } from '../constants/roles'
 
 const AuthLayout = () => {
@@ -27,10 +26,11 @@ const AuthLayout = () => {
       <div className={theme === 'dark' ? 'dark' : ''}>
         <div className="min-h-screen flex flex-col">
           <div className="flex-1">
-            <Outlet />
+            <ErrorBoundary scope="route" resetKey={location.pathname}>
+              <Outlet />
+            </ErrorBoundary>
           </div>
         </div>
-        <ToastContainer position="top-right" autoClose={3500} theme={theme} />
       </div>
     )
   }
@@ -74,12 +74,13 @@ const AuthLayout = () => {
         <div className="flex flex-col min-h-screen lg:min-h-0">
           <div className="flex-1 flex items-center justify-center p-6 sm:p-10">
             <div className="w-full max-w-sm">
-              <Outlet />
+              <ErrorBoundary scope="route" resetKey={location.pathname}>
+                <Outlet />
+              </ErrorBoundary>
             </div>
           </div>
         </div>
       </div>
-      <ToastContainer position="top-right" autoClose={3500} theme={theme} />
     </div>
   )
 }
