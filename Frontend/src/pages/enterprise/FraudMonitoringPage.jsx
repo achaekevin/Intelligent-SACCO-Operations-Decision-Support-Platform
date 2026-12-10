@@ -1,16 +1,30 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { AlertOctagon } from 'lucide-react';
 import { fetchFraudFlags } from '../../services/enterpriseApi';
+import InlineErrorAlert from '../../components/errors/InlineErrorAlert';
+import { parseApiError } from '../../utils/apiError';
 
 export default function FraudMonitoringPage() {
   const [flags, setFlags] = useState([]);
+  const [loadError, setLoadError] = useState(null);
+
+  const loadFlags = useCallback(async () => {
+    setLoadError(null);
+    try {
+      const data = await fetchFraudFlags();
+      setFlags(data || []);
+    } catch (err) {
+      setLoadError(parseApiError(err));
+    }
+  }, []);
 
   useEffect(() => {
-    fetchFraudFlags().then((data) => setFlags(data || []));
-  }, []);
+    loadFlags();
+  }, [loadFlags]);
 
   return (
     <div className="max-w-7xl mx-auto space-y-6">
+      {loadError && <InlineErrorAlert error={loadError} onRetry={loadFlags} />}
       {/* Header */}
       <div className="bg-[#493326] p-6 rounded-2xl text-white shadow-card flex justify-between items-center border border-[#3A271C]">
         <div>

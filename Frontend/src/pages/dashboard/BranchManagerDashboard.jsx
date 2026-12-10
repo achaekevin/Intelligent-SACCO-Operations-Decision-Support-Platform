@@ -1,18 +1,22 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
+import { toast } from 'react-toastify';
 import {
   Users, DollarSign, Award, UserCheck, HandCoins,
   Building2, ShieldAlert, MessageSquareWarning, CalendarCheck,
 } from 'lucide-react';
 import { formatKES } from '../../utils/format';
 import { ROLE_LABELS } from '../../constants/roles';
+import InlineErrorAlert from '../../components/errors/InlineErrorAlert';
+import { formatErrorMessage, parseApiError } from '../../utils/apiError';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1';
 
 export default function BranchManagerDashboard() {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(null);
   const [branchKPIs, setBranchKPIs] = useState({
     branchName: 'Manager Operations Control',
     branchLocation: '',
@@ -30,27 +34,32 @@ export default function BranchManagerDashboard() {
     operationalRisks: { pendingApprovalsCount: 0, openTicketsCount: 0, highValueQueueCount: 0, loansWithOverdueInstallments: 0 },
   });
 
-  useEffect(() => {
-    const loadData = async () => {
-      try {
-        const token = localStorage.getItem('accessToken');
-        const headers = { Authorization: `Bearer ${token}` };
-        const [dashRes, opsRes] = await Promise.all([
-          axios.get(`${API_URL}/dashboard/branch-manager/stats`, { headers }),
-          axios.get(`${API_URL}/operations/manager-overview`, { headers }).catch(() => ({ data: { data: null } })),
-        ]);
-        const data = dashRes.data?.data || {};
-        if (data.branchKPIs) setBranchKPIs(data.branchKPIs);
-        setStaffPerformance(data.staffPerformance || []);
-        if (opsRes.data?.data) setOverview(opsRes.data.data);
-      } catch (err) {
-        window.console.error('Failed to load branch stats:', err);
-      } finally {
-        setLoading(false);
-      }
-    };
-    loadData();
+  const loadData = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const token = localStorage.getItem('accessToken');
+      const headers = { Authorization: `Bearer ${token}` };
+      const [dashRes, opsRes] = await Promise.all([
+        axios.get(`${API_URL}/dashboard/branch-manager/stats`, { headers }),
+        axios.get(`${API_URL}/operations/manager-overview`, { headers }).catch(() => ({ data: { data: null } })),
+      ]);
+      const data = dashRes.data?.data || {};
+      if (data.branchKPIs) setBranchKPIs(data.branchKPIs);
+      setStaffPerformance(data.staffPerformance || []);
+      if (opsRes.data?.data) setOverview(opsRes.data.data);
+    } catch (err) {
+      const parsed = parseApiError(err);
+      setLoadError(parsed);
+      toast.error(formatErrorMessage(parsed, 'Failed to load branch operational stats'), { toastId: 'manager-dash-err' });
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    loadData();
+  }, [loadData]);
 
   return (
     <div className="max-w-7xl mx-auto space-y-6">
@@ -81,6 +90,7 @@ export default function BranchManagerDashboard() {
       </div>
 
       {/* KPI Cards */}
+      {loadError && <InlineErrorAlert error={loadError} onRetry={loadData} />}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white dark:bg-ink-800 p-5 rounded-2xl border border-[#E8E1D8] dark:border-ink-700 shadow-card space-y-1">
           <div className="flex justify-between items-center text-xs text-[#746C64] dark:text-ink-300 font-semibold uppercase tracking-wide">

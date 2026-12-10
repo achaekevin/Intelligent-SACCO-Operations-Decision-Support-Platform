@@ -1,7 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import { Calculator, CheckCircle2, XCircle, AlertTriangle } from 'lucide-react';
+import { toast } from 'react-toastify';
 import { evaluateLoanEligibility } from '../../services/enterpriseApi';
+import InlineErrorAlert from '../../components/errors/InlineErrorAlert';
+import { formatErrorMessage, parseApiError } from '../../utils/apiError';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1';
 
@@ -11,12 +14,14 @@ export default function LoanEligibilityEvaluator() {
   const [requestedAmount, setRequestedAmount] = useState(450000);
   const [monthlyIncome, setMonthlyIncome] = useState(80000);
   const [loading, setLoading] = useState(false);
+  const [evalError, setEvalError] = useState(null);
   const [result, setResult] = useState(null);
 
-  const handleEvaluate = async (e, targetMemberId = memberId) => {
+  const handleEvaluate = useCallback(async (e, targetMemberId = memberId) => {
     if (e) e.preventDefault();
     if (!targetMemberId) return;
     setLoading(true);
+    setEvalError(null);
     try {
       const data = await evaluateLoanEligibility({
         memberId: targetMemberId,
@@ -25,11 +30,13 @@ export default function LoanEligibilityEvaluator() {
       });
       setResult(data);
     } catch (err) {
-      window.console.error(err);
+      const parsed = parseApiError(err);
+      setEvalError(parsed);
+      toast.error(formatErrorMessage(parsed, 'Eligibility evaluation failed'));
     } finally {
       setLoading(false);
     }
-  };
+  }, [memberId, requestedAmount, monthlyIncome]);
 
   useEffect(() => {
     const token = localStorage.getItem('accessToken');
@@ -42,11 +49,15 @@ export default function LoanEligibilityEvaluator() {
           handleEvaluate(null, list[0].id);
         }
       })
-      .catch(() => {});
+      .catch((err) => {
+        setEvalError(parseApiError(err));
+      });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   return (
     <div className="max-w-7xl mx-auto space-y-6">
+      {evalError && <InlineErrorAlert error={evalError} onRetry={() => handleEvaluate(null, memberId)} />}
       {/* Header */}
       <div className="bg-[#493326] p-6 rounded-2xl text-white shadow-card flex flex-col sm:flex-row justify-between sm:items-center gap-4 border border-[#3A271C]">
         <div>

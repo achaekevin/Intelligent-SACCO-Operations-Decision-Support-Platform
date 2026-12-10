@@ -9,6 +9,7 @@ import Button from '../../components/common/Button'
 import Badge from '../../components/common/Badge'
 import Modal from '../../components/modals/Modal'
 import { ROLE_LABELS } from '../../constants/roles'
+import { formatErrorMessage } from '../../utils/apiError'
 
 const INITIAL_FORM = {
   firstName: '',
@@ -85,7 +86,7 @@ const UsersAndRoles = () => {
       toast.success('Role permissions saved')
       loadAll()
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to save permissions')
+      toast.error(formatErrorMessage(err, 'Failed to save permissions'))
     }
   }
 
@@ -149,7 +150,7 @@ const UsersAndRoles = () => {
       setForm(INITIAL_FORM)
       loadAll()
     } catch (err) {
-      const serverErr = err.response?.data?.errors?.[0]?.message || err.response?.data?.message || 'Could not create user'
+      const serverErr = err.response?.data?.errors?.[0]?.message || formatErrorMessage(err, 'Could not create user')
       setFormError(serverErr)
       toast.error(serverErr)
     } finally {

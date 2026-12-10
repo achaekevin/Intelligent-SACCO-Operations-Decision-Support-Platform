@@ -1,15 +1,34 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { TrendingUp, ShieldCheck, DollarSign, Building2, Users } from 'lucide-react';
 import { fetchFinancialHealth } from '../../services/enterpriseApi';
+import InlineErrorAlert from '../../components/errors/InlineErrorAlert';
+import { parseApiError } from '../../utils/apiError';
 
 export default function FinancialHealthPage() {
   const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(null);
 
-  useEffect(() => {
-    fetchFinancialHealth().then(setData);
+  const loadHealth = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const res = await fetchFinancialHealth();
+      setData(res || {});
+    } catch (err) {
+      setLoadError(parseApiError(err));
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
-  if (!data) return <div className="text-[#746C64] dark:text-ink-300">Loading financial metrics...</div>;
+  useEffect(() => {
+    loadHealth();
+  }, [loadHealth]);
+
+  if (loading) return <div className="text-[#746C64] dark:text-ink-300">Loading financial metrics...</div>;
+  if (loadError) return <div className="max-w-7xl mx-auto"><InlineErrorAlert error={loadError} onRetry={loadHealth} /></div>;
+  if (!data) return null;
 
   return (
     <div className="max-w-7xl mx-auto space-y-6">

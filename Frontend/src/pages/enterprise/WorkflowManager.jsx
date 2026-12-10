@@ -1,20 +1,32 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Layers, ArrowRight } from 'lucide-react';
 import { fetchWorkflows } from '../../services/enterpriseApi';
+import InlineErrorAlert from '../../components/errors/InlineErrorAlert';
+import { parseApiError } from '../../utils/apiError';
 
 export default function WorkflowManager() {
   const [workflows, setWorkflows] = useState([]);
   const [selectedWf, setSelectedWf] = useState(null);
+  const [loadError, setLoadError] = useState(null);
 
-  useEffect(() => {
-    fetchWorkflows().then((data) => {
+  const loadWorkflows = useCallback(async () => {
+    setLoadError(null);
+    try {
+      const data = await fetchWorkflows();
       setWorkflows(data || []);
       if (data && data.length > 0) setSelectedWf(data[0]);
-    });
+    } catch (err) {
+      setLoadError(parseApiError(err));
+    }
   }, []);
+
+  useEffect(() => {
+    loadWorkflows();
+  }, [loadWorkflows]);
 
   return (
     <div className="max-w-7xl mx-auto space-y-6">
+      {loadError && <InlineErrorAlert error={loadError} onRetry={loadWorkflows} />}
       {/* Header */}
       <div className="bg-[#493326] p-6 rounded-2xl text-white shadow-card flex justify-between items-center border border-[#3A271C]">
         <div>

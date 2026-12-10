@@ -1,28 +1,44 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { toast } from 'react-toastify';
 import { CheckCircle2 } from 'lucide-react';
 import { fetchSmartAlerts, resolveSmartAlert } from '../../services/enterpriseApi';
+import InlineErrorAlert from '../../components/errors/InlineErrorAlert';
+import { formatErrorMessage, parseApiError } from '../../utils/apiError';
 
 export default function SmartAlertsCenter() {
   const [alerts, setAlerts] = useState([]);
   const [severityFilter, setSeverityFilter] = useState('ALL');
+  const [loadError, setLoadError] = useState(null);
 
-  const loadAlerts = () => {
-    fetchSmartAlerts().then((data) => setAlerts(data || []));
-  };
+  const loadAlerts = useCallback(async () => {
+    setLoadError(null);
+    try {
+      const data = await fetchSmartAlerts();
+      setAlerts(data || []);
+    } catch (err) {
+      setLoadError(parseApiError(err));
+    }
+  }, []);
 
   useEffect(() => {
     loadAlerts();
-  }, []);
+  }, [loadAlerts]);
 
   const handleResolve = async (id) => {
-    await resolveSmartAlert(id, 'Staff reviewed and took corrective action');
-    loadAlerts();
+    try {
+      await resolveSmartAlert(id, 'Staff reviewed and took corrective action');
+      toast.success('Alert resolved');
+      loadAlerts();
+    } catch (err) {
+      toast.error(formatErrorMessage(err, 'Failed to resolve alert'));
+    }
   };
 
   const filtered = severityFilter === 'ALL' ? alerts : alerts.filter((a) => a.severity === severityFilter);
 
   return (
     <div className="max-w-7xl mx-auto space-y-6">
+      {loadError && <InlineErrorAlert error={loadError} onRetry={loadAlerts} />}
       {/* Header */}
       <div className="bg-[#493326] p-6 rounded-2xl text-white shadow-card flex justify-between items-center border border-[#3A271C]">
         <div>

@@ -1,35 +1,44 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useSelector } from 'react-redux';
+import { toast } from 'react-toastify';
 import { Shield, Clock, FileText, Key } from 'lucide-react';
 import { fetchMemberDocuments, signDocument } from '../../services/enterpriseApi';
+import InlineErrorAlert from '../../components/errors/InlineErrorAlert';
+import { formatErrorMessage, parseApiError } from '../../utils/apiError';
 
 export default function DigitalDocumentCenter() {
   const { user } = useSelector((state) => state.auth || {});
   const [documents, setDocuments] = useState([]);
   const [selectedDoc, setSelectedDoc] = useState(null);
   const [signing, setSigning] = useState(false);
+  const [loadError, setLoadError] = useState(null);
 
-  const loadDocs = () => {
-    fetchMemberDocuments(user?.memberId || user?.id).then((data) => {
+  const loadDocs = useCallback(async () => {
+    setLoadError(null);
+    try {
+      const data = await fetchMemberDocuments(user?.memberId || user?.id);
       setDocuments(data || []);
       if (data && data.length > 0) setSelectedDoc(data[0]);
-    });
-  };
+    } catch (err) {
+      setLoadError(parseApiError(err));
+    }
+  }, [user?.memberId, user?.id]);
 
   useEffect(() => {
     loadDocs();
-  }, []);
+  }, [loadDocs]);
 
   const handleSign = async () => {
-    if (!selectedDoc) return;
+    if (!selectedDoc || signing) return;
     setSigning(true);
     try {
       const signerName = `${user?.firstName || ''} ${user?.lastName || ''}`.trim() || user?.email || 'Authenticated User';
       const updated = await signDocument(selectedDoc.id, signerName);
       setSelectedDoc(updated);
+      toast.success('Document digitally signed');
       loadDocs();
     } catch (err) {
-      window.console.error(err);
+      toast.error(formatErrorMessage(err, 'Failed to sign document'));
     } finally {
       setSigning(false);
     }
@@ -37,6 +46,7 @@ export default function DigitalDocumentCenter() {
 
   return (
     <div className="max-w-7xl mx-auto space-y-6">
+      {loadError && <InlineErrorAlert error={loadError} onRetry={loadDocs} />}
       {/* Header */}
       <div className="bg-[#493326] p-6 rounded-2xl text-white shadow-card flex justify-between items-center border border-[#3A271C]">
         <div>

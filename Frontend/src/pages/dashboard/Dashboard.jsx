@@ -5,7 +5,7 @@ import AccountantDashboard from './AccountantDashboard'
 import BranchManagerDashboard from './BranchManagerDashboard'
 import ConfigurableDashboardGrid from '../../components/dashboard/ConfigurableDashboardGrid'
 import axios from 'axios'
-import { toast } from 'react-hot-toast'
+import { toast } from 'react-toastify'
 import {
   AreaChart, Area, Line,
   XAxis, YAxis, CartesianGrid, Tooltip, Legend, ResponsiveContainer,
@@ -16,9 +16,11 @@ import StatCard from '../../components/cards/StatCard'
 import ChartCard from '../../components/charts/ChartCard'
 import { SkeletonCard } from '../../components/loaders/Skeleton'
 import DataTable from '../../components/tables/DataTable'
+import InlineErrorAlert from '../../components/errors/InlineErrorAlert'
 import { useAuth } from '../../hooks/useAuth'
 import { isAdminRole } from '../../constants/roles'
 import { formatKES, formatNumber, formatDate } from '../../utils/format'
+import { formatErrorMessage, parseApiError } from '../../utils/apiError'
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1'
 
@@ -26,6 +28,7 @@ const Dashboard = () => {
   const { user } = useAuth()
   const navigate = useNavigate()
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState(null)
   const [stats, setStats] = useState(null)
   const [transactions, setTransactions] = useState([])
   const [savingsGrowth, setSavingsGrowth] = useState([])
@@ -59,6 +62,7 @@ const Dashboard = () => {
 
   const fetchDashboardData = async () => {
     setLoading(true)
+    setLoadError(null)
     try {
       const token = localStorage.getItem('accessToken')
       const headers = { Authorization: `Bearer ${token}` }
@@ -75,8 +79,9 @@ const Dashboard = () => {
       setSavingsGrowth(savingsRes.data?.data || [])
       setMemberGrowth(membersRes.data?.data || [])
     } catch (error) {
-      window.console.error('Failed to fetch dashboard data:', error)
-      toast.error('Failed to load live dashboard metrics')
+      const parsed = parseApiError(error)
+      setLoadError(parsed)
+      toast.error(formatErrorMessage(parsed, 'Failed to load live dashboard metrics'), { toastId: 'admin-dash-err' })
       setStats(null)
     } finally {
       setLoading(false)
@@ -115,6 +120,8 @@ const Dashboard = () => {
         title={`Welcome back, ${user?.firstName || 'there'}`}
         subtitle="Monitor system-wide member balances, lending activity, and daily postings."
       />
+
+      {loadError && <InlineErrorAlert error={loadError} onRetry={fetchDashboardData} />}
 
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4 gap-4">
         {loading ? (

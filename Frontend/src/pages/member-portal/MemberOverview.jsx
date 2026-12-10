@@ -1,15 +1,17 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import axios from 'axios'
-import { toast } from 'react-hot-toast'
+import { toast } from 'react-toastify'
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip } from 'recharts'
 import { PiggyBank, Coins, HandCoins, Calendar, Megaphone } from 'lucide-react'
 import StatCard from '../../components/cards/StatCard'
 import ChartCard from '../../components/charts/ChartCard'
 import DataTable from '../../components/tables/DataTable'
 import { SkeletonCard } from '../../components/loaders/Skeleton'
+import InlineErrorAlert from '../../components/errors/InlineErrorAlert'
 import { useAuth } from '../../hooks/useAuth'
 import { formatKES, formatDate } from '../../utils/format'
+import { formatErrorMessage, parseApiError } from '../../utils/apiError'
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1'
 
@@ -17,6 +19,7 @@ const MemberOverview = () => {
   const { user } = useAuth()
   const navigate = useNavigate()
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState(null)
   const [stats, setStats] = useState(null)
   const [transactions, setTransactions] = useState([])
   const [savingsGrowth, setSavingsGrowth] = useState([])
@@ -28,6 +31,7 @@ const MemberOverview = () => {
 
   const fetchMemberDashboard = async () => {
     setLoading(true)
+    setLoadError(null)
     try {
       const token = localStorage.getItem('accessToken')
       const headers = { Authorization: `Bearer ${token}` }
@@ -44,8 +48,9 @@ const MemberOverview = () => {
       setSavingsGrowth(savingsRes.data.data || [])
       setAnnouncements(annRes.data?.data || [])
     } catch (error) {
-      window.console.error('Failed to fetch member dashboard:', error)
-      toast.error('Failed to load dashboard data')
+      const parsed = parseApiError(error)
+      setLoadError(parsed)
+      toast.error(formatErrorMessage(parsed, 'Failed to load dashboard data'), { toastId: 'member-dash-err' })
     } finally {
       setLoading(false)
     }
@@ -115,7 +120,13 @@ const MemberOverview = () => {
             />
           </>
         ) : (
-          <div className="col-span-4 text-center py-8">Failed to load statistics</div>
+          <div className="col-span-4">
+            <InlineErrorAlert
+              error={loadError}
+              message="Failed to load your account statistics."
+              onRetry={fetchMemberDashboard}
+            />
+          </div>
         )}
       </div>
 

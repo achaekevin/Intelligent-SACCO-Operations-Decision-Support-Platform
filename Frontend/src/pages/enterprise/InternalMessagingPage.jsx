@@ -1,38 +1,57 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useSelector } from 'react-redux';
+import { toast } from 'react-toastify';
 import { Send } from 'lucide-react';
 import { fetchInternalMessages, sendInternalMessage } from '../../services/enterpriseApi';
+import InlineErrorAlert from '../../components/errors/InlineErrorAlert';
+import { formatErrorMessage, parseApiError } from '../../utils/apiError';
 
 export default function InternalMessagingPage({ entityType = 'GENERAL', entityId = 'WORKSPACE' }) {
   const { user } = useSelector((state) => state.auth || {});
   const [messages, setMessages] = useState([]);
   const [text, setText] = useState('');
+  const [sending, setSending] = useState(false);
+  const [loadError, setLoadError] = useState(null);
 
-  const loadMessages = () => {
-    fetchInternalMessages(entityType, entityId).then((data) => setMessages(data || []));
-  };
+  const loadMessages = useCallback(async () => {
+    setLoadError(null);
+    try {
+      const data = await fetchInternalMessages(entityType, entityId);
+      setMessages(data || []);
+    } catch (err) {
+      setLoadError(parseApiError(err));
+    }
+  }, [entityType, entityId]);
 
   useEffect(() => {
     loadMessages();
-  }, [entityType, entityId]);
+  }, [loadMessages]);
 
   const handleSend = async (e) => {
     e.preventDefault();
-    if (!text.trim()) return;
-    const senderName = `${user?.firstName || ''} ${user?.lastName || ''}`.trim() || user?.email || 'Staff User';
-    await sendInternalMessage({
-      entityType,
-      entityId,
-      senderRole: String(user?.role || 'STAFF').toUpperCase(),
-      senderName,
-      text,
-    });
-    setText('');
-    loadMessages();
+    if (!text.trim() || sending) return;
+    setSending(true);
+    try {
+      const senderName = `${user?.firstName || ''} ${user?.lastName || ''}`.trim() || user?.email || 'Staff User';
+      await sendInternalMessage({
+        entityType,
+        entityId,
+        senderRole: String(user?.role || 'STAFF').toUpperCase(),
+        senderName,
+        text,
+      });
+      setText('');
+      loadMessages();
+    } catch (err) {
+      toast.error(formatErrorMessage(err, 'Failed to send message'));
+    } finally {
+      setSending(false);
+    }
   };
 
   return (
     <div className="max-w-7xl mx-auto space-y-6">
+      {loadError && <InlineErrorAlert error={loadError} onRetry={loadMessages} />}
       {/* Header */}
       <div className="bg-[#493326] p-6 rounded-2xl text-white shadow-card flex flex-col sm:flex-row justify-between sm:items-center gap-4 border border-[#3A271C]">
         <div>

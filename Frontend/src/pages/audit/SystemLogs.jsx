@@ -1,11 +1,5 @@
-import StubPage from '../../components/common/StubPage'
+import AuditLogs from './AuditLogs'
 
-const SystemLogs = () => (
-  <StubPage
-    title="System Logs"
-    subtitle="System-level event logs"
-    sections={["Errors", "Warnings"]}
-  />
-)
+const SystemLogs = () => <AuditLogs initialTab="diagnostics" />
 
 export default SystemLogs

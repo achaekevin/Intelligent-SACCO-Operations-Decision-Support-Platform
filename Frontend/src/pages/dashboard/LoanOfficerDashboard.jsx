@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import axios from 'axios'
-import { toast } from 'react-hot-toast'
+import { toast } from 'react-toastify'
 import {
   AreaChart, Area,
   XAxis, YAxis, CartesianGrid, Tooltip, ResponsiveContainer
@@ -18,8 +18,10 @@ import { SkeletonCard } from '../../components/loaders/Skeleton'
 import DataTable from '../../components/tables/DataTable'
 import Button from '../../components/common/Button'
 import Card from '../../components/common/Card'
+import InlineErrorAlert from '../../components/errors/InlineErrorAlert'
 import { useAuth } from '../../hooks/useAuth'
 import { formatKES, formatNumber } from '../../utils/format'
+import { formatErrorMessage, parseApiError } from '../../utils/apiError'
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1'
 
@@ -28,6 +30,7 @@ const LoanOfficerDashboard = () => {
   const navigate = useNavigate()
   const [loading, setLoading] = useState(true)
   const [refreshing, setRefreshing] = useState(false)
+  const [loadError, setLoadError] = useState(null)
   const [stats, setStats] = useState({
     activePortfolio: 0,
     pendingApplications: 0,
@@ -47,6 +50,7 @@ const LoanOfficerDashboard = () => {
   const fetchLoanOfficerData = async (showToast = false) => {
     if (showToast) setRefreshing(true)
     else setLoading(true)
+    setLoadError(null)
 
     try {
       const token = localStorage.getItem('accessToken')
@@ -64,8 +68,9 @@ const LoanOfficerDashboard = () => {
 
       if (showToast) toast.success('Loan Officer Dashboard refreshed')
     } catch (error) {
-      window.console.error('Error fetching loan officer data:', error)
-      toast.error('Failed to load loan metrics')
+      const parsed = parseApiError(error)
+      setLoadError(parsed)
+      toast.error(formatErrorMessage(parsed, 'Failed to load loan metrics'), { toastId: 'loan-dash-err' })
     } finally {
       setLoading(false)
       setRefreshing(false)
@@ -136,6 +141,7 @@ const LoanOfficerDashboard = () => {
       />
 
       {/* Primary Credit Key Metrics */}
+      {loadError && <InlineErrorAlert error={loadError} onRetry={() => fetchLoanOfficerData(false)} />}
       <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {loading ? (
           Array.from({ length: 4 }).map((_, i) => <SkeletonCard key={i} />)

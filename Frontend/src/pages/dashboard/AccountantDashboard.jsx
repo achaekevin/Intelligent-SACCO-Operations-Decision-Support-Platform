@@ -1,18 +1,22 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
+import { toast } from 'react-toastify';
 import {
   Wallet, DollarSign, ArrowUpRight, ArrowDownLeft, FileText,
   BarChart3, Landmark,
 } from 'lucide-react';
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, Tooltip, CartesianGrid } from 'recharts';
 import { formatKES, formatDate } from '../../utils/format';
+import InlineErrorAlert from '../../components/errors/InlineErrorAlert';
+import { formatErrorMessage, parseApiError } from '../../utils/apiError';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1';
 
 export default function AccountantDashboard() {
   const navigate = useNavigate();
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(null);
   const [cashMetrics, setCashMetrics] = useState({
     totalCashPosition: 0,
     monthlyNetProfit: 0,
@@ -23,25 +27,30 @@ export default function AccountantDashboard() {
   const [cashFlowTrend, setCashFlowTrend] = useState([]);
   const [recentJournals, setRecentJournals] = useState([]);
 
-  useEffect(() => {
-    const loadAccountantData = async () => {
-      try {
-        const token = localStorage.getItem('accessToken');
-        const res = await axios.get(`${API_URL}/dashboard/accountant/stats`, {
-          headers: { Authorization: `Bearer ${token}` },
-        });
-        const data = res.data?.data || {};
-        if (data.cashMetrics) setCashMetrics(data.cashMetrics);
-        setCashFlowTrend(data.cashFlowTrend || []);
-        setRecentJournals(data.recentJournals || []);
-      } catch (err) {
-        window.console.error('Failed to load accountant stats:', err);
-      } finally {
-        setLoading(false);
-      }
-    };
-    loadAccountantData();
+  const loadAccountantData = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const token = localStorage.getItem('accessToken');
+      const res = await axios.get(`${API_URL}/dashboard/accountant/stats`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      const data = res.data?.data || {};
+      if (data.cashMetrics) setCashMetrics(data.cashMetrics);
+      setCashFlowTrend(data.cashFlowTrend || []);
+      setRecentJournals(data.recentJournals || []);
+    } catch (err) {
+      const parsed = parseApiError(err);
+      setLoadError(parsed);
+      toast.error(formatErrorMessage(parsed, 'Failed to load accounting dashboard metrics'), { toastId: 'accountant-dash-err' });
+    } finally {
+      setLoading(false);
+    }
   }, []);
+
+  useEffect(() => {
+    loadAccountantData();
+  }, [loadAccountantData]);
 
   return (
     <div className="max-w-7xl mx-auto space-y-6">
@@ -82,6 +91,7 @@ export default function AccountantDashboard() {
       </div>
 
       {/* Financial Metrics Cards */}
+      {loadError && <InlineErrorAlert error={loadError} onRetry={loadAccountantData} />}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
         <div className="bg-white dark:bg-ink-800 p-5 rounded-2xl border border-[#E8E1D8] dark:border-ink-700 shadow-card space-y-1">
           <div className="flex justify-between items-center text-xs text-[#746C64] dark:text-ink-300 font-semibold uppercase tracking-wide">

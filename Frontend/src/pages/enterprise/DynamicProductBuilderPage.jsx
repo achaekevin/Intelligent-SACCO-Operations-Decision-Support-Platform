@@ -1,10 +1,15 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Plus } from 'lucide-react';
+import { toast } from 'react-toastify';
 import { fetchProducts, createProduct } from '../../services/enterpriseApi';
+import InlineErrorAlert from '../../components/errors/InlineErrorAlert';
+import { formatErrorMessage, parseApiError } from '../../utils/apiError';
 
 export default function DynamicProductBuilderPage() {
   const [products, setProducts] = useState([]);
   const [showModal, setShowModal] = useState(false);
+  const [loadError, setLoadError] = useState(null);
+  const [creating, setCreating] = useState(false);
   const [type, setType] = useState('LOAN');
   const [name, setName] = useState('');
   const [interestRate, setInterestRate] = useState(8.5);
@@ -13,33 +18,49 @@ export default function DynamicProductBuilderPage() {
   const [minDeposit, setMinDeposit] = useState(500);
   const [withdrawalLockMonths, setWithdrawalLockMonths] = useState(12);
 
-  const loadProducts = () => {
-    fetchProducts().then((data) => setProducts(data || []));
-  };
+  const loadProducts = useCallback(async () => {
+    setLoadError(null);
+    try {
+      const data = await fetchProducts();
+      setProducts(data || []);
+    } catch (err) {
+      setLoadError(parseApiError(err));
+    }
+  }, []);
 
   useEffect(() => {
     loadProducts();
-  }, []);
+  }, [loadProducts]);
 
   const handleCreate = async (e) => {
     e.preventDefault();
-    await createProduct({
-      name,
-      type,
-      interestRate: parseFloat(interestRate),
-      maxAmount: parseFloat(maxAmount),
-      gracePeriodMonths: parseInt(gracePeriodMonths),
-      minDeposit: parseFloat(minDeposit),
-      withdrawalLockMonths: parseInt(withdrawalLockMonths),
-      description: `Dynamic ${type} product generated via Admin Builder.`,
-    });
-    setShowModal(false);
-    setName('');
-    loadProducts();
+    if (creating) return;
+    setCreating(true);
+    try {
+      await createProduct({
+        name,
+        type,
+        interestRate: parseFloat(interestRate),
+        maxAmount: parseFloat(maxAmount),
+        gracePeriodMonths: parseInt(gracePeriodMonths, 10),
+        minDeposit: parseFloat(minDeposit),
+        withdrawalLockMonths: parseInt(withdrawalLockMonths, 10),
+        description: `Dynamic ${type} product generated via Admin Builder.`,
+      });
+      toast.success('Product created successfully');
+      setShowModal(false);
+      setName('');
+      loadProducts();
+    } catch (err) {
+      toast.error(formatErrorMessage(err, 'Failed to create product'));
+    } finally {
+      setCreating(false);
+    }
   };
 
   return (
     <div className="max-w-7xl mx-auto space-y-6">
+      {loadError && <InlineErrorAlert error={loadError} onRetry={loadProducts} />}
       {/* Header */}
       <div className="bg-[#493326] p-6 rounded-2xl text-white shadow-card flex flex-col sm:flex-row justify-between sm:items-center gap-4 border border-[#3A271C]">
         <div>

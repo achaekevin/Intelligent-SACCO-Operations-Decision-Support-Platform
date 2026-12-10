@@ -1,15 +1,34 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import { Award, Building2 } from 'lucide-react';
 import { fetchAnalyticsOverview } from '../../services/enterpriseApi';
+import InlineErrorAlert from '../../components/errors/InlineErrorAlert';
+import { parseApiError } from '../../utils/apiError';
 
 export default function AnalyticsCenterPage() {
   const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(null);
 
-  useEffect(() => {
-    fetchAnalyticsOverview().then(setData);
+  const loadAnalytics = useCallback(async () => {
+    setLoading(true);
+    setLoadError(null);
+    try {
+      const res = await fetchAnalyticsOverview();
+      setData(res || {});
+    } catch (err) {
+      setLoadError(parseApiError(err));
+    } finally {
+      setLoading(false);
+    }
   }, []);
 
-  if (!data) return <div className="text-[#746C64] dark:text-ink-300">Loading analytics matrix...</div>;
+  useEffect(() => {
+    loadAnalytics();
+  }, [loadAnalytics]);
+
+  if (loading) return <div className="text-[#746C64] dark:text-ink-300">Loading analytics matrix...</div>;
+  if (loadError) return <div className="max-w-7xl mx-auto"><InlineErrorAlert error={loadError} onRetry={loadAnalytics} /></div>;
+  if (!data) return null;
 
   return (
     <div className="max-w-7xl mx-auto space-y-6">

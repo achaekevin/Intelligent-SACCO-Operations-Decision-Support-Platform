@@ -1,8 +1,10 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import axios from 'axios';
 import { toast } from 'react-toastify';
 import { CheckCircle2, XCircle, RotateCcw, ShieldAlert } from 'lucide-react';
 import { formatKES, formatDateTime } from '../../utils/format';
+import InlineErrorAlert from '../../components/errors/InlineErrorAlert';
+import { formatErrorMessage, parseApiError } from '../../utils/apiError';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1';
 const authHeader = () => ({ headers: { Authorization: `Bearer ${localStorage.getItem('accessToken')}` } });
@@ -23,8 +25,10 @@ export default function CentralApprovalPage() {
   const [selectedItem, setSelectedItem] = useState(null);
   const [notes, setNotes] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [loadError, setLoadError] = useState(null);
 
-  const loadApprovals = async () => {
+  const loadApprovals = useCallback(async () => {
+    setLoadError(null);
     try {
       const params = new window.URLSearchParams();
       if (statusFilter !== 'ALL') params.set('decision', statusFilter);
@@ -32,21 +36,19 @@ export default function CentralApprovalPage() {
       const res = await axios.get(`${API_URL}/operations/approvals?${params.toString()}`, authHeader());
       const rows = res.data?.data || [];
       setApprovals(rows);
-      if (selectedItem) {
-        const refreshed = rows.find((r) => r.id === selectedItem.id);
-        setSelectedItem(refreshed || null);
-      }
-    } catch {
+      setSelectedItem((prev) => (prev ? rows.find((r) => r.id === prev.id) || null : null));
+    } catch (err) {
+      setLoadError(parseApiError(err));
       setApprovals([]);
     }
-  };
+  }, [activeTab, statusFilter]);
 
   useEffect(() => {
     loadApprovals();
-  }, [activeTab, statusFilter]);
+  }, [loadApprovals]);
 
   const handleDecide = async (decision) => {
-    if (!selectedItem) return;
+    if (!selectedItem || submitting) return;
     setSubmitting(true);
     try {
       await axios.post(
@@ -59,7 +61,7 @@ export default function CentralApprovalPage() {
       setSelectedItem(null);
       loadApprovals();
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Maker-Checker enforcement blocked this action');
+      toast.error(formatErrorMessage(err, 'Maker-Checker enforcement blocked this action'));
     } finally {
       setSubmitting(false);
     }
@@ -67,6 +69,7 @@ export default function CentralApprovalPage() {
 
   return (
     <div className="max-w-7xl mx-auto space-y-6">
+      {loadError && <InlineErrorAlert error={loadError} onRetry={loadApprovals} />}
       <div className="bg-[#493326] p-6 rounded-2xl text-white shadow-card flex flex-col sm:flex-row justify-between sm:items-center gap-4 border border-[#3A271C]">
         <div>
           <h1 className="text-2xl sm:text-3xl font-bold text-white">Central Approval Center</h1>

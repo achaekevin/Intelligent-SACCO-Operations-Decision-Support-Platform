@@ -1,30 +1,40 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
+import { toast } from 'react-toastify';
 import { Play, Terminal } from 'lucide-react';
 import { fetchAutomationJobs, runAutomationJob } from '../../services/enterpriseApi';
+import InlineErrorAlert from '../../components/errors/InlineErrorAlert';
+import { formatErrorMessage, parseApiError } from '../../utils/apiError';
 
 export default function ProcessAutomationPage() {
   const [jobs, setJobs] = useState([]);
   const [logs, setLogs] = useState([]);
   const [runningId, setRunningId] = useState(null);
+  const [loadError, setLoadError] = useState(null);
 
-  const loadData = () => {
-    fetchAutomationJobs().then((res) => {
+  const loadData = useCallback(async () => {
+    setLoadError(null);
+    try {
+      const res = await fetchAutomationJobs();
       setJobs(res?.data || []);
       setLogs(res?.logs || []);
-    });
-  };
+    } catch (err) {
+      setLoadError(parseApiError(err));
+    }
+  }, []);
 
   useEffect(() => {
     loadData();
-  }, []);
+  }, [loadData]);
 
   const handleRun = async (jobId) => {
+    if (runningId) return;
     setRunningId(jobId);
     try {
       await runAutomationJob(jobId);
+      toast.success('Automation job executed');
       loadData();
     } catch (err) {
-      window.console.error(err);
+      toast.error(formatErrorMessage(err, 'Automation job failed'));
     } finally {
       setRunningId(null);
     }
@@ -32,6 +42,7 @@ export default function ProcessAutomationPage() {
 
   return (
     <div className="max-w-7xl mx-auto space-y-6">
+      {loadError && <InlineErrorAlert error={loadError} onRetry={loadData} />}
       {/* Header */}
       <div className="bg-[#493326] p-6 rounded-2xl text-white shadow-card flex justify-between items-center border border-[#3A271C]">
         <div>
