@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import axios from 'axios'
 import { toast } from 'react-toastify'
-import { ArrowLeft, Check, X, Banknote, ClipboardCheck, ShieldPlus, PhoneCall, RefreshCw, Printer } from 'lucide-react'
+import { ArrowLeft, Check, X, Banknote, ClipboardCheck, ShieldPlus, PhoneCall, RefreshCw, Printer, ShieldCheck } from 'lucide-react'
 import PageHeader from '../../components/common/PageHeader'
 import Badge from '../../components/common/Badge'
 import Card from '../../components/common/Card'
@@ -106,6 +106,13 @@ const LoanDetail = () => {
         if (!reason || reason.trim().length < 10) return
         await axios.patch(`${API_URL}/loans/${appTargetId}/reject`, { reason }, authHeader())
         toast.success('Loan rejected')
+      } else if (action === 'verifyDetails') {
+        await axios.patch(`${API_URL}/loans/${appTargetId}/verify-details`, {
+          verified: true,
+          approveUploadedDocs: true,
+          notes: 'Details and documents verified from loan workspace',
+        }, authHeader())
+        toast.success('Member details and required documents verified')
       } else if (action === 'disburse') {
         await axios.patch(`${API_URL}/loans/${appTargetId}/disburse`, {
           disbursementMethod: 'account_credit',
@@ -186,6 +193,9 @@ const LoanDetail = () => {
                 <Button size="sm" variant="outline" icon={X} onClick={() => handleDecision('reject')}>Reject</Button>
               </>
             )}
+            {canAppraise && ['pending', 'under_review', 'approved'].includes(loan.status) && !loan.detailsVerified && (
+              <Button size="sm" variant="outline" icon={ShieldCheck} onClick={() => handleDecision('verifyDetails')}>Verify Details &amp; Docs</Button>
+            )}
             {canDisburse && loan.status === 'approved' && (
               <Button size="sm" icon={Banknote} onClick={() => handleDecision('disburse')}>Disburse Loan</Button>
             )}
@@ -256,12 +266,46 @@ const LoanDetail = () => {
       )}
 
       {tab === 'documents' && (
-        <LoanDocumentChecklist
-          loanId={appTargetId}
-          canReview={canAppraise}
-          canUpload={canAppraise || roleLower === 'member'}
-          onUpdated={loadAll}
-        />
+        <div className="space-y-4">
+          <Card title="Applicant Verification Details">
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3 text-xs">
+              <span className="text-[#746C64]">
+                Confirmation Status:{' '}
+                <strong className="text-[#292521]">
+                  {loan.detailsVerified
+                    ? 'Verified by Staff / Administrator'
+                    : loan.detailsConfirmedByMember
+                      ? 'Confirmed by Member — Pending Verification'
+                      : 'Awaiting Member Confirmation'}
+                </strong>
+              </span>
+              {canAppraise && ['pending', 'under_review', 'approved'].includes(loan.status) && !loan.detailsVerified && (
+                <Button size="sm" icon={ShieldCheck} onClick={() => handleDecision('verifyDetails')}>
+                  Verify Details &amp; Uploaded Docs
+                </Button>
+              )}
+            </div>
+            {loan.applicantDetails ? (
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 text-xs p-3 rounded-xl bg-[#FAF7F1] border border-[#E8E1D8]">
+                <p><span className="text-[#746C64]">Full Name:</span> <strong>{loan.applicantDetails.fullName || '—'}</strong></p>
+                <p><span className="text-[#746C64]">Phone:</span> <strong>{loan.applicantDetails.phone || '—'}</strong></p>
+                <p><span className="text-[#746C64]">National ID:</span> <strong>{loan.applicantDetails.nationalId || '—'}</strong></p>
+                <p><span className="text-[#746C64]">Business/Work:</span> <strong>{loan.applicantDetails.occupationOrBusiness || '—'}</strong></p>
+                <p><span className="text-[#746C64]">Monthly Income:</span> <strong>{loan.applicantDetails.monthlyIncome !== null && loan.applicantDetails.monthlyIncome !== undefined ? formatKES(loan.applicantDetails.monthlyIncome) : '—'}</strong></p>
+                <p><span className="text-[#746C64]">Location:</span> <strong>{loan.applicantDetails.physicalAddress || '—'}</strong></p>
+              </div>
+            ) : (
+              <p className="text-xs text-[#746C64]">No applicant verification form submitted yet.</p>
+            )}
+          </Card>
+
+          <LoanDocumentChecklist
+            loanId={appTargetId}
+            canReview={canAppraise}
+            canUpload={canAppraise || roleLower === 'member'}
+            onUpdated={loadAll}
+          />
+        </div>
       )}
 
       {tab === 'appraisal' && (

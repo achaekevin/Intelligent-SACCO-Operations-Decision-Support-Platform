@@ -284,11 +284,11 @@ return (
               className="w-full px-3 py-2 border border-[#E8E1D8] dark:border-ink-600 bg-white dark:bg-ink-900 rounded-xl focus:ring-2 focus:ring-[#79563F] outline-none text-[#292521] dark:text-ivory disabled:opacity-60"
             >
               <option value="">Standard Policy (3x Savings Multiplier)</option>
-              {products.map((p) => (
-                <option key={p.id} value={p.id}>
-                  {p.name} ({p.multiplierOfSavings || 3}x Savings, {p.interestRate || 12}% p.a.)
-                </option>
-              ))}
+                {products.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} ({Number(p.multiplierOfSavings) > 0 ? `${p.multiplierOfSavings}x Savings` : 'Open Access'}, {p.interestRate || 12}% p.a.)
+                  </option>
+                ))}
             </select>
             {selectedProduct && (
               <p className="text-xs text-[#746C64] dark:text-ink-300 mt-1">
@@ -364,7 +364,7 @@ return (
                               )}
                             </div>
                             <span className="text-xs font-semibold text-[#746C64] dark:text-ink-300">
-                              Policy: {result.productName} ({result.productMultiplier}x savings)
+                              Policy: {result.productName} ({Number(result.productMultiplier) > 0 ? `${result.productMultiplier}x savings` : 'Open Access'})
                             </span>
                           </div>
 

@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import axios from 'axios'
 import { toast } from 'react-toastify'
 import { Plus, Check, X, Banknote, Eye } from 'lucide-react'
@@ -27,6 +27,7 @@ const STATUS_TABS = [
 const LoanList = () => {
   const { user } = useAuth()
   const navigate = useNavigate()
+  const [searchParams] = useSearchParams()
   const roleLower = (user?.role || '').toLowerCase()
 
   const canCreate = ['sacco_admin', 'manager', 'loan_officer'].includes(roleLower)
@@ -35,7 +36,7 @@ const LoanList = () => {
 
   const [list, setList] = useState([])
   const [loading, setLoading] = useState(true)
-  const [statusFilter, setStatusFilter] = useState('')
+  const [statusFilter, setStatusFilter] = useState(searchParams.get('status') || '')
   const [channelFilter, setChannelFilter] = useState('')
   const [confirm, setConfirm] = useState(null)
 
