@@ -7,6 +7,7 @@ import memberSnakeService from './memberSnakeService.js';
 import savingsSnakeService from './savingsSnakeService.js';
 import loanSnakeService from './loanSnakeService.js';
 import logger from '../utils/logger.js';
+import { NotFoundError } from '../utils/errors.js';
 
 class ReportService {
   // ─── Helpers ─────────────────────────────────────────────────────
@@ -380,7 +381,7 @@ class ReportService {
       };
     }
     const member = await Member.findOne({ where: { id: memberId, organizationId } });
-    if (!member) throw new Error('Member not found');
+    if (!member) throw new NotFoundError('Member not found.');
 
     const dateWhere = {};
     if (query.startDate) dateWhere.createdAt = { [Op.gte]: new Date(query.startDate) };

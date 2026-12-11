@@ -69,11 +69,29 @@ export const getSchemaInfo = async () => {
   return cachedSchemaInfo;
 };
 
+const isTransientDbError = (err) => {
+  const code = err?.parent?.code || err?.original?.code || err?.code || '';
+  const name = String(err?.name || '');
+  return (
+    name.startsWith('SequelizeConnection') ||
+    name === 'SequelizeAccessDeniedError' ||
+    [
+      'ECONNREFUSED',
+      'ECONNRESET',
+      'ETIMEDOUT',
+      'ENOTFOUND',
+      'PROTOCOL_CONNECTION_LOST',
+      'ER_ACCESS_DENIED_ERROR',
+    ].includes(code)
+  );
+};
+
 const safeScalar = async (sql, replacements = [], field = 'val') => {
   try {
     const [[row]] = await sequelize.query(sql, { replacements });
     return row?.[field] ?? 0;
-  } catch {
+  } catch (err) {
+    if (isTransientDbError(err)) throw err;
     return 0;
   }
 };
@@ -82,7 +100,8 @@ const safeRows = async (sql, replacements = []) => {
   try {
     const [rows] = await sequelize.query(sql, { replacements });
     return rows || [];
-  } catch {
+  } catch (err) {
+    if (isTransientDbError(err)) throw err;
     return [];
   }
 };

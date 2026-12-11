@@ -4,6 +4,7 @@ import { sequelize } from '../models/index.js';
 import { authenticate, authorize, tenantIsolation } from '../middlewares/auth.js';
 import { auditLog } from '../middlewares/auditLog.js';
 import validate from '../middlewares/validate.js';
+import { requireIdempotency } from '../middlewares/idempotency.js';
 import { sanitizeTextFields } from '../utils/security.js';
 import {
   approvalDecisionSchema,
@@ -467,12 +468,12 @@ router.get('/standing-orders/options', async (req, res, next) => {
         accParams
       ),
       safeQuery(
-        `SELECT l.id, l.member_id, l.loan_number, l.outstanding_balance, lp.name AS product_name,
+        `SELECT l.id, l.member_id, l.loan_number, l.balance_amount AS outstanding_balance, lp.name AS product_name,
                 m.member_number, m.first_name, m.last_name
          FROM loans l
          JOIN members m ON m.id = l.member_id
-         LEFT JOIN loan_products lp ON lp.id = l.loan_product_id
-         WHERE m.organization_id = ? ${memClause} AND l.status IN ('ACTIVE','RESTRUCTURED')
+         LEFT JOIN loan_products lp ON lp.id = l.product_id
+         WHERE m.organization_id = ? ${memClause} AND l.status IN ('ACTIVE','RESTRUCTURED','DISBURSED')
          ORDER BY l.created_at DESC LIMIT 300`,
         accParams
       ),
@@ -513,6 +514,7 @@ router.get('/standing-orders', async (req, res, next) => {
 router.post(
   '/standing-orders',
   authorize(ROLES.MEMBER, ROLES.ACCOUNTANT, ROLES.MANAGER, ROLES.SACCO_ADMIN),
+  requireIdempotency('standing_order_create'),
   validate(createStandingOrderSchema),
   auditLog('create', 'standing_order'),
   async (req, res, next) => {

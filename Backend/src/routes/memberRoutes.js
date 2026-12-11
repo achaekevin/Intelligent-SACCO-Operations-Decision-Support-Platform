@@ -15,7 +15,7 @@ import {
   verifyUploadedFilesMiddleware,
 } from '../utils/security.js';
 import {
-  registerMemberSchema, updateMemberSchema, selfRegisterMemberSchema,
+  registerMemberSchema, updateMemberSchema, updateMyProfileSchema, selfRegisterMemberSchema,
   addNextOfKinSchema, suspendMemberSchema, memberListQuerySchema,
 } from '../validators/memberValidator.js';
 import { ROLES } from '../constants/index.js';
@@ -195,6 +195,7 @@ router.get('/:id', requireSelfOrRoles(staffReadRoles, 'id'), memberController.ge
  *     security: [{ bearerAuth: [] }]
  */
 router.put('/me/profile',
+  validate(updateMyProfileSchema),
   auditLog('update', 'member_profile'),
   memberController.updateMyProfile,
 );

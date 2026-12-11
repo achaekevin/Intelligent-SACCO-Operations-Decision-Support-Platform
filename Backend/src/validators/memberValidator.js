@@ -105,3 +105,24 @@ export const selfRegisterMemberSchema = Joi.object({
   address: Joi.string().trim().min(2).max(500).required().label('Address'),
   password: Joi.string().min(8).max(128).required().label('Password'),
 });
+
+export const updateMyProfileSchema = Joi.object({
+  phone: Joi.string()
+    .trim()
+    .replace(/[\s()-]/g, '')
+    .pattern(/^(\+254|254|0)[17][0-9]{8}$/)
+    .optional()
+    .messages({ 'string.pattern.base': 'Enter a valid Kenyan phone number e.g. 0712345678' })
+    .label('Phone number'),
+  alternativePhone: Joi.string()
+    .trim()
+    .replace(/[\s()-]/g, '')
+    .pattern(/^(\+254|254|0)[17][0-9]{8}$/)
+    .optional()
+    .allow('', null)
+    .messages({ 'string.pattern.base': 'Enter a valid Kenyan phone number e.g. 0712345678' }),
+  address: Joi.string().trim().max(500).optional().allow('', null).label('Address'),
+  city: Joi.string().trim().max(100).optional().allow('', null).label('City'),
+  county: Joi.string().trim().max(100).optional().allow('', null).label('County'),
+  occupation: Joi.string().trim().max(150).optional().allow('', null).label('Occupation'),
+}).min(1);

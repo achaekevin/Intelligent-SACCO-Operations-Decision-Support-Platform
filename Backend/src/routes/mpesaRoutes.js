@@ -5,7 +5,7 @@ import { authenticate, authorize, tenantIsolation } from '../middlewares/auth.js
 import validate from '../middlewares/validate.js';
 import { auditLog } from '../middlewares/auditLog.js';
 import { requireIdempotency } from '../middlewares/idempotency.js';
-import { resolveOrganizationId } from '../utils/schemaHelper.js';
+import { resolveOrganizationId, resolveMemberIdForUser, safeQuery } from '../utils/schemaHelper.js';
 import { ForbiddenError } from '../utils/errors.js';
 import mpesaService from '../services/mpesaService.js';
 import { successResponse, createdResponse, notFoundResponse, paginatedResponse } from '../utils/response.js';
@@ -115,6 +115,45 @@ router.get('/status/:checkoutRequestId', authenticate, tenantIsolation, async (r
     const skipGateway = req.query.localOnly === 'true';
     const record = await mpesaService.getStatus(req.user.organizationId, req.params.checkoutRequestId, { skipGateway });
     if (!record) return notFoundResponse(res, 'Transaction not found.');
+
+    if ((req.user.role || '').toLowerCase() === ROLES.MEMBER) {
+      const memberId = await resolveMemberIdForUser({
+        organizationId: req.user.organizationId,
+        userId: req.user.id,
+        email: req.user.email,
+        memberId: req.user.memberId,
+      });
+      const recPhone = String(record.phone_number || record.phoneNumber || '').replace(/\D/g, '').slice(-9);
+      const userPhone = String(req.user.phone || '').replace(/\D/g, '').slice(-9);
+      let ownsTx = Boolean(recPhone && userPhone && recPhone === userPhone);
+
+      if (!ownsTx && memberId) {
+        const ownedContacts = await safeQuery(
+          `SELECT contact_value FROM member_contacts WHERE member_id = ?`,
+          [memberId]
+        );
+        if (ownedContacts.some((c) => recPhone && String(c.contact_value || '').replace(/\D/g, '').slice(-9) === recPhone)) {
+          ownsTx = true;
+        }
+        const ref = String(record.account_reference || record.accountReference || '').trim().toUpperCase();
+        if (!ownsTx && ref) {
+          const [ownedRef] = await safeQuery(
+            `SELECT 1 AS ok FROM members m
+             LEFT JOIN savings_accounts sa ON sa.member_id = m.id
+             LEFT JOIN loans l ON l.member_id = m.id
+             WHERE m.id = ? AND (UPPER(m.member_number) = ? OR UPPER(sa.account_number) = ? OR UPPER(l.loan_number) = ?)
+             LIMIT 1`,
+            [memberId, ref, ref, ref]
+          );
+          if (ownedRef?.ok) ownsTx = true;
+        }
+      }
+
+      if (!ownsTx) {
+        return next(new ForbiddenError('You do not have permission to view this M-Pesa transaction.'));
+      }
+    }
+
     return successResponse(res, { data: record });
   } catch (err) { next(err); }
 });

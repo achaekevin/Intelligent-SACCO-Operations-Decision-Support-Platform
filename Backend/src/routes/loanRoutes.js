@@ -89,7 +89,7 @@ const injectMemberIdIfSelf = async (req, res, next) => {
   } catch (err) { return next(err); }
 };
 
-router.post('/apply',        authorize(...applicants), injectMemberIdIfSelf, validate(applyLoanSchema), auditLog('create', 'loan'), loanController.apply);
+router.post('/apply',        authorize(...applicants), requireIdempotency('loan_apply'), injectMemberIdIfSelf, validate(applyLoanSchema), auditLog('create', 'loan'), loanController.apply);
 router.get('/:id',           loanController.getById);
 router.get('/:id/schedule',  loanController.getSchedule);
 router.get('/:id/summary',   loanController.getLoanSummary);
