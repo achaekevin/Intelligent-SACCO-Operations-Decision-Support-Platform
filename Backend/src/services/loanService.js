@@ -7,7 +7,9 @@ import {
 import { LOAN_STATUSES, TRANSACTION_TYPES } from '../constants/index.js';
 import { getDbSchema, assertMakerChecker, safeQuery, ensureGovernanceTables } from '../utils/schemaHelper.js';
 import loanSnakeService, { getProductDocumentChecklist } from './loanSnakeService.js';
+import notificationService from './notificationService.js';
 import emailService from './emailService.js';
+import { DECLARATION_VERSION } from '../validators/loanValidator.js';
 import logger from '../utils/logger.js';
 import { Op } from 'sequelize';
 import {
@@ -48,6 +50,105 @@ class LoanService {
       ...(p.toJSON ? p.toJSON() : p),
       requiredDocuments: getProductDocumentChecklist(p),
     }));
+  }
+
+  async getMemberLoanContext(memberId, organizationId) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      return loanSnakeService.getMemberLoanContext(memberId, organizationId);
+    }
+    const member = await Member.findOne({ where: { id: memberId, organizationId } });
+    if (!member) throw new NotFoundError('Member not found.');
+    const savingsBalance = await this._getMemberTotalSavings(memberId, organizationId);
+    const loans = await Loan.findAll({ where: { memberId, organizationId } });
+    const activeLoans = loans.filter((l) => ['disbursed', 'restructured'].includes(l.status));
+    const outstandingLoanBalance = activeLoans.reduce((s, l) => s + parseFloat(l.principalBalance || 0), 0);
+    const totalRepaid = loans.reduce((s, l) => s + parseFloat(l.totalPaid || 0), 0);
+    return {
+      memberId: member.id,
+      memberNumber: member.memberNumber,
+      fullName: `${member.firstName || ''} ${member.lastName || ''}`.trim(),
+      phone: member.phone || '',
+      nationalId: member.nationalId || null,
+      kraPin: member.kraPin || null,
+      status: String(member.status || 'active').toUpperCase(),
+      savingsBalance: formatAmount(savingsBalance),
+      shareCapitalBalance: 0,
+      activeLoansCount: activeLoans.length,
+      outstandingLoanBalance: formatAmount(outstandingLoanBalance),
+      totalRepaid: formatAmount(totalRepaid),
+      existingMonthlyObligations: formatAmount(activeLoans.reduce((s, l) => s + parseFloat(l.monthlyInstallment || 0), 0)),
+      openApplicationsCount: loans.filter((l) => ['pending', 'under_review', 'approved'].includes(l.status)).length,
+      policies: {
+        processingFeePercent: 1.5,
+        insuranceFeePercent: 0.5,
+        guarantorExposureMultiplier: 4,
+        dtiCeilingPercent: 50,
+        minMembershipMonths: 6,
+        statutoryShareMinimum: 10000,
+      },
+    };
+  }
+
+  async verifyGuarantorCandidate(organizationId, params) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      return loanSnakeService.verifyGuarantorCandidate(organizationId, params);
+    }
+    const { memberNumber, borrowerMemberId, amountGuaranteed = 0 } = params;
+    const cleanNo = String(memberNumber || '').trim();
+    const member = await Member.findOne({
+      where: { organizationId, memberNumber: cleanNo },
+    });
+    if (!member) {
+      return {
+        found: false,
+        eligible: false,
+        memberNumber: cleanNo,
+        reason: 'No SACCO member matches that membership number.',
+      };
+    }
+    const isActive = String(member.status || '').toLowerCase() === 'active';
+    const isSelf = borrowerMemberId && member.id === borrowerMemberId;
+    if (isSelf) {
+      return {
+        found: true,
+        id: member.id,
+        memberNumber: member.memberNumber,
+        fullName: `${member.firstName} ${member.lastName}`.trim(),
+        status: String(member.status).toUpperCase(),
+        isActive,
+        eligible: false,
+        reason: 'Borrower cannot guarantee their own loan.',
+      };
+    }
+    if (!isActive) {
+      return {
+        found: true,
+        id: member.id,
+        memberNumber: member.memberNumber,
+        fullName: `${member.firstName} ${member.lastName}`.trim(),
+        status: String(member.status).toUpperCase(),
+        isActive: false,
+        eligible: false,
+        reason: 'Member account must be ACTIVE to act as a guarantor.',
+      };
+    }
+    const savingsBalance = await this._getMemberTotalSavings(member.id, organizationId);
+    const hasCapacity = savingsBalance <= 0 || parseFloat(amountGuaranteed || 0) <= savingsBalance * 4;
+    return {
+      found: true,
+      id: member.id,
+      memberNumber: member.memberNumber,
+      fullName: `${member.firstName} ${member.lastName}`.trim(),
+      status: String(member.status).toUpperCase(),
+      isActive: true,
+      eligible: hasCapacity,
+      hasCapacity,
+      reason: hasCapacity
+        ? 'Verified active SACCO member eligible to guarantee.'
+        : 'Guarantor exposure limit reached for this guarantee amount.',
+    };
   }
 
   // ─── Apply ──────────────────────────────────────────────────────
@@ -108,38 +209,85 @@ class LoanService {
     });
     if (existingActive) throw new AppError('Member already has a pending or approved loan application.', 400);
 
+    if (data.intakeChannel === 'MEMBER_PORTAL' && data.declarationAccepted !== true) {
+      throw new AppError('You must accept the Loan Applicant Declaration before submitting your application.', 400);
+    }
+
     const { interestAmount, totalRepayable, monthlyInstallment } = this._calculateLoanFigures(
       data.principalAmount, product.interestRate, product.interestMethod, data.termMonths
     );
     const processingFee = formatAmount(data.principalAmount * product.processingFeePercent / 100);
     const insuranceFee  = formatAmount(data.principalAmount * product.insuranceFeePercent / 100);
+    const nextNumber = await this._nextLoanNumber(organizationId);
 
-    const loan = await Loan.create({
-      organizationId,
-      branchId: branchId || member.branchId,
-      memberId: data.memberId,
-      loanProductId: data.loanProductId,
-      loanNumber: await this._nextLoanNumber(organizationId),
-      type: product.type,
-      principalAmount: data.principalAmount,
-      interestRate: product.interestRate,
-      interestMethod: product.interestMethod,
-      termMonths: data.termMonths,
-      processingFee,
-      insuranceFee,
-      totalInterest: interestAmount,
-      totalRepayable: totalRepayable + processingFee + insuranceFee,
-      monthlyInstallment,
-      principalBalance: data.principalAmount,
-      interestBalance: interestAmount,
-      penaltiesBalance: 0,
-      totalPaid: 0,
-      purpose: data.purpose,
-      status: LOAN_STATUSES.PENDING,
-      applicationDate: new Date().toISOString().split('T')[0],
-      officerId: data.officerId || appliedBy || null,
-      notes: data.notes,
+    const loan = await sequelize.transaction(async (t) => {
+      const created = await Loan.create({
+        organizationId,
+        branchId: branchId || member.branchId,
+        memberId: data.memberId,
+        loanProductId: data.loanProductId,
+        loanNumber: nextNumber,
+        type: product.type,
+        principalAmount: data.principalAmount,
+        interestRate: product.interestRate,
+        interestMethod: product.interestMethod,
+        termMonths: data.termMonths,
+        processingFee,
+        insuranceFee,
+        totalInterest: interestAmount,
+        totalRepayable: totalRepayable + processingFee + insuranceFee,
+        monthlyInstallment,
+        principalBalance: data.principalAmount,
+        interestBalance: interestAmount,
+        penaltiesBalance: 0,
+        totalPaid: 0,
+        purpose: data.purpose,
+        status: LOAN_STATUSES.PENDING,
+        applicationDate: new Date().toISOString().split('T')[0],
+        officerId: data.officerId || appliedBy || null,
+        notes: data.declarationAccepted
+          ? `${data.notes ? `${data.notes} | ` : ''}Declaration ${data.declarationVersion || DECLARATION_VERSION} accepted at ${new Date().toISOString()}`
+          : data.notes,
+      }, { transaction: t });
+
+      if (Array.isArray(data.guarantors) && data.guarantors.length > 0) {
+        const seen = new Set();
+        for (const item of data.guarantors) {
+          const gMember = item.memberId
+            ? await Member.findOne({ where: { id: item.memberId, organizationId, status: 'active' }, transaction: t })
+            : await Member.findOne({ where: { memberNumber: String(item.memberNumber || '').trim(), organizationId, status: 'active' }, transaction: t });
+          if (!gMember) throw new NotFoundError(`Active guarantor member ${item.memberNumber || item.memberId} not found.`);
+          if (gMember.id === member.id) throw new AppError('Borrower cannot guarantee their own loan.', 400);
+          if (seen.has(gMember.id)) throw new AppError('Duplicate guarantor cannot be nominated twice.', 400);
+          seen.add(gMember.id);
+          const gAmount = parseFloat(item.amountGuaranteed || Math.round(data.principalAmount / data.guarantors.length));
+          await Guarantor.create({
+            organizationId,
+            loanId: created.id,
+            memberId: gMember.id,
+            amountGuaranteed: gAmount,
+            remainingLiability: gAmount,
+            status: 'pending',
+          }, { transaction: t });
+        }
+      }
+      return created;
     });
+
+    if (Array.isArray(data.guarantors) && data.guarantors.length > 0) {
+      for (const item of data.guarantors) {
+        if (item.memberId) {
+          notificationService.create({
+            organizationId,
+            memberId: item.memberId,
+            type: 'loan',
+            title: 'Guarantor Request Received',
+            message: `${member.firstName} ${member.lastName} nominated you to guarantee loan ${loan.loanNumber}. Log in to accept or decline.`,
+            channels: ['in_app'],
+          }).catch(() => {});
+        }
+      }
+    }
 
     logger.info(`Loan application ${loan.loanNumber} submitted by member ${member.memberNumber}`);
     return loan;

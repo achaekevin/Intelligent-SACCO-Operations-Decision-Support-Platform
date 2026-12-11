@@ -21,6 +21,30 @@ class LoanController {
     } catch (err) { next(err); }
   }
 
+  async getMemberContext(req, res, next) {
+    try {
+      const ownMemberId = await getActorMemberId(req);
+      if (!ownMemberId) throw new ForbiddenError('No member profile linked to your account.');
+      const context = await loanService.getMemberLoanContext(ownMemberId, req.user.organizationId);
+      return successResponse(res, { data: context });
+    } catch (err) { next(err); }
+  }
+
+  async verifyGuarantorCandidate(req, res, next) {
+    try {
+      const borrowerMemberId =
+        req.user.role === 'member'
+          ? await getActorMemberId(req)
+          : (req.query.borrowerMemberId || null);
+      const result = await loanService.verifyGuarantorCandidate(req.user.organizationId, {
+        memberNumber: req.query.memberNumber,
+        borrowerMemberId,
+        amountGuaranteed: req.query.amount ? parseFloat(req.query.amount) : 0,
+      });
+      return successResponse(res, { data: result });
+    } catch (err) { next(err); }
+  }
+
   async apply(req, res, next) {
     try {
       const payload = { ...req.body };
@@ -29,6 +53,9 @@ class LoanController {
         if (!ownMemberId) throw new ForbiddenError('No member profile linked to your account.');
         payload.memberId = ownMemberId;
         payload.intakeChannel = 'MEMBER_PORTAL';
+        if (payload.declarationAccepted !== true) {
+          throw new AppError('You must accept the Loan Applicant Declaration before submitting your application.', 400);
+        }
       } else {
         if (!payload.memberId) {
           throw new AppError('Member is required for loan application.', 400);
@@ -250,6 +277,14 @@ class LoanController {
       if (req.user.role === 'member') await assertMemberOwnership(req, docs.memberId);
       return successResponse(res, { data: docs });
     } catch (err) { next(err); }
+  }
+
+  async ensureLoanUploadAccess(req, res, next) {
+    try {
+      const loan = await loanService.getById(req.params.id, req.user.organizationId);
+      if (req.user.role === 'member') await assertMemberOwnership(req, loan.memberId);
+      return next();
+    } catch (err) { return next(err); }
   }
 
   async uploadDocument(req, res, next) {

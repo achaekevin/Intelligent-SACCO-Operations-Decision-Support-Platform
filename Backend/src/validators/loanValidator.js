@@ -40,6 +40,14 @@ const applicantDetailsFields = {
   mpesaPhone: Joi.string().trim().max(40).optional().allow('', null),
 };
 
+export const DECLARATION_VERSION = 'SACCO-LOAN-DECL-v1';
+
+const guarantorNominationSchema = Joi.object({
+  memberId: Joi.string().uuid().optional().allow('', null),
+  memberNumber: Joi.string().trim().max(40).optional().allow('', null),
+  amountGuaranteed: Joi.number().positive().optional().allow(null),
+}).or('memberId', 'memberNumber');
+
 export const applyLoanSchema = Joi.object({
   memberId: Joi.string().uuid().required().label('Member'),
   loanProductId: Joi.string().uuid().required().label('Loan product'),
@@ -56,12 +64,60 @@ export const applyLoanSchema = Joi.object({
   intakeChannel: Joi.string().valid('STAFF_ASSISTED', 'MEMBER_PORTAL').optional().allow('', null),
   applicantDetails: Joi.object(applicantDetailsFields).optional(),
   confirmAccuracy: Joi.boolean().optional(),
+  declarationAccepted: Joi.when('intakeChannel', {
+    is: 'MEMBER_PORTAL',
+    then: Joi.boolean().valid(true).required().messages({
+      'any.only': 'You must accept the Loan Applicant Declaration before submitting your application.',
+      'any.required': 'You must accept the Loan Applicant Declaration before submitting your application.',
+    }),
+    otherwise: Joi.boolean().valid(true).optional().messages({
+      'any.only': 'Applicant declaration must be accepted before submitting.',
+    }),
+  }),
+  declarationVersion: Joi.string().trim().max(40).optional(),
+  guarantors: Joi.array().items(guarantorNominationSchema).max(5).optional(),
+  firstGuarantorMemberNumber: Joi.string().trim().max(40).optional().allow('', null),
+  secondGuarantorMemberNumber: Joi.string().trim().max(40).optional().allow('', null),
 }).custom((value, helpers) => {
   const id = normalizeKenyanNationalId(value.nationalId || value.applicantDetails?.nationalId || '');
   const pin = normalizeKenyanKraPin(value.kraPin || value.applicantDetails?.kraPin || '');
   if (id && pin) {
     const pairCheck = validateIdentityPair(id, pin);
     if (!pairCheck.valid) return helpers.message(pairCheck.message);
+  }
+
+  const seenIds = new Set();
+  const seenNumbers = new Set();
+  const addSeen = (rawId, rawNum) => {
+    const cleanId = rawId ? String(rawId).trim().toLowerCase() : '';
+    const cleanNum = rawNum ? String(rawNum).trim().toUpperCase() : '';
+    if (cleanId) {
+      if (cleanId === String(value.memberId || '').trim().toLowerCase()) {
+        return 'Borrower cannot guarantee their own loan.';
+      }
+      if (seenIds.has(cleanId)) {
+        return 'Duplicate guarantor selected. First and second guarantors must be different members.';
+      }
+      seenIds.add(cleanId);
+    }
+    if (cleanNum) {
+      if (seenNumbers.has(cleanNum)) {
+        return 'Duplicate guarantor member number entered. Select two distinct guarantors.';
+      }
+      seenNumbers.add(cleanNum);
+    }
+    return null;
+  };
+
+  for (const g of value.guarantors || []) {
+    const errMsg = addSeen(g.memberId, g.memberNumber);
+    if (errMsg) return helpers.message(errMsg);
+  }
+  for (const num of [value.firstGuarantorMemberNumber, value.secondGuarantorMemberNumber]) {
+    if (num) {
+      const errMsg = addSeen(null, num);
+      if (errMsg) return helpers.message(errMsg);
+    }
   }
   return value;
 });
@@ -103,8 +159,15 @@ export const repayLoanSchema = Joi.object({
 });
 
 export const addGuarantorSchema = Joi.object({
-  memberId: Joi.string().uuid().required().label('Guarantor member'),
+  memberId: Joi.string().uuid().optional().label('Guarantor member'),
+  memberNumber: Joi.string().trim().max(40).optional().label('Guarantor member number'),
   amountGuaranteed: Joi.number().positive().required().label('Guaranteed amount'),
+}).or('memberId', 'memberNumber');
+
+export const verifyGuarantorQuerySchema = Joi.object({
+  memberNumber: Joi.string().trim().min(2).max(40).required().label('Guarantor member number'),
+  amount: Joi.number().min(0).optional(),
+  borrowerMemberId: Joi.string().uuid().optional().allow('', null),
 });
 
 export const guarantorListQuerySchema = Joi.object({

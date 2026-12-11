@@ -18,7 +18,16 @@ import {
 } from '../utils/kenyanIdentity.js';
 import approvalService, { REQUEST_TYPES } from './approvalService.js';
 import LoanEligibilityEngine from './LoanEligibilityEngine.js';
+import notificationService from './notificationService.js';
+import { DECLARATION_VERSION } from '../validators/loanValidator.js';
 import logger from '../utils/logger.js';
+
+const DECLARATION_STATEMENTS = [
+  'I confirm that the information provided in this application is accurate and complete.',
+  'I authorize the SACCO to verify the information and supporting documents submitted.',
+  'I understand that submitting this application does not guarantee loan approval.',
+  'I agree to comply with the applicable SACCO loan terms and conditions if my application is approved.',
+];
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 export const LOAN_DOC_UPLOAD_DIR = path.join(__dirname, '../../uploads/loan-documents');
@@ -266,7 +275,274 @@ const formatUnifiedRecord = (app, loan, appraisal, milestones = null) => {
   };
 };
 
+const summarizeGuarantors = (guarantorRows = []) => {
+  const list = guarantorRows || [];
+  const accepted = list.filter((g) => String(g.status || '').toLowerCase() === 'accepted').length;
+  const pending = list.filter((g) => String(g.status || '').toLowerCase() === 'pending').length;
+  const declined = list.filter((g) => String(g.status || '').toLowerCase() === 'declined').length;
+  const totalGuaranteed = formatAmount(
+    list
+      .filter((g) => ['pending', 'accepted'].includes(String(g.status || '').toLowerCase()))
+      .reduce((sum, g) => sum + parseFloat(g.amountGuaranteed || 0), 0)
+  );
+  const total = list.length;
+  const allAccepted = total > 0 && pending === 0 && declined === 0 && accepted === total;
+  let statusLabel = 'NO_GUARANTORS';
+  if (total > 0) {
+    if (declined > 0 && accepted === 0 && pending === 0) statusLabel = 'DECLINED';
+    else if (allAccepted) statusLabel = 'FULLY_ACCEPTED';
+    else if (accepted > 0) statusLabel = 'PARTIALLY_ACCEPTED';
+    else statusLabel = 'PENDING_CONSENT';
+  }
+  return {
+    total,
+    accepted,
+    pending,
+    declined,
+    totalGuaranteed,
+    allAccepted,
+    statusLabel,
+  };
+};
+
 class LoanSnakeService {
+  async getMemberLoanContext(memberId, organizationId) {
+    await ensureGovernanceTables();
+    const [member] = await safeQuery(
+      `SELECT m.id, m.member_number, m.first_name, m.last_name, m.id_number, m.tax_number,
+              m.status, m.joined_date, m.created_at, u.email AS user_email, m.user_id,
+              u.phone AS user_phone, me.employer_name
+       FROM members m
+       LEFT JOIN users u ON u.id = m.user_id
+       LEFT JOIN member_employment me ON me.member_id = m.id
+       WHERE m.id = ? AND m.organization_id = ?
+       LIMIT 1`,
+      [memberId, organizationId]
+    );
+    if (!member) throw new NotFoundError('Active member profile not found.');
+
+    const [contactRow] = await safeQuery(
+      `SELECT contact_value FROM member_contacts WHERE member_id = ? AND contact_type = 'PRIMARY_PHONE' LIMIT 1`,
+      [memberId]
+    );
+    const [savingsBal, shareBal, loanRows, repaidRow, pendingAppsCount, settingRows] = await Promise.all([
+      safeScalar(`SELECT COALESCE(SUM(balance), 0) AS total FROM savings_accounts WHERE member_id = ? AND UPPER(status) = 'ACTIVE'`, [memberId]),
+      safeScalar(`SELECT COALESCE(SUM(total_amount), 0) AS total FROM share_accounts WHERE member_id = ? AND UPPER(status) = 'ACTIVE'`, [memberId]),
+      safeQuery(`SELECT id, principal_amount, balance_amount, total_repayable, duration_months, status FROM loans WHERE member_id = ?`, [memberId]),
+      safeScalar(
+        `SELECT COALESCE(SUM(lr.amount_paid), 0) AS total
+         FROM loan_repayments lr
+         JOIN loans l ON l.id = lr.loan_id
+         WHERE l.member_id = ? AND lr.amount_paid > 0`,
+        [memberId]
+      ),
+      safeScalar(
+        `SELECT COUNT(*) AS total FROM loan_applications WHERE member_id = ? AND status IN ('DRAFT','SUBMITTED','VERIFIED','APPROVED')`,
+        [memberId]
+      ),
+      safeQuery(
+        `SELECT setting_key, setting_value FROM organization_settings
+         WHERE organization_id = ? AND setting_key IN ('loan_processing_fee_percent','loan_insurance_fee_percent','guarantor_exposure_multiplier','late_penalty_grace_days')`,
+        [organizationId]
+      ),
+    ]);
+
+    const settingsMap = {};
+    for (const s of settingRows || []) {
+      settingsMap[s.setting_key] = s.setting_value;
+    }
+
+    const activeLoans = (loanRows || []).filter((l) =>
+      ['DISBURSED', 'ACTIVE', 'DEFAULTED', 'RESTRUCTURED'].includes(String(l.status || '').toUpperCase())
+    );
+    const outstandingLoanBalance = formatAmount(
+      activeLoans.reduce((sum, l) => sum + parseFloat(l.balance_amount || 0), 0)
+    );
+    const existingMonthlyObligations = formatAmount(
+      activeLoans.reduce((sum, l) => {
+        const term = Math.max(1, parseInt(l.duration_months || 12, 10));
+        const totalRep = parseFloat(l.total_repayable || l.principal_amount || 0);
+        return sum + totalRep / term;
+      }, 0)
+    );
+    const joinDate = new Date(member.joined_date || member.created_at || Date.now());
+    const membershipMonths = Math.max(0, Math.floor((Date.now() - joinDate.getTime()) / (1000 * 60 * 60 * 24 * 30.44)));
+
+    return {
+      memberId: member.id,
+      memberNumber: member.member_number,
+      fullName: `${member.first_name || ''} ${member.last_name || ''}`.trim(),
+      phone: contactRow?.contact_value || member.user_phone || '',
+      nationalId: member.id_number || null,
+      kraPin: member.tax_number || null,
+      employmentStatus: member.employer_name ? 'SALARIED' : 'SELF_EMPLOYED_OR_UNSPECIFIED',
+      status: String(member.status || 'ACTIVE').toUpperCase(),
+      savingsBalance: formatAmount(savingsBal),
+      shareCapitalBalance: formatAmount(shareBal),
+      activeLoansCount: activeLoans.length,
+      outstandingLoanBalance,
+      totalRepaid: formatAmount(repaidRow),
+      existingMonthlyObligations,
+      openApplicationsCount: Number(pendingAppsCount || 0),
+      membershipMonths,
+      policies: {
+        processingFeePercent: parseFloat(settingsMap.loan_processing_fee_percent || '1.5'),
+        insuranceFeePercent: parseFloat(settingsMap.loan_insurance_fee_percent || '0.5'),
+        guarantorExposureMultiplier: parseFloat(settingsMap.guarantor_exposure_multiplier || '4'),
+        latePenaltyGraceDays: parseInt(settingsMap.late_penalty_grace_days || '5', 10),
+        dtiCeilingPercent: 50,
+        minMembershipMonths: 6,
+        statutoryShareMinimum: 10000,
+      },
+    };
+  }
+
+  async _resolveAndValidateGuarantor(organizationId, borrowerMemberId, { memberId = null, memberNumber = null, amountGuaranteed = 0 }, options = {}) {
+    const { excludeMemberIds = new Set(), targetLoanId = null, checkLoanExisting = false } = options;
+    let guarMember = null;
+    if (memberId) {
+      [guarMember] = await safeQuery(
+        `SELECT id, first_name, last_name, member_number, status FROM members WHERE id = ? AND organization_id = ? LIMIT 1`,
+        [memberId, organizationId]
+      );
+    } else if (memberNumber) {
+      [guarMember] = await safeQuery(
+        `SELECT id, first_name, last_name, member_number, status FROM members WHERE UPPER(member_number) = UPPER(?) AND organization_id = ? LIMIT 1`,
+        [String(memberNumber).trim(), organizationId]
+      );
+    }
+
+    if (!guarMember) {
+      return {
+        found: false,
+        eligible: false,
+        reason: `No SACCO member matches membership number ${memberNumber || ''}.`.trim(),
+      };
+    }
+
+    const fullName = `${guarMember.first_name || ''} ${guarMember.last_name || ''}`.trim();
+    const statusUpper = String(guarMember.status || '').toUpperCase();
+    const isActive = statusUpper === 'ACTIVE';
+
+    if (guarMember.id === borrowerMemberId) {
+      return {
+        found: true,
+        eligible: false,
+        id: guarMember.id,
+        memberNumber: guarMember.member_number,
+        fullName,
+        status: statusUpper,
+        isActive,
+        reason: 'Borrower cannot guarantee their own loan.',
+      };
+    }
+
+    if (!isActive) {
+      return {
+        found: true,
+        eligible: false,
+        id: guarMember.id,
+        memberNumber: guarMember.member_number,
+        fullName,
+        status: statusUpper,
+        isActive: false,
+        reason: `Member ${guarMember.member_number} account status is ${statusUpper} (must be ACTIVE).`,
+      };
+    }
+
+    if (excludeMemberIds.has(guarMember.id)) {
+      return {
+        found: true,
+        eligible: false,
+        id: guarMember.id,
+        memberNumber: guarMember.member_number,
+        fullName,
+        status: statusUpper,
+        isActive: true,
+        reason: `Member ${guarMember.member_number} has already been selected as a guarantor.`,
+      };
+    }
+
+    if (checkLoanExisting && targetLoanId) {
+      const [existingLive] = await safeQuery(
+        `SELECT id FROM loan_guarantors WHERE loan_id = ? AND guarantor_member_id = ? AND status != 'RELEASED' LIMIT 1`,
+        [targetLoanId, guarMember.id]
+      );
+      const [existingStaged] = await safeQuery(
+        `SELECT id FROM staged_loan_guarantors WHERE application_id = ? AND guarantor_member_id = ? AND status != 'RELEASED' LIMIT 1`,
+        [targetLoanId, guarMember.id]
+      );
+      if (existingLive || existingStaged) {
+        return {
+          found: true,
+          eligible: false,
+          id: guarMember.id,
+          memberNumber: guarMember.member_number,
+          fullName,
+          status: statusUpper,
+          isActive: true,
+          reason: `Member ${guarMember.member_number} is already assigned as a guarantor for this loan.`,
+        };
+      }
+    }
+
+    const [savCap, shareCap, liveCommitted, stagedCommitted, multSetting] = await Promise.all([
+      safeScalar(`SELECT COALESCE(SUM(balance), 0) AS total FROM savings_accounts WHERE member_id = ? AND UPPER(status) = 'ACTIVE'`, [guarMember.id]),
+      safeScalar(`SELECT COALESCE(SUM(total_amount), 0) AS total FROM share_accounts WHERE member_id = ? AND UPPER(status) = 'ACTIVE'`, [guarMember.id]),
+      safeScalar(
+        `SELECT COALESCE(SUM(lg.guaranteed_amount), 0) AS total FROM loan_guarantors lg
+         JOIN loans l ON l.id = lg.loan_id
+         WHERE lg.guarantor_member_id = ? AND lg.status IN ('PENDING','ACCEPTED') AND l.status IN ('ACTIVE','RESTRUCTURED','DISBURSED')`,
+        [guarMember.id]
+      ),
+      safeScalar(
+        `SELECT COALESCE(SUM(sg.guaranteed_amount), 0) AS total FROM staged_loan_guarantors sg
+         JOIN loan_applications la ON la.id = sg.application_id
+         WHERE sg.guarantor_member_id = ? AND sg.status IN ('PENDING','ACCEPTED') AND la.status IN ('SUBMITTED','VERIFIED','APPROVED','PENDING','UNDER_REVIEW')`,
+        [guarMember.id]
+      ),
+      safeQuery(
+        `SELECT setting_value FROM organization_settings WHERE organization_id = ? AND setting_key = 'guarantor_exposure_multiplier' LIMIT 1`,
+        [organizationId]
+      ),
+    ]);
+
+    const guarantorDeposits = formatAmount(parseFloat(savCap || 0) + parseFloat(shareCap || 0));
+    const multiplier = parseFloat(multSetting[0]?.setting_value || '4');
+    const existingCommitted = formatAmount(parseFloat(liveCommitted || 0) + parseFloat(stagedCommitted || 0));
+    const requestedGuarantee = parseFloat(amountGuaranteed || 0);
+    const maxCapacity = formatAmount(guarantorDeposits * multiplier);
+    const hasCapacity = guarantorDeposits > 0 && existingCommitted + requestedGuarantee <= maxCapacity;
+
+    const capacityReason =
+      guarantorDeposits <= 0
+        ? `Member ${guarMember.member_number} has KES 0 active savings/share capital deposits to guarantee loans.`
+        : !hasCapacity
+          ? `Guarantor exposure limit exceeded (${multiplier}x savings/shares policy). Remaining guarantee capacity is insufficient.`
+          : `Verified active SACCO member eligible under ${multiplier}x deposit cover policy.`;
+
+    return {
+      found: true,
+      id: guarMember.id,
+      memberNumber: guarMember.member_number,
+      fullName,
+      status: statusUpper,
+      isActive: true,
+      multiplier,
+      hasCapacity,
+      eligible: hasCapacity,
+      reason: capacityReason,
+    };
+  }
+
+  async verifyGuarantorCandidate(organizationId, { memberNumber, borrowerMemberId = null, amountGuaranteed = 0 }) {
+    await ensureGovernanceTables();
+    return this._resolveAndValidateGuarantor(organizationId, borrowerMemberId, {
+      memberNumber,
+      amountGuaranteed,
+    });
+  }
+
   async apply(organizationId, branchId, data, appliedByUser) {
     await ensureGovernanceTables();
     const appliedById = typeof appliedByUser === 'string' ? appliedByUser : appliedByUser?.id;
@@ -370,12 +646,18 @@ class LoanSnakeService {
       throw new AppError('Member already has an open or approved loan application.', 400);
     }
 
+    const intakeChannel = data.intakeChannel === 'MEMBER_PORTAL' ? 'MEMBER_PORTAL' : 'STAFF_ASSISTED';
+    const explicitAccepted = data.declarationAccepted === true || (intakeChannel !== 'MEMBER_PORTAL' && data.confirmAccuracy === true);
+    if (intakeChannel === 'MEMBER_PORTAL' && data.declarationAccepted !== true) {
+      throw new AppError('You must accept the Loan Applicant Declaration before submitting your application.', 400);
+    }
+
     const totalApps = await safeScalar(`SELECT COUNT(*) AS total FROM loan_applications`, []);
     const uniqueSuffix = `${totalApps + 1}-${Date.now().toString().slice(-5)}`;
     const appNo = `LA-${new Date().getFullYear()}-${uniqueSuffix}`;
     const appId = crypto.randomUUID();
-    const intakeChannel = data.intakeChannel === 'MEMBER_PORTAL' ? 'MEMBER_PORTAL' : 'STAFF_ASSISTED';
     const rawDetails = data.applicantDetails && typeof data.applicantDetails === 'object' ? data.applicantDetails : {};
+    const declarationAcceptedAt = explicitAccepted ? new Date().toISOString() : null;
     const storedDetails = {
       ...rawDetails,
       nationalId: effectiveNationalId,
@@ -384,42 +666,113 @@ class LoanSnakeService {
       monthlyIncome: rawDetails.monthlyIncome !== undefined && rawDetails.monthlyIncome !== '' && rawDetails.monthlyIncome !== null
         ? parseFloat(rawDetails.monthlyIncome)
         : null,
-      memberConfirmedAt: data.confirmAccuracy !== false ? new Date().toISOString() : null,
+      memberConfirmedAt: declarationAcceptedAt,
+      declaration: explicitAccepted
+        ? {
+            accepted: true,
+            version: data.declarationVersion || DECLARATION_VERSION,
+            memberId: member.id,
+            acceptedAt: declarationAcceptedAt,
+            statements: DECLARATION_STATEMENTS,
+          }
+        : {
+            accepted: false,
+            version: data.declarationVersion || DECLARATION_VERSION,
+            memberId: member.id,
+            acceptedAt: null,
+          },
     };
 
-    if (!memberValidId || !memberValidKra) {
-      await sequelize.query(
-        `UPDATE members SET id_number = ?, tax_number = ?, updated_at = NOW() WHERE id = ?`,
-        {
-          replacements: [effectiveNationalId, effectiveKraPin, member.id],
-        }
-      );
+    const rawGuarantorList = Array.isArray(data.guarantors) ? [...data.guarantors] : [];
+    for (const fallbackNum of [data.firstGuarantorMemberNumber, data.secondGuarantorMemberNumber]) {
+      if (fallbackNum && !rawGuarantorList.some((g) => String(g.memberNumber || '').toUpperCase() === String(fallbackNum).trim().toUpperCase())) {
+        rawGuarantorList.push({ memberNumber: String(fallbackNum).trim() });
+      }
     }
 
-    await sequelize.query(
-      `INSERT INTO loan_applications (id, member_id, product_id, application_number, applied_amount, duration_months, purpose, status, intake_channel, applicant_details, applied_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, 'SUBMITTED', ?, ?, NOW())`,
-      {
-        replacements: [
-          appId,
-          data.memberId,
-          data.loanProductId,
-          appNo,
-          principal,
-          termMonths,
-          data.purpose,
-          intakeChannel,
-          JSON.stringify(storedDetails),
-        ],
+    const validatedGuarantors = [];
+    if (rawGuarantorList.length > 0) {
+      const seenGuarantorIds = new Set();
+      const defaultSplitAmount = formatAmount(principal / rawGuarantorList.length);
+      for (const candidate of rawGuarantorList) {
+        const amt = parseFloat(candidate.amountGuaranteed || defaultSplitAmount);
+        if (!Number.isFinite(amt) || amt <= 0) {
+          throw new AppError('Proposed guaranteed amount must be greater than KES 0.', 400);
+        }
+        const check = await this._resolveAndValidateGuarantor(
+          organizationId,
+          member.id,
+          { memberId: candidate.memberId || null, memberNumber: candidate.memberNumber || null, amountGuaranteed: amt },
+          { excludeMemberIds: seenGuarantorIds }
+        );
+        if (!check.found || !check.eligible) {
+          throw new AppError(check.reason || 'Selected guarantor is not eligible.', 400);
+        }
+        seenGuarantorIds.add(check.id);
+        validatedGuarantors.push({
+          id: crypto.randomUUID(),
+          memberId: check.id,
+          memberNumber: check.memberNumber,
+          fullName: check.fullName,
+          amountGuaranteed: amt,
+        });
       }
-    );
+    }
 
-    await this._seedChecklistIfNeeded({
-      id: appId,
-      product_code: product.code,
-      product_name: product.name,
-      product_required_documents: product.required_documents,
-    }, organizationId);
+    const t = await sequelize.transaction();
+    try {
+      if (!memberValidId || !memberValidKra) {
+        await sequelize.query(
+          `UPDATE members SET id_number = ?, tax_number = ?, updated_at = NOW() WHERE id = ?`,
+          {
+            replacements: [effectiveNationalId, effectiveKraPin, member.id],
+            transaction: t,
+          }
+        );
+      }
+
+      await sequelize.query(
+        `INSERT INTO loan_applications (id, member_id, product_id, application_number, applied_amount, duration_months, purpose, status, intake_channel, applicant_details, applied_at)
+         VALUES (?, ?, ?, ?, ?, ?, ?, 'SUBMITTED', ?, ?, NOW())`,
+        {
+          replacements: [
+            appId,
+            data.memberId,
+            data.loanProductId,
+            appNo,
+            principal,
+            termMonths,
+            data.purpose,
+            intakeChannel,
+            JSON.stringify(storedDetails),
+          ],
+          transaction: t,
+        }
+      );
+
+      for (const vg of validatedGuarantors) {
+        await sequelize.query(
+          `INSERT INTO staged_loan_guarantors (id, organization_id, application_id, guarantor_member_id, guaranteed_amount, status, created_at)
+           VALUES (?, ?, ?, ?, ?, 'PENDING', NOW())`,
+          {
+            replacements: [vg.id, organizationId, appId, vg.memberId, vg.amountGuaranteed],
+            transaction: t,
+          }
+        );
+      }
+
+      await this._seedChecklistIfNeeded({
+        id: appId,
+        product_code: product.code,
+        product_name: product.name,
+        product_required_documents: product.required_documents,
+      }, organizationId, t);
+
+      await t.commit();
+    } catch (txErr) {
+      await t.rollback();
+      throw txErr;
+    }
 
     const memberFullName = `${member.first_name || ''} ${member.last_name || ''}`.trim();
     await approvalService.createRequest({
@@ -446,8 +799,22 @@ class LoanSnakeService {
         productName: product.name,
         termMonths,
         intakeChannel,
+        declarationAccepted: explicitAccepted,
+        declarationVersion: explicitAccepted ? (data.declarationVersion || DECLARATION_VERSION) : null,
+        guarantorsCount: validatedGuarantors.length,
       },
     });
+
+    for (const vg of validatedGuarantors) {
+      notificationService.create({
+        organizationId,
+        memberId: vg.memberId,
+        type: 'loan',
+        title: 'Guarantor Invitation Received',
+        message: `${memberFullName || member.member_number} (${member.member_number}) nominated you to guarantee KES ${vg.amountGuaranteed.toLocaleString()} for loan application ${appNo}. Please open My Loans & Guarantor Commitments to accept or decline.`,
+        channels: ['in_app'],
+      }).catch((nErr) => logger.warn('Guarantor notification notice:', nErr?.message));
+    }
 
     await writeAudit(appliedById, 'LOAN_APPLIED', 'loan_applications', appId, null, {
       appliedBy: appliedById,
@@ -457,10 +824,24 @@ class LoanSnakeService {
       notes: data.notes || null,
       memberNumber: member.member_number,
       amount: principal,
+      declarationAccepted: explicitAccepted,
+      declarationVersion: explicitAccepted ? (data.declarationVersion || DECLARATION_VERSION) : null,
+      guarantors: validatedGuarantors.map((g) => ({ memberId: g.memberId, memberNumber: g.memberNumber, amountGuaranteed: g.amountGuaranteed })),
     });
 
     const { application } = await resolveLoanOrApp(appId, organizationId);
-    return formatUnifiedRecord(application, null, null);
+    const createdRecord = formatUnifiedRecord(application, null, null);
+    createdRecord.guarantors = validatedGuarantors.map((vg) => ({
+      id: vg.id,
+      loanId: appId,
+      memberId: vg.memberId,
+      amountGuaranteed: vg.amountGuaranteed,
+      status: 'pending',
+      respondedAt: null,
+      guarantor: { id: vg.memberId, memberNumber: vg.memberNumber, firstName: vg.fullName.split(' ')[0] || '', lastName: vg.fullName.split(' ').slice(1).join(' ') },
+    }));
+    createdRecord.guarantorSummary = summarizeGuarantors(createdRecord.guarantors);
+    return createdRecord;
   }
 
   async list(organizationId, query = {}) {
@@ -527,11 +908,15 @@ class LoanSnakeService {
     );
 
     const appIds = rows.map((r) => r.app_id).filter(Boolean);
+    const loanIds = rows.map((r) => r.l_id).filter(Boolean);
     const approvalMap = new Map();
     const docSummaryMap = new Map();
+    const guarantorsByAppMap = new Map();
+    const guarantorsByLoanMap = new Map();
     if (appIds.length > 0) {
       const ph = appIds.map(() => '?').join(',');
-      const [apprRows, docRows] = await Promise.all([
+      const loanPh = loanIds.map(() => '?').join(',');
+      const [apprRows, docRows, stagedGuarRows, liveGuarRows] = await Promise.all([
         safeQuery(
           `SELECT ar.entity_id, ar.decision, ar.decision_notes, ar.decided_at, ar.created_at
            FROM approval_requests ar
@@ -546,7 +931,55 @@ class LoanSnakeService {
            ORDER BY is_required DESC, created_at ASC`,
           appIds
         ),
+        safeQuery(
+          `SELECT sg.id, sg.application_id, sg.guarantor_member_id AS memberId, sg.guaranteed_amount AS amountGuaranteed,
+                  sg.status, sg.responded_at, sg.created_at, m.first_name, m.last_name, m.member_number
+           FROM staged_loan_guarantors sg
+           JOIN members m ON m.id = sg.guarantor_member_id
+           WHERE sg.application_id IN (${ph})
+           ORDER BY sg.created_at ASC`,
+          appIds
+        ),
+        loanIds.length > 0
+          ? safeQuery(
+              `SELECT lg.id, lg.loan_id, lg.guarantor_member_id AS memberId, lg.guaranteed_amount AS amountGuaranteed,
+                      lg.status, lg.responded_at, lg.created_at, m.first_name, m.last_name, m.member_number
+               FROM loan_guarantors lg
+               JOIN members m ON m.id = lg.guarantor_member_id
+               WHERE lg.loan_id IN (${loanPh})
+               ORDER BY lg.created_at ASC`,
+              loanIds
+            )
+          : Promise.resolve([]),
       ]);
+      for (const g of stagedGuarRows || []) {
+        if (!guarantorsByAppMap.has(g.application_id)) guarantorsByAppMap.set(g.application_id, []);
+        const rawSt = String(g.status || 'PENDING').toLowerCase();
+        guarantorsByAppMap.get(g.application_id).push({
+          id: g.id,
+          loanId: g.application_id,
+          memberId: g.memberId,
+          amountGuaranteed: parseFloat(g.amountGuaranteed || 0),
+          status: rawSt === 'rejected' ? 'declined' : rawSt,
+          respondedAt: g.responded_at || null,
+          createdAt: g.created_at,
+          guarantor: { id: g.memberId, firstName: g.first_name, lastName: g.last_name, memberNumber: g.member_number },
+        });
+      }
+      for (const g of liveGuarRows || []) {
+        if (!guarantorsByLoanMap.has(g.loan_id)) guarantorsByLoanMap.set(g.loan_id, []);
+        const rawSt = String(g.status || 'PENDING').toLowerCase();
+        guarantorsByLoanMap.get(g.loan_id).push({
+          id: g.id,
+          loanId: g.loan_id,
+          memberId: g.memberId,
+          amountGuaranteed: parseFloat(g.amountGuaranteed || 0),
+          status: rawSt === 'rejected' ? 'declined' : rawSt,
+          respondedAt: g.responded_at || null,
+          createdAt: g.created_at,
+          guarantor: { id: g.memberId, firstName: g.first_name, lastName: g.last_name, memberNumber: g.member_number },
+        });
+      }
       for (const ar of apprRows) {
         if (!approvalMap.has(ar.entity_id)) approvalMap.set(ar.entity_id, ar);
       }
@@ -674,6 +1107,9 @@ class LoanSnakeService {
       };
       const formatted = formatUnifiedRecord(app, loan, appraisal, milestones);
       formatted.uploadedDocuments = docSummary?.uploadedDocuments || [];
+      const rowGuarantors = (r.l_id ? guarantorsByLoanMap.get(r.l_id) : null) || guarantorsByAppMap.get(r.app_id) || [];
+      formatted.guarantors = rowGuarantors;
+      formatted.guarantorSummary = summarizeGuarantors(rowGuarantors);
       return formatted;
     });
 
@@ -690,7 +1126,7 @@ class LoanSnakeService {
     const guarantors = loan
       ? await safeQuery(
           `SELECT g.id, g.loan_id, g.guarantor_member_id AS memberId, g.guaranteed_amount AS amountGuaranteed,
-                  g.status, g.created_at, m.first_name, m.last_name, m.member_number
+                  g.status, g.responded_at, g.created_at, m.first_name, m.last_name, m.member_number
            FROM loan_guarantors g
            JOIN members m ON m.id = g.guarantor_member_id
            WHERE g.loan_id = ?`,
@@ -698,7 +1134,7 @@ class LoanSnakeService {
         )
       : await safeQuery(
           `SELECT g.id, g.application_id AS loanId, g.guarantor_member_id AS memberId, g.guaranteed_amount AS amountGuaranteed,
-                  g.status, g.created_at, m.first_name, m.last_name, m.member_number
+                  g.status, g.responded_at, g.created_at, m.first_name, m.last_name, m.member_number
            FROM staged_loan_guarantors g
            JOIN members m ON m.id = g.guarantor_member_id
            WHERE g.application_id = ?`,
@@ -712,6 +1148,17 @@ class LoanSnakeService {
       ? await safeQuery(`SELECT * FROM loan_repayments WHERE loan_id = ? ORDER BY payment_date DESC`, [loan.id])
       : [];
 
+    const mappedGuarantors = guarantors.map((g) => {
+      const st = String(g.status || 'PENDING').toLowerCase();
+      return {
+        ...g,
+        amountGuaranteed: parseFloat(g.amountGuaranteed || 0),
+        status: st === 'rejected' ? 'declined' : st,
+        respondedAt: g.responded_at || null,
+        guarantor: { id: g.memberId, firstName: g.first_name, lastName: g.last_name, memberNumber: g.member_number },
+      };
+    });
+
     return {
       ...record,
       workflowActors: {
@@ -720,12 +1167,8 @@ class LoanSnakeService {
         approvedBy: actors.approvedBy || application?.approved_by || null,
         disbursedBy: actors.disbursedBy,
       },
-      guarantors: guarantors.map((g) => ({
-        ...g,
-        amountGuaranteed: parseFloat(g.amountGuaranteed || 0),
-        status: String(g.status || 'PENDING').toLowerCase(),
-        guarantor: { id: g.memberId, firstName: g.first_name, lastName: g.last_name, memberNumber: g.member_number },
-      })),
+      guarantors: mappedGuarantors,
+      guarantorSummary: summarizeGuarantors(mappedGuarantors),
       collateral,
       followups,
       repayments: repayments.map((rp) => ({
@@ -748,6 +1191,29 @@ class LoanSnakeService {
     if (!appId) throw new AppError('Loan application record not found for appraisal.', 400);
     if (!['DRAFT', 'SUBMITTED', 'VERIFIED'].includes(application.status)) {
       throw new AppError(`Cannot appraise application with status ${application.status}.`, 400);
+    }
+
+    const stagedGuarRows = await safeQuery(
+      `SELECT id, status, guaranteed_amount AS amountGuaranteed FROM staged_loan_guarantors WHERE application_id = ? AND status != 'RELEASED'`,
+      [appId]
+    );
+    const guarSummary = summarizeGuarantors(
+      stagedGuarRows.map((g) => ({
+        ...g,
+        status: String(g.status || '').toLowerCase() === 'rejected' ? 'declined' : String(g.status || '').toLowerCase(),
+      }))
+    );
+    if (data.guarantorsVerified && guarSummary.total > 0 && (guarSummary.pending > 0 || guarSummary.accepted === 0)) {
+      throw new AppError(
+        'Cannot mark guarantors as verified until nominated guarantors have responded and accepted.',
+        400
+      );
+    }
+    if (data.recommendation === 'APPROVE' && guarSummary.total > 0 && (guarSummary.pending > 0 || guarSummary.accepted === 0)) {
+      throw new AppError(
+        'Nominated guarantors have not yet accepted this loan application. Wait for guarantor consent or choose DEFER/RETURN.',
+        400
+      );
     }
 
     const eligibility = await LoanEligibilityEngine.evaluateEligibility({
@@ -837,6 +1303,7 @@ class LoanSnakeService {
     const detail = await this.getById(id, organizationId);
     const appId = detail.applicationId || detail.id;
     const [appraisal] = await safeQuery(`SELECT * FROM loan_appraisals WHERE loan_id = ? ORDER BY updated_at DESC LIMIT 1`, [appId]);
+
     const eligibility = await LoanEligibilityEngine.evaluateEligibility({
       memberId: detail.memberId,
       organizationId,
@@ -851,6 +1318,7 @@ class LoanSnakeService {
       eligibility,
       collateralCount: detail.collateral.length,
       guarantorsCount: detail.guarantors.length,
+      guarantorSummary: detail.guarantorSummary || summarizeGuarantors(detail.guarantors),
       generatedAt: new Date().toISOString(),
     };
   }
@@ -869,6 +1337,23 @@ class LoanSnakeService {
     const actors = await getWorkflowActors(application.id, loan?.id);
     assertMakerChecker(actors.appliedBy, approverId, 'approve a loan application you submitted');
     assertMakerChecker(actors.recommendedBy, approverId, 'approve a loan application you appraised or recommended');
+
+    const guarRows = await safeQuery(
+      `SELECT status, guaranteed_amount AS amountGuaranteed FROM staged_loan_guarantors WHERE application_id = ? AND status != 'RELEASED'`,
+      [application.id]
+    );
+    const guarSummary = summarizeGuarantors(
+      guarRows.map((g) => ({
+        ...g,
+        status: String(g.status || '').toLowerCase() === 'rejected' ? 'declined' : String(g.status || '').toLowerCase(),
+      }))
+    );
+    if (guarSummary.total > 0 && guarSummary.pending > 0) {
+      throw new AppError('Nominated guarantors have not yet accepted this loan application.', 400);
+    }
+    if (guarSummary.total > 0 && guarSummary.declined > 0 && guarSummary.accepted === 0) {
+      throw new AppError('All nominated guarantors declined this request. Replacement guarantors are required.', 400);
+    }
 
     const amount = parseFloat(application.applied_amount || 0);
     if (approverRole === 'manager') {
@@ -1271,83 +1756,67 @@ class LoanSnakeService {
     };
   }
 
-  async addGuarantor(id, organizationId, { memberId, amountGuaranteed }) {
+  async addGuarantor(id, organizationId, { memberId = null, memberNumber = null, amountGuaranteed }) {
     await ensureGovernanceTables();
     const { loan, application } = await resolveLoanOrApp(id, organizationId);
+    if (!loan && !application) throw new NotFoundError('Loan or loan application not found.');
     const borrowerMemberId = loan?.member_id || application?.member_id;
-    if (memberId === borrowerMemberId) throw new AppError('Borrower cannot guarantee their own loan.', 400);
-
-    const [guarMember] = await safeQuery(
-      `SELECT id, first_name, last_name, member_number FROM members WHERE id = ? AND organization_id = ? AND status = 'ACTIVE' LIMIT 1`,
-      [memberId, organizationId]
-    );
-    if (!guarMember) throw new NotFoundError('Active guarantor member not found.');
-
-    // Enforce guarantor exposure limit against accumulated savings + share capital
-    const [savCap, shareCap, liveCommitted, stagedCommitted, multSetting] = await Promise.all([
-      safeScalar(`SELECT COALESCE(SUM(balance), 0) AS total FROM savings_accounts WHERE member_id = ? AND UPPER(status) = 'ACTIVE'`, [memberId]),
-      safeScalar(`SELECT COALESCE(SUM(total_amount), 0) AS total FROM share_accounts WHERE member_id = ? AND UPPER(status) = 'ACTIVE'`, [memberId]),
-      safeScalar(
-        `SELECT COALESCE(SUM(lg.guaranteed_amount), 0) AS total FROM loan_guarantors lg
-         JOIN loans l ON l.id = lg.loan_id
-         WHERE lg.guarantor_member_id = ? AND lg.status IN ('PENDING','ACCEPTED') AND l.status IN ('ACTIVE','RESTRUCTURED')`,
-        [memberId]
-      ),
-      safeScalar(
-        `SELECT COALESCE(SUM(sg.guaranteed_amount), 0) AS total FROM staged_loan_guarantors sg
-         JOIN loan_applications la ON la.id = sg.application_id
-         WHERE sg.guarantor_member_id = ? AND sg.status IN ('PENDING','ACCEPTED') AND la.status IN ('PENDING','UNDER_REVIEW','APPROVED')`,
-        [memberId]
-      ),
-      safeQuery(
-        `SELECT setting_value FROM organization_settings WHERE organization_id = ? AND setting_key = 'guarantor_exposure_multiplier' LIMIT 1`,
-        [organizationId]
-      ),
-    ]);
-
-    const guarantorDeposits = formatAmount(parseFloat(savCap || 0) + parseFloat(shareCap || 0));
-    const multiplier = parseFloat(multSetting[0]?.setting_value || '4');
-    const existingCommitted = formatAmount(parseFloat(liveCommitted || 0) + parseFloat(stagedCommitted || 0));
-    const requestedGuarantee = parseFloat(amountGuaranteed || 0);
-    if (guarantorDeposits > 0 && existingCommitted + requestedGuarantee > guarantorDeposits * multiplier) {
-      throw new AppError(
-        `Guarantor exposure limit exceeded. Max capacity (${multiplier}x savings/shares): KES ${formatAmount(guarantorDeposits * multiplier).toLocaleString()}, already pledged: KES ${existingCommitted.toLocaleString()}.`,
-        400
-      );
-    }
-
     const targetLoanId = loan?.id || application?.id;
+
+    const check = await this._resolveAndValidateGuarantor(
+      organizationId,
+      borrowerMemberId,
+      { memberId, memberNumber, amountGuaranteed },
+      { targetLoanId, checkLoanExisting: true }
+    );
+    if (!check.found) throw new NotFoundError(check.reason);
+    if (!check.eligible) throw new AppError(check.reason, 400);
+
+    const resolvedMemberId = check.id;
     const gId = crypto.randomUUID();
     if (loan) {
       await sequelize.query(
         `INSERT INTO loan_guarantors (id, loan_id, guarantor_member_id, guaranteed_amount, status, created_at)
          VALUES (?, ?, ?, ?, 'PENDING', NOW())`,
-        { replacements: [gId, targetLoanId, memberId, parseFloat(amountGuaranteed)] }
+        { replacements: [gId, targetLoanId, resolvedMemberId, parseFloat(amountGuaranteed)] }
       );
     } else {
       await sequelize.query(
         `INSERT INTO staged_loan_guarantors (id, organization_id, application_id, guarantor_member_id, guaranteed_amount, status, created_at)
          VALUES (?, ?, ?, ?, ?, 'PENDING', NOW())`,
-        { replacements: [gId, organizationId, targetLoanId, memberId, parseFloat(amountGuaranteed)] }
+        { replacements: [gId, organizationId, targetLoanId, resolvedMemberId, parseFloat(amountGuaranteed)] }
       );
     }
 
+    const loanRef = loan?.loan_number || application?.application_number || 'Loan Request';
+    notificationService.create({
+      organizationId,
+      memberId: resolvedMemberId,
+      type: 'loan',
+      title: 'Guarantor Invitation Received',
+      message: `You were nominated to guarantee KES ${parseFloat(amountGuaranteed).toLocaleString()} for ${loanRef}. Review and accept or decline in your Member Portal.`,
+      channels: ['in_app'],
+    }).catch(() => {});
+
+    const [firstName = '', ...restNames] = (check.fullName || '').split(' ');
     return {
       id: gId,
       loanId: targetLoanId,
-      memberId,
+      memberId: resolvedMemberId,
       amountGuaranteed: parseFloat(amountGuaranteed),
       status: 'pending',
-      guarantor: { id: guarMember.id, firstName: guarMember.first_name, lastName: guarMember.last_name, memberNumber: guarMember.member_number },
+      respondedAt: null,
+      guarantor: { id: resolvedMemberId, firstName, lastName: restNames.join(' '), memberNumber: check.memberNumber },
     };
   }
 
   async listGuarantors(organizationId, query = {}) {
+    await ensureGovernanceTables();
     const { page, limit } = getPagination(query);
     const liveRows = await safeQuery(
       `SELECT g.id, g.loan_id AS loanId, g.guarantor_member_id AS memberId, g.guaranteed_amount AS amountGuaranteed,
-              g.status, g.created_at,
-              gm.first_name AS gf, gm.last_name AS gl, gm.member_number AS gnum, gm.email AS gemail,
+              g.status, g.responded_at, g.created_at,
+              gm.first_name AS gf, gm.last_name AS gl, gm.member_number AS gnum,
               l.loan_number AS loanNumber, l.principal_amount AS principalAmount, l.status AS loanStatus,
               bm.first_name AS bf, bm.last_name AS bl, bm.member_number AS bnum,
               'LIVE' AS sourceTable
@@ -1362,7 +1831,7 @@ class LoanSnakeService {
 
     const stagedRows = await safeQuery(
       `SELECT g.id, g.application_id AS loanId, g.guarantor_member_id AS memberId, g.guaranteed_amount AS amountGuaranteed,
-              g.status, g.created_at,
+              g.status, g.responded_at, g.created_at,
               gm.first_name AS gf, gm.last_name AS gl, gm.member_number AS gnum,
               a.application_number AS loanNumber, a.applied_amount AS principalAmount, a.status AS loanStatus,
               bm.first_name AS bf, bm.last_name AS bl, bm.member_number AS bnum,
@@ -1383,6 +1852,7 @@ class LoanSnakeService {
       amountGuaranteed: parseFloat(r.amountGuaranteed || 0),
       remainingLiability: parseFloat(r.amountGuaranteed || 0),
       status: String(r.status || 'PENDING').toLowerCase() === 'rejected' ? 'declined' : String(r.status || 'PENDING').toLowerCase(),
+      respondedAt: r.responded_at || null,
       createdAt: r.created_at,
       guarantor: { id: r.memberId, firstName: r.gf, lastName: r.gl, memberNumber: r.gnum },
       loan: {
@@ -1404,18 +1874,57 @@ class LoanSnakeService {
   }
 
   async respondGuarantor(guarantorId, organizationId, memberId, decision) {
+    await ensureGovernanceTables();
     const newDbStatus = decision === 'ACCEPTED' ? 'ACCEPTED' : 'REJECTED';
-    const [live] = await safeQuery(`SELECT * FROM loan_guarantors WHERE id = ? LIMIT 1`, [guarantorId]);
+    const responseLabel = decision === 'ACCEPTED' ? 'accepted' : 'declined';
+    const [live] = await safeQuery(
+      `SELECT g.*, l.member_id AS borrower_member_id, l.loan_number AS ref_no
+       FROM loan_guarantors g JOIN loans l ON l.id = g.loan_id WHERE g.id = ? LIMIT 1`,
+      [guarantorId]
+    );
     if (live) {
       if (live.guarantor_member_id !== memberId) throw new ForbiddenError('You may only respond to your own guarantor invitations.');
-      await sequelize.query(`UPDATE loan_guarantors SET status = ? WHERE id = ?`, { replacements: [newDbStatus, guarantorId] });
-      return { id: guarantorId, status: decision === 'ACCEPTED' ? 'accepted' : 'declined' };
+      if (String(live.status || '').toUpperCase() !== 'PENDING') {
+        throw new AppError(`Guarantor request was already ${String(live.status).toLowerCase()}.`, 400);
+      }
+      await sequelize.query(
+        `UPDATE loan_guarantors SET status = ?, responded_at = NOW() WHERE id = ?`,
+        { replacements: [newDbStatus, guarantorId] }
+      );
+      notificationService.create({
+        organizationId,
+        memberId: live.borrower_member_id,
+        type: 'loan',
+        title: `Guarantor Request ${decision === 'ACCEPTED' ? 'Accepted' : 'Declined'}`,
+        message: `A nominated guarantor has ${responseLabel} your guarantee request for loan ${live.ref_no}.`,
+        channels: ['in_app'],
+      }).catch(() => {});
+      return { id: guarantorId, status: responseLabel, respondedAt: new Date().toISOString() };
     }
-    const [staged] = await safeQuery(`SELECT * FROM staged_loan_guarantors WHERE id = ? AND organization_id = ? LIMIT 1`, [guarantorId, organizationId]);
+    const [staged] = await safeQuery(
+      `SELECT sg.*, a.member_id AS borrower_member_id, a.application_number AS ref_no
+       FROM staged_loan_guarantors sg JOIN loan_applications a ON a.id = sg.application_id
+       WHERE sg.id = ? AND sg.organization_id = ? LIMIT 1`,
+      [guarantorId, organizationId]
+    );
     if (!staged) throw new NotFoundError('Guarantor invitation not found.');
     if (staged.guarantor_member_id !== memberId) throw new ForbiddenError('You may only respond to your own guarantor invitations.');
-    await sequelize.query(`UPDATE staged_loan_guarantors SET status = ? WHERE id = ?`, { replacements: [newDbStatus, guarantorId] });
-    return { id: guarantorId, status: decision === 'ACCEPTED' ? 'accepted' : 'declined' };
+    if (String(staged.status || '').toUpperCase() !== 'PENDING') {
+      throw new AppError(`Guarantor request was already ${String(staged.status).toLowerCase()}.`, 400);
+    }
+    await sequelize.query(
+      `UPDATE staged_loan_guarantors SET status = ?, responded_at = NOW() WHERE id = ?`,
+      { replacements: [newDbStatus, guarantorId] }
+    );
+    notificationService.create({
+      organizationId,
+      memberId: staged.borrower_member_id,
+      type: 'loan',
+      title: `Guarantor Request ${decision === 'ACCEPTED' ? 'Accepted' : 'Declined'}`,
+      message: `A nominated guarantor has ${responseLabel} your guarantee request for loan application ${staged.ref_no}.`,
+      channels: ['in_app'],
+    }).catch(() => {});
+    return { id: guarantorId, status: responseLabel, respondedAt: new Date().toISOString() };
   }
 
   async releaseGuarantor(guarantorId, organizationId) {
@@ -1584,13 +2093,14 @@ class LoanSnakeService {
   }
 
   // ─── Per-Product Loan Document Checklist & Uploads ─────────────────
-  async _seedChecklistIfNeeded(application, organizationId) {
+  async _seedChecklistIfNeeded(application, organizationId, transaction = null) {
     await ensureGovernanceTables();
     if (!application?.id) return;
-    const existingCount = await safeScalar(
+    const [[existingRow]] = await sequelize.query(
       `SELECT COUNT(*) AS val FROM loan_application_documents WHERE application_id = ?`,
-      [application.id]
+      { replacements: [application.id], ...(transaction ? { transaction } : {}) }
     );
+    const existingCount = Number(existingRow?.val || 0);
     if (existingCount > 0) return;
 
     const checklist = getProductDocumentChecklist({
@@ -1613,6 +2123,7 @@ class LoanSnakeService {
             item.label,
             item.required ? 1 : 0,
           ],
+          ...(transaction ? { transaction } : {}),
         }
       );
     }
@@ -1691,11 +2202,19 @@ class LoanSnakeService {
       );
       targetDoc = rows[0] || null;
     } else if (documentType && String(documentType).toUpperCase() !== 'SUPPORTING_DOC') {
+      const upperType = String(documentType).toUpperCase();
       const rows = await safeQuery(
         `SELECT * FROM loan_application_documents WHERE application_id = ? AND UPPER(document_type) = UPPER(?) LIMIT 1`,
-        [application.id, documentType]
+        [application.id, upperType]
       );
       targetDoc = rows[0] || null;
+      if (!targetDoc && IDENTITY_DOC_TYPES.includes(upperType)) {
+        const openIdentityRows = await safeQuery(
+          `SELECT * FROM loan_application_documents WHERE application_id = ? AND UPPER(document_type) = 'IDENTITY_DOC' AND status = 'MISSING' LIMIT 1`,
+          [application.id]
+        );
+        targetDoc = openIdentityRows[0] || null;
+      }
     }
 
     let docId = targetDoc?.id || crypto.randomUUID();

@@ -10,10 +10,11 @@ import { auditLog } from '../middlewares/auditLog.js';
 import { requireIdempotency } from '../middlewares/idempotency.js';
 import { resolveMemberIdForUser } from '../utils/schemaHelper.js';
 import { verifyUploadedFilesMiddleware } from '../utils/security.js';
+import { AppError } from '../utils/errors.js';
 import { LOAN_DOC_UPLOAD_DIR } from '../services/loanSnakeService.js';
 import {
   applyLoanSchema, approveLoanSchema, rejectLoanSchema,
-  disburseLoanSchema, repayLoanSchema, addGuarantorSchema,
+  disburseLoanSchema, repayLoanSchema, addGuarantorSchema, verifyGuarantorQuerySchema,
   loanListQuerySchema, guarantorListQuerySchema,
   assessLoanSchema, collateralSchema, followupSchema, restructureLoanSchema,
   reviewDocumentSchema, applicantDetailsSchema, verifyDetailsSchema,
@@ -45,7 +46,7 @@ const loanDocUpload = multer({
     const allowed = /\.(jpeg|jpg|png|pdf)$/i;
     const validMime = Object.prototype.hasOwnProperty.call(LOAN_DOC_MIME_TO_EXT, file.mimetype);
     if (allowed.test(path.extname(file.originalname || '')) && validMime) return cb(null, true);
-    cb(new Error('Only verified JPEG, PNG, and PDF files are allowed.'));
+    cb(new AppError('Only verified JPEG, PNG, and PDF files are allowed.', 400));
   },
 });
 
@@ -65,9 +66,11 @@ const applicants   = [ROLES.SACCO_ADMIN, ROLES.MANAGER, ROLES.LOAN_OFFICER, ROLE
  *   description: Full loan lifecycle management with maker-checker controls
  */
 
-router.get('/products',      loanController.getProducts);
-router.get('/my',            validate(loanListQuerySchema, 'query'), loanController.getMyLoans);
-router.get('/guarantors/my', validate(guarantorListQuerySchema, 'query'), loanController.getMyGuarantorRequests);
+router.get('/products',          loanController.getProducts);
+router.get('/member-context',    authorize(ROLES.MEMBER), loanController.getMemberContext);
+router.get('/my',                validate(loanListQuerySchema, 'query'), loanController.getMyLoans);
+router.get('/guarantors/verify', validate(verifyGuarantorQuerySchema, 'query'), loanController.verifyGuarantorCandidate);
+router.get('/guarantors/my',     validate(guarantorListQuerySchema, 'query'), loanController.getMyGuarantorRequests);
 
 router.get('/',              authorize(...loanStaff), validate(loanListQuerySchema, 'query'), loanController.list);
 router.get('/stats',         authorize(...loanStaff), loanController.getStats);
@@ -99,7 +102,7 @@ router.get('/:id/assessment-report',  loanController.getAssessmentReport);
 router.get('/:id/collateral',         loanController.listCollateral);
 router.post('/:id/collateral',        authorize(...loanOfficers), validate(collateralSchema), auditLog('collateral', 'loan'), loanController.addCollateral);
 router.get('/:id/documents',          loanController.listDocuments);
-router.post('/:id/documents',         authorize(...applicants), loanDocUpload.single('file'), verifyUploadedFilesMiddleware(['image/jpeg', 'image/png', 'application/pdf']), auditLog('upload', 'loan_document'), loanController.uploadDocument);
+router.post('/:id/documents',         authorize(...applicants), loanController.ensureLoanUploadAccess, loanDocUpload.single('file'), verifyUploadedFilesMiddleware(['image/jpeg', 'image/png', 'application/pdf']), auditLog('upload', 'loan_document'), loanController.uploadDocument);
 router.patch('/:id/documents/:docId', authorize(...loanOfficers), validate(reviewDocumentSchema), auditLog('review', 'loan_document'), loanController.reviewDocument);
 router.get('/:id/documents/:docId/download', loanController.downloadDocument);
 router.patch('/:id/applicant-details', authorize(...applicants), validate(applicantDetailsSchema), auditLog('update', 'loan_applicant_details'), loanController.updateApplicantDetails);
