@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'react-toastify'
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip } from 'recharts'
-import { PiggyBank, Coins, HandCoins, Calendar, Megaphone, AlertTriangle, FileCheck2, ArrowRight } from 'lucide-react'
+import { PiggyBank, Coins, HandCoins, Calendar, Megaphone, AlertTriangle, FileCheck2, ArrowRight, ReceiptText } from 'lucide-react'
 import api from '../../services/api'
 import StatCard from '../../components/cards/StatCard'
 import ChartCard from '../../components/charts/ChartCard'
@@ -21,6 +21,7 @@ const MemberOverview = () => {
   const [loadError, setLoadError] = useState(null)
   const [stats, setStats] = useState(null)
   const [transactions, setTransactions] = useState([])
+  const [repaymentSummary, setRepaymentSummary] = useState({ repayments: [], debts: [], totalRepaid: 0, totalOutstanding: 0 })
   const [myLoans, setMyLoans] = useState([])
   const [savingsGrowth, setSavingsGrowth] = useState([])
   const [announcements, setAnnouncements] = useState([])
@@ -33,10 +34,11 @@ const MemberOverview = () => {
     setLoading(true)
     setLoadError(null)
     try {
-      const [statsRes, txRes, loansRes, savingsRes, annRes] = await Promise.all([
+      const [statsRes, txRes, loansRes, repaymentsRes, savingsRes, annRes] = await Promise.all([
         api.get('/api/v1/dashboard/member/stats'),
         api.get('/api/v1/dashboard/member/transactions?limit=5'),
         api.get('/api/v1/loans/my?limit=10').catch(() => ({ data: { data: [] } })),
+        api.get('/api/v1/dashboard/member/repayments'),
         api.get('/api/v1/dashboard/charts/savings-growth?months=6'),
         api.get('/api/v1/operations/announcements').catch(() => ({ data: { data: [] } })),
       ])
@@ -44,6 +46,7 @@ const MemberOverview = () => {
       setStats(statsRes.data.data)
       setTransactions(txRes.data.data || [])
       setMyLoans(loansRes.data?.data || [])
+      setRepaymentSummary(repaymentsRes.data?.data || { repayments: [], debts: [], totalRepaid: 0, totalOutstanding: 0 })
       setSavingsGrowth(savingsRes.data.data || [])
       setAnnouncements(annRes.data?.data || [])
     } catch (error) {
@@ -73,6 +76,22 @@ const MemberOverview = () => {
         </span>
       )
     },
+  ]
+
+  const repaymentCols = [
+    { key: 'reference', label: 'Receipt' },
+    { key: 'loanNumber', label: 'Loan' },
+    { key: 'amountPaid', label: 'Amount Paid', render: (r) => formatKES(r.amountPaid) },
+    { key: 'paymentDate', label: 'Payment Date', render: (r) => formatDate(r.paymentDate) },
+    { key: 'paymentMethod', label: 'Method' },
+    { key: 'status', label: 'Status', render: (r) => <Badge>{r.status}</Badge> },
+  ]
+
+  const debtCols = [
+    { key: 'loanNumber', label: 'Loan' },
+    { key: 'principal', label: 'Original Amount', render: (r) => formatKES(r.principal) },
+    { key: 'outstanding', label: 'Outstanding', render: (r) => formatKES(r.outstanding) },
+    { key: 'status', label: 'Status', render: (r) => <Badge>{r.status}</Badge> },
   ]
 
   return (
@@ -138,6 +157,41 @@ const MemberOverview = () => {
             </span>
           </div>
         </div>
+      )}
+
+      {!loading && (
+        <section className="space-y-4" aria-labelledby="repayment-summary-heading">
+          <div className="flex items-center gap-2">
+            <ReceiptText size={18} className="text-[#493326] dark:text-[#D7BE9D]" />
+            <h2 id="repayment-summary-heading" className="text-base font-bold text-[#493326] dark:text-[#D7BE9D]">
+              Repayments &amp; Outstanding Debts
+            </h2>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+            <StatCard label="Total Repaid" value={formatKES(repaymentSummary.totalRepaid)} icon={ReceiptText} accent="teal" />
+            <StatCard label="Outstanding Debt" value={formatKES(repaymentSummary.totalOutstanding)} icon={HandCoins} accent="danger" />
+          </div>
+          <div className="space-y-2">
+            <h3 className="text-sm font-semibold text-[#292521] dark:text-ivory">Your Repayment History</h3>
+            {repaymentSummary.repayments.length > 0 ? (
+              <DataTable columns={repaymentCols} data={repaymentSummary.repayments} title="my-repayments" pageSize={8} />
+            ) : (
+              <p className="rounded-xl border border-[#E8E1D8] dark:border-ink-700 bg-white dark:bg-ink-800 p-4 text-sm text-[#746C64] dark:text-ink-300">
+                You have not made any loan repayments yet.
+              </p>
+            )}
+          </div>
+          <div className="space-y-2">
+            <h3 className="text-sm font-semibold text-[#292521] dark:text-ivory">Loans With Outstanding Balances</h3>
+            {repaymentSummary.debts.length > 0 ? (
+              <DataTable columns={debtCols} data={repaymentSummary.debts} title="my-outstanding-loans" pageSize={5} exportable={false} />
+            ) : (
+              <p className="rounded-xl border border-[#E8E1D8] dark:border-ink-700 bg-white dark:bg-ink-800 p-4 text-sm text-[#746C64] dark:text-ink-300">
+                You have no outstanding loan balances.
+              </p>
+            )}
+          </div>
+        </section>
       )}
 
       {!loading && myLoans.length > 0 && (

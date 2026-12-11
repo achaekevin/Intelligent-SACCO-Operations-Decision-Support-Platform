@@ -71,6 +71,20 @@ class DashboardController {
     }
   }
 
+  // Member repayment history and outstanding loan balances
+  async getMemberRepayments(req, res, next) {
+    try {
+      const data = await dashboardService.getMemberRepayments(
+        req.user.organizationId,
+        req.user.id,
+        req.user.email
+      );
+      return successResponse(res, { data });
+    } catch (err) {
+      next(err);
+    }
+  }
+
   // Chart Data - Savings Growth
   async getSavingsGrowth(req, res, next) {
     try {

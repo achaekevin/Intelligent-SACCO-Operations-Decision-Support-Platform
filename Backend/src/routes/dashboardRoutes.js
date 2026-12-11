@@ -53,6 +53,15 @@ router.get('/member/stats', dashboardController.getMemberStats);
  */
 router.get('/member/transactions', dashboardController.getMemberTransactions);
 router.get('/member/loans', dashboardController.getMemberLoans);
+/**
+ * @swagger
+ * /dashboard/member/repayments:
+ *   get:
+ *     summary: Get the authenticated member's repayment history and outstanding loans
+ *     tags: [Dashboard]
+ *     security: [{ bearerAuth: [] }]
+ */
+router.get('/member/repayments', authorize(ROLES.MEMBER), dashboardController.getMemberRepayments);
 
 /**
  * @swagger

@@ -614,6 +614,17 @@ describe('Security Hardening Verification', () => {
         expect(portalStatsRes.body.data.savingsBalance).toBe(0);
         expect(portalStatsRes.body.data.shareCapitalBalance).toBe(0);
 
+        const portalRepaymentsRes = await request(app)
+          .get('/api/v1/dashboard/member/repayments?memberId=another-member')
+          .set('Authorization', `Bearer ${memberJwt}`);
+        expect(portalRepaymentsRes.status).toBe(200);
+        expect(portalRepaymentsRes.body.data).toEqual({
+          repayments: [],
+          debts: [],
+          totalRepaid: 0,
+          totalOutstanding: 0,
+        });
+
         const adminForbiddenRes = await request(app)
           .get('/api/v1/dashboard/admin/stats')
           .set('Authorization', `Bearer ${memberJwt}`);

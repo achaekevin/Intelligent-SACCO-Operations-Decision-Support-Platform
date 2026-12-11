@@ -4,6 +4,7 @@ import {
   Member,
   SavingsAccount,
   Loan,
+  LoanRepayment,
   Branch,
   User,
 } from '../models/index.js';
@@ -765,6 +766,117 @@ class DashboardService {
       applicationDate: l.applicationDate || l.createdAt,
       status: l.status,
     }));
+  }
+
+  async getMemberRepayments(organizationId, userId, email = null) {
+    const schema = await getSchemaInfo();
+    const orgId = await this.resolveOrganizationId(organizationId);
+
+    if (schema.isSnakeCase) {
+      const member = await this._findSnakeMember(orgId, userId, email);
+      if (!member) return { repayments: [], debts: [], totalRepaid: 0, totalOutstanding: 0 };
+
+      const loanRows = await safeRows(
+        `SELECT id, loan_number AS loanNumber, principal_amount AS principal,
+                balance_amount AS balance, status
+         FROM loans
+         WHERE member_id = ?
+         ORDER BY created_at DESC`,
+        [member.id]
+      );
+      const repaymentRows = await safeRows(
+        `SELECT lr.id, lr.receipt_number AS reference, l.loan_number AS loanNumber,
+                lr.amount_paid AS amountPaid, lr.principal_paid AS principalPaid,
+                lr.interest_paid AS interestPaid, lr.penalty_paid AS penaltyPaid,
+                lr.payment_method AS paymentMethod, lr.payment_date AS paymentDate
+         FROM loan_repayments lr
+         INNER JOIN loans l ON l.id = lr.loan_id
+         WHERE l.member_id = ? AND lr.amount_paid > 0
+         ORDER BY lr.payment_date DESC`,
+        [member.id]
+      );
+
+      const repayments = repaymentRows.map((row) => ({
+        ...row,
+        amountPaid: Number(row.amountPaid || 0),
+        principalPaid: Number(row.principalPaid || 0),
+        interestPaid: Number(row.interestPaid || 0),
+        penaltyPaid: Number(row.penaltyPaid || 0),
+        paymentMethod: String(row.paymentMethod || 'cash').toLowerCase(),
+        status: 'paid',
+      }));
+      const debts = loanRows
+        .filter((loan) => ['ACTIVE', 'DISBURSED', 'DEFAULTED', 'RESTRUCTURED'].includes(String(loan.status || '').toUpperCase()))
+        .map((loan) => ({
+          id: loan.id,
+          loanNumber: loan.loanNumber,
+          principal: Number(loan.principal || 0),
+          outstanding: Number(loan.balance || 0),
+          status: String(loan.status || '').toLowerCase(),
+        }))
+        .filter((loan) => loan.outstanding > 0);
+
+      return {
+        repayments,
+        debts,
+        totalRepaid: repayments.reduce((total, repayment) => total + repayment.amountPaid, 0),
+        totalOutstanding: debts.reduce((total, loan) => total + loan.outstanding, 0),
+      };
+    }
+
+    const member = await Member.findOne({
+      where: { organizationId: orgId },
+      include: [{ model: User, as: 'userAccount', where: { id: userId } }],
+    });
+    if (!member) return { repayments: [], debts: [], totalRepaid: 0, totalOutstanding: 0 };
+
+    const loans = await Loan.findAll({
+      where: { organizationId: orgId, memberId: member.id },
+      attributes: ['id', 'loanNumber', 'principalAmount', 'principalBalance', 'interestBalance', 'penaltiesBalance', 'status'],
+    });
+    const loanIds = loans.map((loan) => loan.id);
+    const repayments = loanIds.length === 0
+      ? []
+      : await LoanRepayment.findAll({
+          where: {
+            organizationId: orgId,
+            loanId: { [Op.in]: loanIds },
+            amountPaid: { [Op.gt]: 0 },
+          },
+          order: [['paymentDate', 'DESC']],
+        });
+    const loanById = new Map(loans.map((loan) => [loan.id, loan]));
+    const repaymentRows = repayments.map((repayment) => ({
+      id: repayment.id,
+      reference: repayment.reference,
+      loanNumber: loanById.get(repayment.loanId)?.loanNumber,
+      amountPaid: Number(repayment.amountPaid || 0),
+      principalPaid: Number(repayment.principalPaid || 0),
+      interestPaid: Number(repayment.interestPaid || 0),
+      penaltyPaid: Number(repayment.penaltyPaid || 0),
+      paymentMethod: repayment.paymentMethod || 'cash',
+      paymentDate: repayment.paymentDate || repayment.dueDate,
+      status: repayment.status,
+    }));
+    const debtRows = loans
+      .filter((loan) => ['disbursed', 'defaulted', 'restructured'].includes(String(loan.status || '').toLowerCase()))
+      .map((loan) => ({
+        id: loan.id,
+        loanNumber: loan.loanNumber,
+        principal: Number(loan.principalAmount || 0),
+        outstanding: Number(loan.principalBalance || 0)
+          + Number(loan.interestBalance || 0)
+          + Number(loan.penaltiesBalance || 0),
+        status: loan.status,
+      }))
+      .filter((loan) => loan.outstanding > 0);
+
+    return {
+      repayments: repaymentRows,
+      debts: debtRows,
+      totalRepaid: repaymentRows.reduce((total, repayment) => total + repayment.amountPaid, 0),
+      totalOutstanding: debtRows.reduce((total, loan) => total + loan.outstanding, 0),
+    };
   }
 
   async getSavingsGrowth(organizationId, months = 6, memberScope = null) {
