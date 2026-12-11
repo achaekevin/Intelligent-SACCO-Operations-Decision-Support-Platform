@@ -447,7 +447,10 @@ const LoanDetail = () => {
                 <div key={g.id} className="p-3 rounded-xl bg-[#FAF7F1] border flex justify-between">
                   <div>
                     <p className="font-bold">{g.guarantor?.firstName} {g.guarantor?.lastName}</p>
-                    <p className="text-[#746C64]">{g.guarantor?.memberNumber}</p>
+                    <p className="text-[#746C64]">
+                      {g.guarantor?.memberNumber}
+                      {g.respondedAt ? ` · Responded ${formatDate(g.respondedAt)}` : ' · Awaiting response'}
+                    </p>
                   </div>
                   <div className="text-right"><p className="font-bold">{formatKES(g.amountGuaranteed)}</p><Badge>{g.status}</Badge></div>
                 </div>

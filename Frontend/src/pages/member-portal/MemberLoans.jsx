@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useMemo } from 'react'
 import { toast } from 'react-toastify'
 import {
   Plus, Eye, Check, X, ShieldCheck, CheckCircle2, Clock,
-  AlertCircle, FileCheck2, Calculator, UploadCloud,
+  AlertCircle, FileCheck2, Calculator, UploadCloud, UserCheck, FileText, Trash2, Info,
 } from 'lucide-react'
 import api from '../../services/api'
 import PageHeader from '../../components/common/PageHeader'
@@ -21,6 +21,41 @@ import {
   validateKenyanKraPin,
   validateIdentityPair,
 } from '../../utils/kenyanIdentity'
+
+const DECLARATION_VERSION = 'SACCO-LOAN-DECL-v1'
+const DECLARATION_STATEMENTS = [
+  'I confirm that the information provided in this application is accurate and complete.',
+  'I authorize the SACCO to verify the information and supporting documents submitted.',
+  'I understand that submitting this application does not guarantee loan approval.',
+  'I agree to comply with the applicable SACCO loan terms and conditions if my application is approved.',
+]
+
+const DOC_UPLOAD_CATEGORIES = [
+  { type: 'IDENTITY_DOC', label: 'National ID Copy' },
+  { type: 'KRA_PIN', label: 'KRA PIN Certificate / Form' },
+  { type: 'PAYSLIP', label: 'Latest Payslip (Salaried Members — Optional)' },
+  { type: 'BANK_STATEMENT', label: 'Recent Bank Statement' },
+  { type: 'MPESA_STATEMENT', label: 'M-Pesa Statement' },
+  { type: 'BUSINESS_EVIDENCE', label: 'Business Income Evidence (Self-Employed)' },
+  { type: 'SUPPORTING_DOC', label: 'Other Supporting Document' },
+]
+
+const MAX_UPLOAD_BYTES = 5 * 1024 * 1024
+const ALLOWED_UPLOAD_EXT_RE = /\.(pdf|jpg|jpeg|png)$/i
+const ALLOWED_UPLOAD_MIMES = new Set(['application/pdf', 'image/jpeg', 'image/jpg', 'image/png'])
+
+const EMPTY_GUARANTOR_SLOT = () => ({
+  memberNumber: '',
+  amountGuaranteed: '',
+  verifying: false,
+  verified: null,
+  error: '',
+})
+
+const formatFileSize = (bytes = 0) => {
+  if (bytes >= 1024 * 1024) return `${(bytes / (1024 * 1024)).toFixed(2)} MB`
+  return `${Math.max(1, Math.round(bytes / 1024))} KB`
+}
 
 const buildMemberMilestones = (loan) => {
   const m = loan?.milestones || {}
@@ -139,7 +174,16 @@ const MemberLoans = () => {
     kraPin: '',
   })
   const [memberIdentity, setMemberIdentity] = useState({ nationalId: '', kraPin: '' })
-  const [fieldErrors, setFieldErrors] = useState({ nationalId: '', kraPin: '' })
+  const [memberContext, setMemberContext] = useState(null)
+  const [fieldErrors, setFieldErrors] = useState({ nationalId: '', kraPin: '', declaration: '' })
+  const [guarantor1, setGuarantor1] = useState(EMPTY_GUARANTOR_SLOT)
+  const [guarantor2, setGuarantor2] = useState(EMPTY_GUARANTOR_SLOT)
+  const [docCategory, setDocCategory] = useState('IDENTITY_DOC')
+  const [docCustomLabel, setDocCustomLabel] = useState('')
+  const [queuedDocs, setQueuedDocs] = useState([])
+  const [docQueueError, setDocQueueError] = useState('')
+  const [uploadProgress, setUploadProgress] = useState(null)
+  const [declarationAccepted, setDeclarationAccepted] = useState(false)
   const [submitting, setSubmitting] = useState(false)
   const [loadError, setLoadError] = useState(null)
   const idempotencyKeyRef = useRef(null)
@@ -148,11 +192,11 @@ const MemberLoans = () => {
     setLoading(true)
     setLoadError(null)
     try {
-      const [lRes, pRes, gRes, statsRes] = await Promise.all([
+      const [lRes, pRes, gRes, ctxRes] = await Promise.all([
         api.get('/api/v1/loans/my?limit=50'),
         api.get('/api/v1/loans/products'),
         api.get('/api/v1/loans/guarantors/my?limit=50'),
-        api.get('/api/v1/dashboard/member/stats').catch(() => ({ data: { data: null } })),
+        api.get('/api/v1/loans/member-context').catch(() => ({ data: { data: null } })),
       ])
       const loadedLoans = lRes.data?.data || []
       setMyLoans(loadedLoans)
@@ -162,16 +206,18 @@ const MemberLoans = () => {
       const prods = pRes.data?.data || []
       setProducts(prods)
 
-      const memberStats = statsRes.data?.data || {}
-      const profileId = memberStats.nationalId && validateKenyanNationalId(memberStats.nationalId).valid
-        ? normalizeKenyanNationalId(memberStats.nationalId)
+      const ctx = ctxRes.data?.data || null
+      setMemberContext(ctx)
+      const ctxSafe = ctx || {}
+      const profileId = ctxSafe.nationalId && validateKenyanNationalId(ctxSafe.nationalId).valid
+        ? normalizeKenyanNationalId(ctxSafe.nationalId)
         : ''
-      const profileKra = memberStats.kraPin && validateKenyanKraPin(memberStats.kraPin).valid
-        ? normalizeKenyanKraPin(memberStats.kraPin)
+      const profileKra = ctxSafe.kraPin && validateKenyanKraPin(ctxSafe.kraPin).valid
+        ? normalizeKenyanKraPin(ctxSafe.kraPin)
         : ''
       setMemberIdentity({
-        nationalId: memberStats.nationalId || '',
-        kraPin: memberStats.kraPin || '',
+        nationalId: ctxSafe.nationalId || '',
+        kraPin: ctxSafe.kraPin || '',
       })
 
       setForm((f) => ({
@@ -247,6 +293,95 @@ const MemberLoans = () => {
     return { valid: !idMsg && !kraMsg, idNormalized: idRes.normalized, kraNormalized: kraRes.normalized }
   }
 
+  const verifyGuarantorSlot = async (slotIndex) => {
+    const slot = slotIndex === 1 ? guarantor1 : guarantor2
+    const otherSlot = slotIndex === 1 ? guarantor2 : guarantor1
+    const setSlot = slotIndex === 1 ? setGuarantor1 : setGuarantor2
+    const num = String(slot.memberNumber || '').trim().toUpperCase()
+
+    if (!num) {
+      setSlot((prev) => ({ ...prev, verified: null, error: 'Enter a guarantor membership number first.' }))
+      return null
+    }
+    if (memberContext?.memberNumber && num === String(memberContext.memberNumber).trim().toUpperCase()) {
+      const msg = 'You cannot nominate yourself as your own guarantor.'
+      setSlot((prev) => ({ ...prev, verified: null, error: msg }))
+      return null
+    }
+    if (otherSlot.memberNumber && num === String(otherSlot.memberNumber).trim().toUpperCase()) {
+      const msg = 'Duplicate guarantor: select two different SACCO members.'
+      setSlot((prev) => ({ ...prev, verified: null, error: msg }))
+      return null
+    }
+
+    const activeSlotsCount = [guarantor1.memberNumber, guarantor2.memberNumber].filter((v) => String(v || '').trim()).length || 1
+    const defaultAmt = Math.max(1, Math.round((Number(form.principalAmount) || 0) / activeSlotsCount))
+    const checkAmount = Number(slot.amountGuaranteed) > 0 ? Number(slot.amountGuaranteed) : defaultAmt
+
+    setSlot((prev) => ({ ...prev, verifying: true, error: '' }))
+    try {
+      const res = await api.get('/api/v1/loans/guarantors/verify', {
+        params: { memberNumber: num, amount: checkAmount },
+      })
+      const data = res.data?.data || null
+      if (!data?.found || !data?.eligible) {
+        const reason = data?.reason || 'Guarantor could not be verified.'
+        setSlot((prev) => ({ ...prev, verifying: false, verified: data, error: reason }))
+        return data
+      }
+      setSlot((prev) => ({ ...prev, memberNumber: data.memberNumber, verifying: false, verified: data, error: '' }))
+      return data
+    } catch (err) {
+      const msg = formatErrorMessage(err, 'Failed to verify guarantor member number')
+      setSlot((prev) => ({ ...prev, verifying: false, verified: null, error: msg }))
+      return null
+    }
+  }
+
+  const handleQueueFiles = (fileList) => {
+    const files = Array.from(fileList || [])
+    if (files.length === 0) return
+    setDocQueueError('')
+
+    const selectedMeta = DOC_UPLOAD_CATEGORIES.find((c) => c.type === docCategory) || DOC_UPLOAD_CATEGORIES[0]
+    const nextItems = []
+    for (const file of files) {
+      if (file.size <= 0) {
+        setDocQueueError(`"${file.name}" appears empty or corrupt. Select a valid PDF, JPG, or PNG file.`)
+        continue
+      }
+      if (file.size > MAX_UPLOAD_BYTES) {
+        setDocQueueError(`"${file.name}" exceeds the 5 MB limit (${formatFileSize(file.size)}).`)
+        continue
+      }
+      if (!ALLOWED_UPLOAD_EXT_RE.test(file.name || '') || (file.type && !ALLOWED_UPLOAD_MIMES.has(file.type.toLowerCase()))) {
+        setDocQueueError(`"${file.name}" has an unsupported format. Only PDF, JPG, and PNG documents are allowed.`)
+        continue
+      }
+      const alreadyQueued = queuedDocs.some((q) => q.file.name === file.name && q.file.size === file.size)
+      if (alreadyQueued) continue
+      const labelToUse =
+        docCategory === 'SUPPORTING_DOC' && docCustomLabel.trim()
+          ? docCustomLabel.trim()
+          : selectedMeta.label
+      nextItems.push({
+        localId: `${Date.now()}-${Math.random().toString(16).slice(2)}`,
+        file,
+        documentType: docCategory,
+        documentLabel: labelToUse,
+      })
+    }
+
+    if (nextItems.length > 0) {
+      setQueuedDocs((prev) => [...prev, ...nextItems])
+      if (docCategory === 'SUPPORTING_DOC') setDocCustomLabel('')
+    }
+  }
+
+  const removeQueuedDoc = (localId) => {
+    setQueuedDocs((prev) => prev.filter((d) => d.localId !== localId))
+  }
+
   const submitApplication = async (e) => {
     e.preventDefault()
     if (submitting) return
@@ -277,7 +412,50 @@ const MemberLoans = () => {
       return
     }
 
+    const rawSlots = [
+      { idx: 1, slot: guarantor1 },
+      { idx: 2, slot: guarantor2 },
+    ].filter((entry) => String(entry.slot.memberNumber || '').trim() !== '')
+
+    if (rawSlots.length === 2) {
+      const n1 = rawSlots[0].slot.memberNumber.trim().toUpperCase()
+      const n2 = rawSlots[1].slot.memberNumber.trim().toUpperCase()
+      if (n1 === n2) {
+        setGuarantor2((prev) => ({ ...prev, error: 'Duplicate guarantor: select two different SACCO members.' }))
+        toast.error('First and second guarantors must be two different SACCO members.')
+        return
+      }
+    }
+
+    const guarantorsPayload = []
+    if (rawSlots.length > 0) {
+      const splitDefault = Math.round(amountNum / rawSlots.length)
+      for (const { idx, slot } of rawSlots) {
+        let verifiedResult = slot.verified
+        if (!verifiedResult || String(verifiedResult.memberNumber || '').toUpperCase() !== slot.memberNumber.trim().toUpperCase()) {
+          verifiedResult = await verifyGuarantorSlot(idx)
+        }
+        if (!verifiedResult?.found || !verifiedResult?.eligible) {
+          toast.error(verifiedResult?.reason || `Guarantor ${idx} must be an active eligible member before submitting.`)
+          return
+        }
+        const proposedAmt = Number(slot.amountGuaranteed) > 0 ? Number(slot.amountGuaranteed) : splitDefault
+        guarantorsPayload.push({
+          memberId: verifiedResult.id,
+          memberNumber: verifiedResult.memberNumber,
+          amountGuaranteed: proposedAmt,
+        })
+      }
+    }
+
+    if (!declarationAccepted) {
+      setFieldErrors((prev) => ({ ...prev, declaration: 'You must accept the applicant declaration before submitting.' }))
+      toast.error('Please read and accept the Applicant Declaration before submitting your loan application.')
+      return
+    }
+
     setSubmitting(true)
+    setUploadProgress(null)
     if (!idempotencyKeyRef.current) {
       idempotencyKeyRef.current = createIdempotencyKey('MEMLOAN')
     }
@@ -291,15 +469,57 @@ const MemberLoans = () => {
         kraPin: identityCheck.kraNormalized,
         disbursementMethod: 'account_credit',
         intakeChannel: 'MEMBER_PORTAL',
+        declarationAccepted: true,
+        declarationVersion: DECLARATION_VERSION,
+        ...(guarantorsPayload.length > 0 ? { guarantors: guarantorsPayload } : {}),
       }, {
         headers: {
           'Idempotency-Key': idempotencyKeyRef.current,
         },
       })
       idempotencyKeyRef.current = null
-      toast.success('Loan request submitted! Please upload your National ID card or KRA PIN form below to verify.')
-      setShowApply(false)
-      setFieldErrors({ nationalId: '', kraPin: '' })
+      const createdLoan = res.data?.data || null
+      const targetAppId = createdLoan?.applicationId || createdLoan?.id
+
+      const failedDocs = []
+      if (queuedDocs.length > 0 && targetAppId) {
+        for (let i = 0; i < queuedDocs.length; i += 1) {
+          const docItem = queuedDocs[i]
+          setUploadProgress({ current: i + 1, total: queuedDocs.length, fileName: docItem.file.name, percent: 0 })
+          try {
+            const fd = new window.FormData()
+            fd.append('file', docItem.file)
+            fd.append('documentType', docItem.documentType)
+            fd.append('documentLabel', docItem.documentLabel)
+            await api.post(`/api/v1/loans/${targetAppId}/documents`, fd, {
+              headers: { 'Content-Type': 'multipart/form-data' },
+              onUploadProgress: (evt) => {
+                if (evt.total) {
+                  const pct = Math.min(100, Math.round((evt.loaded * 100) / evt.total))
+                  setUploadProgress({ current: i + 1, total: queuedDocs.length, fileName: docItem.file.name, percent: pct })
+                }
+              },
+            })
+          } catch (docErr) {
+            failedDocs.push({ ...docItem, errorMessage: formatErrorMessage(docErr, 'Upload failed') })
+          }
+        }
+      }
+
+      if (failedDocs.length > 0) {
+        toast.warning(`Application submitted, but ${failedDocs.length} attachment(s) failed to upload. Re-upload below in the document checklist.`)
+        setQueuedDocs(failedDocs)
+      } else {
+        toast.success('Loan application submitted! Your guarantors and documents are now queued for confirmation and review.')
+        setShowApply(false)
+        setQueuedDocs([])
+      }
+
+      setUploadProgress(null)
+      setDeclarationAccepted(false)
+      setGuarantor1(EMPTY_GUARANTOR_SLOT())
+      setGuarantor2(EMPTY_GUARANTOR_SLOT())
+      setFieldErrors({ nationalId: '', kraPin: '', declaration: '' })
       setForm((prev) => ({
         ...prev,
         principalAmount: '',
@@ -307,7 +527,7 @@ const MemberLoans = () => {
         nationalId: identityCheck.idNormalized,
         kraPin: identityCheck.kraNormalized,
       }))
-      if (res.data?.data?.id) setSelectedLoanId(res.data.data.id)
+      if (createdLoan?.id) setSelectedLoanId(createdLoan.id)
       loadAll()
     } catch (err) {
       const parsed = parseApiError(err)
@@ -317,10 +537,13 @@ const MemberLoans = () => {
         setFieldErrors((prev) => ({ ...prev, kraPin: msg }))
       } else if (/national\s*id/i.test(msg)) {
         setFieldErrors((prev) => ({ ...prev, nationalId: msg }))
+      } else if (/declaration/i.test(msg)) {
+        setFieldErrors((prev) => ({ ...prev, declaration: msg }))
       }
       toast.error(msg)
     } finally {
       setSubmitting(false)
+      setUploadProgress(null)
     }
   }
 
@@ -366,6 +589,54 @@ const MemberLoans = () => {
       {showApply && (
         <Card title="Loan Application &amp; Instant Interest Calculator">
           <form onSubmit={submitApplication} className="space-y-5 text-sm">
+            {memberContext && (
+              <div className="p-4 rounded-xl bg-[#FAF7F1] dark:bg-ink-900/60 border border-[#E8E1D8] dark:border-ink-700 space-y-3">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <span className="text-xs font-bold text-[#493326] dark:text-[#D7BE9D] flex items-center gap-1.5 uppercase">
+                    <UserCheck size={14} /> Verified Member Profile &amp; Financial Standing (Read-Only)
+                  </span>
+                  <Badge>{memberContext.status || 'ACTIVE'}</Badge>
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                  <div>
+                    <p className="text-[#746C64]">Member Name</p>
+                    <p className="font-bold text-[#292521] dark:text-ivory">{memberContext.fullName || '—'}</p>
+                  </div>
+                  <div>
+                    <p className="text-[#746C64]">Member Number</p>
+                    <p className="font-mono font-bold text-[#493326] dark:text-[#D7BE9D]">{memberContext.memberNumber || '—'}</p>
+                  </div>
+                  <div>
+                    <p className="text-[#746C64]">Registered Phone</p>
+                    <p className="font-mono font-semibold text-[#292521] dark:text-ivory">{memberContext.phone || 'Not set'}</p>
+                  </div>
+                  <div>
+                    <p className="text-[#746C64]">National ID</p>
+                    <p className="font-mono font-semibold text-[#292521] dark:text-ivory">{memberContext.nationalId || 'Enter below'}</p>
+                  </div>
+                  <div>
+                    <p className="text-[#746C64]">Savings Balance</p>
+                    <p className="font-bold text-[#287A52] tabular-nums">{formatKES(memberContext.savingsBalance || 0)}</p>
+                  </div>
+                  <div>
+                    <p className="text-[#746C64]">Share Capital</p>
+                    <p className="font-bold text-[#493326] dark:text-[#D7BE9D] tabular-nums">{formatKES(memberContext.shareCapitalBalance || 0)}</p>
+                  </div>
+                  <div>
+                    <p className="text-[#746C64]">Outstanding Loans ({memberContext.activeLoansCount || 0})</p>
+                    <p className="font-bold text-[#B42318] tabular-nums">{formatKES(memberContext.outstandingLoanBalance || 0)}</p>
+                  </div>
+                  <div>
+                    <p className="text-[#746C64]">Total Repaid / Monthly Est.</p>
+                    <p className="font-bold text-[#292521] dark:text-ivory tabular-nums">
+                      {formatKES(memberContext.totalRepaid || 0)}
+                      {memberContext.existingMonthlyObligations > 0 ? ` · ${formatKES(memberContext.existingMonthlyObligations)}/mo` : ''}
+                    </p>
+                  </div>
+                </div>
+              </div>
+            )}
+
             <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
               <div>
                 <label className="text-xs font-bold text-[#746C64]">Loan Product</label>
@@ -581,11 +852,184 @@ const MemberLoans = () => {
               </div>
             </div>
 
-            <div className="p-3 rounded-xl bg-[#FAF7F1] border border-[#E8E1D8] text-xs flex items-start gap-2.5">
-              <UploadCloud size={16} className="text-[#493326] shrink-0 mt-0.5" />
-              <p className="text-[#493326]">
-                After clicking <strong>Submit Loan Application</strong>, simply upload your <strong>National ID card</strong> or <strong>KRA PIN form</strong> below and wait for document verification and final approval.
-              </p>
+            <div className="p-4 rounded-xl bg-white dark:bg-ink-900/60 border border-[#E8E1D8] dark:border-ink-700 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-bold text-[#493326] dark:text-[#D7BE9D] uppercase flex items-center gap-1.5">
+                  <ShieldCheck size={14} /> Guarantors (Optional Member Number Lookup &amp; Consent)
+                </p>
+                <span className="text-[11px] text-[#746C64]">
+                  Guarantors must accept via their Member Dashboard before approval
+                </span>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                {[
+                  { idx: 1, title: 'First Guarantor Member Number', slot: guarantor1, setSlot: setGuarantor1, placeholder: 'e.g. MBR-20260002' },
+                  { idx: 2, title: 'Second Guarantor Member Number', slot: guarantor2, setSlot: setGuarantor2, placeholder: 'e.g. MBR-20260003' },
+                ].map(({ idx, title, slot, setSlot, placeholder }) => (
+                  <div key={idx} className="p-3 rounded-xl bg-[#FAF7F1] dark:bg-ink-800/50 border border-[#E8E1D8] dark:border-ink-700 space-y-2">
+                    <label className="text-xs font-bold text-[#746C64]">{title}</label>
+                    <div className="flex gap-2">
+                      <input
+                        type="text"
+                        placeholder={placeholder}
+                        value={slot.memberNumber}
+                        onChange={(e) => {
+                          const val = e.target.value.toUpperCase()
+                          setSlot((prev) => ({ ...prev, memberNumber: val, verified: null, error: '' }))
+                        }}
+                        className="flex-1 px-3 py-2 border border-[#E8E1D8] rounded-xl bg-white text-xs font-mono uppercase"
+                      />
+                      <Button
+                        type="button"
+                        size="sm"
+                        variant="outline"
+                        loading={slot.verifying}
+                        onClick={() => verifyGuarantorSlot(idx)}
+                      >
+                        Verify
+                      </Button>
+                    </div>
+                    <div>
+                      <label className="text-[11px] text-[#746C64]">Proposed Guaranteed Amount (KES — Optional Split)</label>
+                      <input
+                        type="number"
+                        min="1"
+                        step="any"
+                        placeholder="Auto-splits loan principal if blank"
+                        value={slot.amountGuaranteed}
+                        onChange={(e) => setSlot((prev) => ({ ...prev, amountGuaranteed: e.target.value, verified: null, error: '' }))}
+                        className="w-full px-3 py-1.5 border border-[#E8E1D8] rounded-lg bg-white text-xs mt-1 tabular-nums"
+                      />
+                    </div>
+                    {slot.error && <p className="text-[11px] font-medium text-[#B42318]">{slot.error}</p>}
+                    {!slot.error && slot.verified?.found && (
+                      <div className="p-2 rounded-lg bg-white border border-[#E8E1D8] text-[11px] space-y-0.5">
+                        <div className="flex items-center justify-between gap-2">
+                          <span className="font-bold text-[#292521]">{slot.verified.fullName}</span>
+                          <Badge>{slot.verified.status}</Badge>
+                        </div>
+                        <p className={slot.verified.eligible ? 'text-[#287A52] font-medium' : 'text-[#B42318] font-medium'}>
+                          {slot.verified.reason}
+                        </p>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </div>
+
+            <div className="p-4 rounded-xl bg-white dark:bg-ink-900/60 border border-[#E8E1D8] dark:border-ink-700 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <p className="text-xs font-bold text-[#493326] dark:text-[#D7BE9D] uppercase flex items-center gap-1.5">
+                  <UploadCloud size={14} /> Supporting Documents (Attach Before Submitting — Max 5MB, PDF/JPG/PNG)
+                </p>
+                <span className="text-[11px] text-[#746C64]">
+                  Salaried: optional payslip · Self-employed: Business Income / M-Pesa statement
+                </span>
+              </div>
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 items-center">
+                <select
+                  value={docCategory}
+                  onChange={(e) => setDocCategory(e.target.value)}
+                  className="px-3 py-2 border border-[#E8E1D8] rounded-xl bg-white text-xs"
+                >
+                  {DOC_UPLOAD_CATEGORIES.map((c) => (
+                    <option key={c.type} value={c.type}>{c.label}</option>
+                  ))}
+                </select>
+                {docCategory === 'SUPPORTING_DOC' && (
+                  <input
+                    type="text"
+                    placeholder="Document title (e.g. Tenancy / Permit)"
+                    value={docCustomLabel}
+                    onChange={(e) => setDocCustomLabel(e.target.value)}
+                    className="px-3 py-2 border border-[#E8E1D8] rounded-xl bg-white text-xs"
+                  />
+                )}
+                <label className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-dashed border-[#79563F] bg-[#FAF7F1] text-[#493326] text-xs font-semibold cursor-pointer hover:bg-[#F1ECE4]">
+                  <Plus size={14} /> Select File(s)
+                  <input
+                    type="file"
+                    multiple
+                    accept=".pdf,.jpg,.jpeg,.png"
+                    className="hidden"
+                    onChange={(e) => {
+                      handleQueueFiles(e.target.files)
+                      e.target.value = ''
+                    }}
+                  />
+                </label>
+              </div>
+              {docQueueError && <p className="text-xs font-medium text-[#B42318]">{docQueueError}</p>}
+              {queuedDocs.length > 0 && (
+                <div className="space-y-1.5">
+                  {queuedDocs.map((qd) => (
+                    <div key={qd.localId} className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[#FAF7F1] border border-[#E8E1D8] text-xs">
+                      <div className="flex items-center gap-2 min-w-0">
+                        <FileText size={14} className="text-[#79563F] shrink-0" />
+                        <span className="font-semibold text-[#493326] shrink-0">{qd.documentLabel}:</span>
+                        <span className="truncate text-[#292521]">{qd.file.name}</span>
+                        <span className="text-[11px] text-[#746C64] shrink-0">({formatFileSize(qd.file.size)})</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => removeQueuedDoc(qd.localId)}
+                        className="text-[#B42318] hover:underline flex items-center gap-1 shrink-0"
+                        aria-label={`Remove ${qd.file.name}`}
+                      >
+                        <Trash2 size={13} /> Remove
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              )}
+              {uploadProgress && (
+                <div className="p-2.5 rounded-lg bg-[#EEF2F6] border border-[#CBD5E1] text-xs space-y-1">
+                  <div className="flex justify-between font-semibold text-[#292521]">
+                    <span>Uploading {uploadProgress.current} of {uploadProgress.total}: {uploadProgress.fileName}</span>
+                    <span>{uploadProgress.percent}%</span>
+                  </div>
+                  <div className="w-full h-1.5 bg-white rounded-full overflow-hidden">
+                    <div className="h-full bg-[#493326] transition-all" style={{ width: `${uploadProgress.percent}%` }} />
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {selectedProduct && (
+              <div className="p-3.5 rounded-xl bg-[#FAF7F1] border border-[#E8E1D8] text-xs space-y-1">
+                <p className="font-bold text-[#493326] flex items-center gap-1.5">
+                  <Info size={14} /> SACCO Loan Policy Reminder ({selectedProduct.name})
+                </p>
+                <p className="text-[#574E47]">
+                  {Number(selectedProduct.multiplierOfSavings || 0) > 0
+                    ? `Eligibility multiplier: up to ${selectedProduct.multiplierOfSavings}x active savings${memberContext ? ` (your current cap: ${formatKES((memberContext.savingsBalance || 0) * Number(selectedProduct.multiplierOfSavings))})` : ''}. `
+                    : 'Open-access smallholder/emergency tier (0x savings multiplier cap). '}
+                  Configured fees notice: {memberContext?.policies?.processingFeePercent ?? 1.5}% processing fee, {memberContext?.policies?.insuranceFeePercent ?? 0.5}% credit insurance levy, DTI policy ceiling {memberContext?.policies?.dtiCeilingPercent ?? 50}%, and {memberContext?.policies?.guarantorExposureMultiplier ?? 4}x guarantor exposure limit.
+                </p>
+              </div>
+            )}
+
+            <div className={`p-4 rounded-xl border text-xs space-y-2.5 ${fieldErrors.declaration ? 'bg-[#FEF3F2] border-[#B42318]' : 'bg-[#FAF7F1] border-[#D7BE9D]'}`}>
+              <p className="font-bold text-[#493326] uppercase">Applicant Declaration &amp; Consent ({DECLARATION_VERSION})</p>
+              <ul className="list-disc pl-5 space-y-1 text-[#292521]">
+                {DECLARATION_STATEMENTS.map((stmt) => (
+                  <li key={stmt}>{stmt}</li>
+                ))}
+              </ul>
+              <label className="flex items-start gap-2.5 pt-1 cursor-pointer select-none font-semibold text-[#292521]">
+                <input
+                  type="checkbox"
+                  checked={declarationAccepted}
+                  onChange={(e) => {
+                    setDeclarationAccepted(e.target.checked)
+                    if (e.target.checked) setFieldErrors((prev) => ({ ...prev, declaration: '' }))
+                  }}
+                  className="mt-0.5 rounded border-[#79563F] text-[#493326] focus:ring-[#493326]"
+                />
+                <span>I have read and agree to all four declarations above before submitting this application. *</span>
+              </label>
+              {fieldErrors.declaration && <p className="text-xs font-semibold text-[#B42318]">{fieldErrors.declaration}</p>}
             </div>
 
             <div className="flex justify-end">
@@ -694,6 +1138,35 @@ const MemberLoans = () => {
                 </div>
               )}
 
+              {(trackedLoan.guarantors || []).length > 0 && (
+                <div className="mb-4 p-3 rounded-xl bg-[#FAF7F1] dark:bg-ink-900/60 border border-[#E8E1D8] dark:border-ink-700 text-xs space-y-2">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <span className="font-bold text-[#493326] dark:text-[#D7BE9D] flex items-center gap-1.5">
+                      <ShieldCheck size={14} /> Nominated Guarantors &amp; Consent Status
+                    </span>
+                    <span className="text-[11px] font-semibold text-[#746C64]">
+                      Accepted: {trackedLoan.guarantorSummary?.accepted ?? 0} / {trackedLoan.guarantors.length}
+                    </span>
+                  </div>
+                  <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
+                    {trackedLoan.guarantors.map((g) => (
+                      <div key={g.id} className="p-2.5 rounded-lg bg-white dark:bg-ink-800 border border-[#E8E1D8] dark:border-ink-700 flex items-center justify-between gap-2">
+                        <div>
+                          <p className="font-bold text-[#292521] dark:text-ivory">
+                            {g.guarantor?.firstName} {g.guarantor?.lastName} ({g.guarantor?.memberNumber})
+                          </p>
+                          <p className="text-[11px] text-[#746C64]">
+                            Cover: {formatKES(g.amountGuaranteed)}
+                            {g.respondedAt ? ` · Responded ${formatDate(g.respondedAt)}` : ' · Awaiting member response'}
+                          </p>
+                        </div>
+                        <Badge>{g.status}</Badge>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               <div className="grid grid-cols-1 md:grid-cols-4 gap-3">
                 {tracker.steps.map((st, idx) => (
                   <div
@@ -784,7 +1257,10 @@ const MemberLoans = () => {
                   <p className="font-bold">
                     Borrower: {g.loan?.member?.firstName} {g.loan?.member?.lastName} ({g.loan?.loanNumber})
                   </p>
-                  <p className="text-[#746C64]">Guaranteed Amount: {formatKES(g.amountGuaranteed)}</p>
+                  <p className="text-[#746C64]">
+                    Guaranteed Amount: {formatKES(g.amountGuaranteed)}
+                    {g.respondedAt ? ` · Responded ${formatDate(g.respondedAt)}` : ''}
+                  </p>
                 </div>
                 <div className="flex items-center gap-2">
                   <Badge>{g.status}</Badge>
