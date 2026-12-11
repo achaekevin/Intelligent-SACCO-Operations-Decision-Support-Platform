@@ -1,15 +1,17 @@
 import { useForm } from 'react-hook-form'
 import { yupResolver } from '@hookform/resolvers/yup'
 import * as yup from 'yup'
-import axios from 'axios'
+import { useState } from 'react'
+import { useSelector } from 'react-redux'
 import { toast } from 'react-toastify'
-import { Lock, KeyRound, CheckCircle, ArrowLeft } from 'lucide-react'
+import { Lock, KeyRound, ArrowLeft } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
+import api from '../../services/api'
 import PageHeader from '../../components/common/PageHeader'
 import { FormField, TextInput } from '../../components/forms/FormField'
 import Button from '../../components/common/Button'
-
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1'
+import InlineErrorAlert from '../../components/errors/InlineErrorAlert'
+import { applyServerValidationErrors, formatErrorMessage, parseApiError } from '../../utils/apiError'
 
 const schema = yup.object({
   currentPassword: yup.string().required('Current password is required'),
@@ -22,14 +24,19 @@ const schema = yup.object({
 
 const ChangePassword = () => {
   const navigate = useNavigate()
+  const { user } = useSelector((state) => state.auth)
+  const isMember = (user?.role || '').toLowerCase() === 'member'
+  const [submitError, setSubmitError] = useState(null)
   const {
     register,
     handleSubmit,
+    setError,
     reset,
     formState: { errors, isSubmitting },
   } = useForm({ resolver: yupResolver(schema) })
 
   const onSubmit = async (data) => {
+    setSubmitError(null)
     try {
       const token = localStorage.getItem('accessToken')
       if (!token) {
@@ -38,21 +45,18 @@ const ChangePassword = () => {
         return
       }
 
-      await axios.post(
-        `${API_URL}/auth/change-password`,
-        {
-          currentPassword: data.currentPassword,
-          newPassword: data.newPassword,
-        },
-        { headers: { Authorization: `Bearer ${token}` } }
-      )
+      await api.post('/api/v1/auth/change-password', {
+        currentPassword: data.currentPassword,
+        newPassword: data.newPassword,
+      })
 
       toast.success('Your password has been changed successfully!')
       reset()
     } catch (error) {
-      console.error('Password change error:', error)
-      const msg = error.response?.data?.message || 'Failed to update password. Please check your current password.'
-      toast.error(msg)
+      const parsed = parseApiError(error)
+      applyServerValidationErrors(parsed, setError)
+      setSubmitError(parsed)
+      toast.error(formatErrorMessage(parsed, 'Failed to update password. Please check your current password.'))
     }
   }
 
@@ -65,12 +69,14 @@ const ChangePassword = () => {
           <Button
             variant="ghost"
             icon={ArrowLeft}
-            onClick={() => navigate('/profile')}
+            onClick={() => navigate(isMember ? '/portal/profile' : '/profile')}
           >
             Back to Profile
           </Button>
         }
       />
+
+      {submitError && <InlineErrorAlert error={submitError} />}
 
       <div className="bg-white dark:bg-ink-800 rounded-2xl p-6 shadow-card border border-[#E8E1D8] dark:border-ink-700 max-w-md mx-auto sm:mx-0">
         <div className="flex items-center gap-3 mb-6 p-3 bg-[#FAF7F1] dark:bg-bronze-950/40 rounded-xl border border-[#D7BE9D] dark:border-bronze-900/50">

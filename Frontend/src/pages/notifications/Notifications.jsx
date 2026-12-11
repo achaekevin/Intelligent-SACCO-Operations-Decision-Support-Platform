@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback } from 'react'
 import { 
   Bell, Check, CheckCheck, Trash2, Mail, MessageSquare, 
   CreditCard, Users, TrendingUp, AlertCircle, Filter, X
@@ -9,6 +9,8 @@ import Button from '../../components/common/Button'
 import Badge from '../../components/common/Badge'
 import { toast } from 'react-toastify'
 import api from '../../services/api'
+import InlineErrorAlert from '../../components/errors/InlineErrorAlert'
+import { formatErrorMessage, parseApiError } from '../../utils/apiError'
 import { formatDistanceToNow } from 'date-fns'
 
 const Notifications = () => {
@@ -21,6 +23,9 @@ const Notifications = () => {
     byChannel: {}
   })
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState(null)
+  const [busyId, setBusyId] = useState(null)
+  const [markingAll, setMarkingAll] = useState(false)
   const [filter, setFilter] = useState({
     isRead: 'all',
     type: 'all',
@@ -29,15 +34,11 @@ const Notifications = () => {
   const [page, setPage] = useState(1)
   const [totalPages, setTotalPages] = useState(1)
 
-  useEffect(() => {
-    fetchNotifications()
-    fetchStats()
-  }, [filter, page])
-
-  const fetchNotifications = async () => {
+  const fetchNotifications = useCallback(async () => {
+    setLoadError(null)
     try {
       setLoading(true)
-      const params = new URLSearchParams()
+      const params = new window.URLSearchParams()
       params.append('page', page)
       params.append('limit', 20)
       
@@ -53,56 +54,73 @@ const Notifications = () => {
 
       const response = await api.get(`/api/v1/notifications?${params.toString()}`)
       setNotifications(response.data.data || [])
-      setTotalPages(Math.ceil(response.data.total / 20))
+      setTotalPages(Math.max(1, Math.ceil((response.data.total || 0) / 20)))
     } catch (error) {
-      toast.error('Failed to fetch notifications')
-      console.error(error)
+      const parsed = parseApiError(error)
+      setLoadError(parsed)
+      toast.error(formatErrorMessage(parsed, 'Failed to fetch notifications'))
     } finally {
       setLoading(false)
     }
-  }
+  }, [filter.channel, filter.isRead, filter.type, page])
 
-  const fetchStats = async () => {
+  const fetchStats = useCallback(async () => {
     try {
       const response = await api.get('/api/v1/notifications/stats')
-      setStats(response.data.data)
-    } catch (error) {
-      console.error('Failed to fetch stats:', error)
+      if (response.data?.data) setStats(response.data.data)
+    } catch {
+      // Primary list surface reports connection/API failures via loadError
     }
-  }
+  }, [])
+
+  useEffect(() => {
+    fetchNotifications()
+    fetchStats()
+  }, [fetchNotifications, fetchStats])
 
   const handleMarkAsRead = async (id) => {
+    if (busyId) return
+    setBusyId(id)
     try {
       await api.patch(`/api/v1/notifications/${id}/read`)
       toast.success('Marked as read')
       fetchNotifications()
       fetchStats()
     } catch (error) {
-      toast.error('Failed to mark as read')
+      toast.error(formatErrorMessage(error, 'Failed to mark notification as read'))
+    } finally {
+      setBusyId(null)
     }
   }
 
   const handleMarkAllRead = async () => {
+    if (markingAll) return
+    setMarkingAll(true)
     try {
       await api.patch('/api/v1/notifications/read-all')
       toast.success('All notifications marked as read')
       fetchNotifications()
       fetchStats()
     } catch (error) {
-      toast.error('Failed to mark all as read')
+      toast.error(formatErrorMessage(error, 'Failed to mark all notifications as read'))
+    } finally {
+      setMarkingAll(false)
     }
   }
 
   const handleDelete = async (id) => {
-    if (!confirm('Delete this notification?')) return
-    
+    if (busyId) return
+    if (!window.confirm('Delete this notification?')) return
+    setBusyId(id)
     try {
       await api.delete(`/api/v1/notifications/${id}`)
       toast.success('Notification deleted')
       fetchNotifications()
       fetchStats()
     } catch (error) {
-      toast.error('Failed to delete notification')
+      toast.error(formatErrorMessage(error, 'Failed to delete notification'))
+    } finally {
+      setBusyId(null)
     }
   }
 
@@ -151,6 +169,7 @@ const Notifications = () => {
       />
 
       {/* Stats Cards */}
+      {loadError && <div className="mb-4"><InlineErrorAlert error={loadError} onRetry={fetchNotifications} /></div>}
       <div className="grid grid-cols-1 md:grid-cols-4 gap-6 mb-6">
         <Card>
           <div className="flex items-center justify-between">
@@ -299,7 +318,7 @@ const Notifications = () => {
           <div className="text-center py-12">
             <Bell className="w-16 h-16 text-[#D7BE9D] mx-auto mb-4" />
             <h3 className="text-lg font-medium text-[#292521] mb-2">No notifications</h3>
-            <p className="text-[#746C64]">You're all caught up!</p>
+            <p className="text-[#746C64]">You&apos;re all caught up!</p>
           </div>
         </Card>
       ) : (

@@ -14,6 +14,7 @@ import { updateProfile, updateProfileState } from '../../redux/slices/authSlice'
 import { ROLE_LABELS } from '../../constants/roles'
 import { initials } from '../../utils/format'
 import api from '../../services/api'
+import { formatErrorMessage, parseApiError } from '../../utils/apiError'
 
 const schema = yup.object({
   name: yup.string().required('Name is required'),
@@ -112,17 +113,20 @@ const Profile = () => {
         phone: data.phone,
       }
 
-      try {
-        if ((user?.role || '').toLowerCase() === 'member') {
-          const axios = (await import('axios')).default
-          const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1'
-          await axios.put(`${API_URL}/members/me/profile`, { phone: data.phone }, {
-            headers: { Authorization: `Bearer ${localStorage.getItem('accessToken')}` },
-          })
+      if ((user?.role || '').toLowerCase() === 'member') {
+        try {
+          await api.put('/api/v1/members/me/profile', { phone: data.phone })
           dispatch(updateProfileState(updatePayload))
-        } else {
-          await dispatch(updateProfile(updatePayload))
+          toast.success('Profile updated successfully!')
+        } catch (memberErr) {
+          const parsed = parseApiError(memberErr)
+          toast.error(formatErrorMessage(parsed, 'Failed to update contact details'))
         }
+        return
+      }
+
+      try {
+        await dispatch(updateProfile(updatePayload))
       } catch {
         dispatch(updateProfileState(updatePayload))
       }
@@ -143,7 +147,7 @@ const Profile = () => {
           <Button
             variant="outline"
             icon={KeyRound}
-            onClick={() => navigate('/profile/change-password')}
+            onClick={() => navigate((user?.role || '').toLowerCase() === 'member' ? '/portal/change-password' : '/profile/change-password')}
           >
             Change Login Password
           </Button>
