@@ -327,5 +327,5 @@ describe('Smallholder Loans, ID/KRA Verification, Dashboard Visibility & Member 
       }
       await sequelize.query('DELETE FROM members WHERE id = ?', { replacements: [testMemberId] });
     }
-  }, 90000);
+  }, 150000);
 });

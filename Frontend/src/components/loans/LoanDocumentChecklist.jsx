@@ -324,7 +324,6 @@ const LoanDocumentChecklist = ({ loanId, canReview = false, canUpload = true, on
           <div className="flex flex-col sm:flex-row gap-2 items-stretch sm:items-center">
             <input
               type="text"
-              placeholder="Document title (e.g. KRA PIN Form, M-Pesa Statement, Business Permit)"
               value={customLabel}
               onChange={(e) => setCustomLabel(e.target.value)}
               className="flex-1 px-3 py-2 border border-[#E8E1D8] dark:border-ink-600 rounded-xl bg-white dark:bg-ink-900"

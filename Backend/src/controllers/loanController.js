@@ -30,6 +30,17 @@ class LoanController {
     } catch (err) { next(err); }
   }
 
+  async getMemberContextById(req, res, next) {
+    try {
+      const targetMemberId = String(req.params.memberId || '').trim();
+      if (!/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(targetMemberId)) {
+        throw new AppError('Valid member ID is required.', 400);
+      }
+      const context = await loanService.getMemberLoanContext(targetMemberId, req.user.organizationId);
+      return successResponse(res, { data: context });
+    } catch (err) { next(err); }
+  }
+
   async verifyGuarantorCandidate(req, res, next) {
     try {
       const borrowerMemberId =

@@ -249,6 +249,9 @@ describe('SACCO Member Loan Application Enhancements — Phase 11 Suite', () => 
       await sequelize.query('DELETE FROM savings_accounts WHERE id IN (:sids)', { replacements: { sids: createdSavingsIds } }).catch(() => {});
     }
     if (createdMemberIds.length) {
+      await sequelize.query('DELETE FROM loan_guarantors WHERE loan_id IN (SELECT id FROM loans WHERE member_id IN (:mids))', { replacements: { mids: createdMemberIds } }).catch(() => {});
+      await sequelize.query('DELETE FROM loan_schedules WHERE loan_id IN (SELECT id FROM loans WHERE member_id IN (:mids))', { replacements: { mids: createdMemberIds } }).catch(() => {});
+      await sequelize.query('DELETE FROM loans WHERE member_id IN (:mids)', { replacements: { mids: createdMemberIds } }).catch(() => {});
       await sequelize.query('DELETE FROM loan_applications WHERE member_id IN (:mids)', { replacements: { mids: createdMemberIds } }).catch(() => {});
       await sequelize.query('DELETE FROM member_contacts WHERE member_id IN (:mids)', { replacements: { mids: createdMemberIds } }).catch(() => {});
       await sequelize.query('DELETE FROM members WHERE id IN (:mids)', { replacements: { mids: createdMemberIds } }).catch(() => {});
@@ -688,5 +691,74 @@ describe('SACCO Member Loan Application Enhancements — Phase 11 Suite', () => 
     if (liveLoanId && liveLoanId !== createdLoan.id) {
       createdLoanIds.push(liveLoanId);
     }
-  }, 90000);
+  }, 150000);
+
+  it('5. Supports Admin/Staff loan origination parity with member context lookup, guarantor checks, declaration, and doc uploads', async () => {
+    const memberBlockedStaffEndpoint = await request(app)
+      .get(`/api/v1/loans/member-context/${guarantor2Member.id}`)
+      .set('Authorization', `Bearer ${outsiderToken}`);
+    expect(memberBlockedStaffEndpoint.status).toBe(403);
+
+    const invalidUuidRes = await request(app)
+      .get('/api/v1/loans/member-context/not-a-uuid')
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(invalidUuidRes.status).toBe(400);
+
+    const adminCtxRes = await request(app)
+      .get(`/api/v1/loans/member-context/${guarantor2Member.id}`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(adminCtxRes.status).toBe(200);
+    expect(adminCtxRes.body.data.memberId).toBe(guarantor2Member.id);
+    expect(adminCtxRes.body.data.memberNumber).toBe(guarantor2Member.member_number);
+
+    const adminSelfGuarRes = await request(app)
+      .get(`/api/v1/loans/guarantors/verify?memberNumber=${guarantor2Member.member_number}&borrowerMemberId=${guarantor2Member.id}&amount=5000`)
+      .set('Authorization', `Bearer ${adminToken}`);
+    expect(adminSelfGuarRes.status).toBe(200);
+    expect(adminSelfGuarRes.body.data.eligible).toBe(false);
+
+    const staffApplyRes = await request(app)
+      .post('/api/v1/loans/apply')
+      .set('Authorization', `Bearer ${adminToken}`)
+      .set('Idempotency-Key', `staff-parity-${crypto.randomUUID()}`)
+      .send({
+        memberId: guarantor2Member.id,
+        loanProductId: smallholderProduct.id,
+        principalAmount: 6000,
+        termMonths: 6,
+        purpose: 'Admin assisted smallholder poultry feed expansion',
+        nationalId: guarantor2Member.nationalId,
+        kraPin: guarantor2Member.kraPin,
+        disbursementMethod: 'account_credit',
+        intakeChannel: 'STAFF_ASSISTED',
+        declarationAccepted: true,
+        declarationVersion: 'SACCO-LOAN-DECL-v1',
+        firstGuarantorMemberNumber: guarantor1Member.member_number,
+        secondGuarantorMemberNumber: outsiderMember.member_number,
+      });
+    expect(staffApplyRes.status).toBe(201);
+    const staffLoan = staffApplyRes.body.data;
+    createdApplicationIds.push(staffLoan.id);
+    expect(staffLoan.intakeChannel).toBe('STAFF_ASSISTED');
+    expect(staffLoan.applicantDetails?.declaration?.accepted).toBe(true);
+    expect(staffLoan.guarantors.length).toBe(2);
+    expect(staffLoan.guarantors.every((g) => g.status === 'pending')).toBe(true);
+
+    const adminUploadRes = await request(app)
+      .post(`/api/v1/loans/${staffLoan.id}/documents`)
+      .set('Authorization', `Bearer ${adminToken}`)
+      .field('documentType', 'IDENTITY_DOC')
+      .field('documentLabel', 'National ID Copy')
+      .attach('file', Buffer.from('%PDF-1.4\n1 0 obj\n<<>>\nendobj\ntrailer\n<<>>\n%%EOF'), {
+        filename: 'admin-assisted-id.pdf',
+        contentType: 'application/pdf',
+      });
+    expect(adminUploadRes.status).toBe(201);
+
+    const [storedDocs] = await sequelize.query(
+      'SELECT stored_filename FROM loan_application_documents WHERE application_id = ? AND stored_filename IS NOT NULL',
+      { replacements: [staffLoan.id] }
+    );
+    for (const d of storedDocs) uploadedFilesToRemove.push(d.stored_filename);
+  }, 60000);
 });

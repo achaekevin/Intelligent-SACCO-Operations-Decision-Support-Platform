@@ -66,8 +66,9 @@ const applicants   = [ROLES.SACCO_ADMIN, ROLES.MANAGER, ROLES.LOAN_OFFICER, ROLE
  *   description: Full loan lifecycle management with maker-checker controls
  */
 
-router.get('/products',          loanController.getProducts);
-router.get('/member-context',    authorize(ROLES.MEMBER), loanController.getMemberContext);
+router.get('/products',                   loanController.getProducts);
+router.get('/member-context',             authorize(ROLES.MEMBER), loanController.getMemberContext);
+router.get('/member-context/:memberId',   authorize(...loanOfficers), loanController.getMemberContextById);
 router.get('/my',                validate(loanListQuerySchema, 'query'), loanController.getMyLoans);
 router.get('/guarantors/verify', validate(verifyGuarantorQuerySchema, 'query'), loanController.verifyGuarantorCandidate);
 router.get('/guarantors/my',     validate(guarantorListQuerySchema, 'query'), loanController.getMyGuarantorRequests);
