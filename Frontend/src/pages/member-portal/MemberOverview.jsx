@@ -1,4 +1,4 @@
-import { useState, useEffect } from 'react'
+import { useState, useEffect, useCallback, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { toast } from 'react-toastify'
 import { ResponsiveContainer, AreaChart, Area, XAxis, YAxis, CartesianGrid, Tooltip } from 'recharts'
@@ -12,15 +12,35 @@ import { SkeletonCard } from '../../components/loaders/Skeleton'
 import InlineErrorAlert from '../../components/errors/InlineErrorAlert'
 import ErrorBoundary from '../../components/errors/ErrorBoundary'
 import { useAuth } from '../../hooks/useAuth'
+import { MEMBER_NAV_ITEMS } from '../../constants/nav'
 import { formatKES, formatDate } from '../../utils/format'
 import { formatErrorMessage, parseApiError } from '../../utils/apiError'
+
+const FEATURE_DESCRIPTIONS = {
+  '/portal/savings': 'View savings and share capital balances',
+  '/portal/loans': 'Apply for loans, calculate interest & upload ID/KRA',
+  '/portal/products': 'Explore savings products, loans & annual dividends',
+  '/portal/transactions': 'Inspect full deposits, withdrawals & repayments history',
+  '/portal/statements': 'Generate and download official PDF statements',
+  '/portal/support': 'Submit support tickets, disputes & track resolutions',
+  '/portal/notifications': 'Review account alerts, SMS and email updates',
+  '/portal/profile': 'Manage contact details, password & 2FA protection',
+  '/portal/standing-orders': 'Schedule recurring transfers from savings accounts',
+}
+
+const MEMBER_QUICK_FEATURES = MEMBER_NAV_ITEMS.filter((item) => item.path !== '/portal')
 
 const MemberOverview = () => {
   const { user } = useAuth()
   const navigate = useNavigate()
-  const [loading, setLoading] = useState(true)
+  const fetchSeqRef = useRef(0)
+  const [loadingStats, setLoadingStats] = useState(true)
+  const [loadingRepayments, setLoadingRepayments] = useState(true)
+  const [loadingTransactions, setLoadingTransactions] = useState(true)
   const [loadError, setLoadError] = useState(null)
   const [partialError, setPartialError] = useState(null)
+  const [repaymentsError, setRepaymentsError] = useState(null)
+  const [txError, setTxError] = useState(null)
   const [stats, setStats] = useState(null)
   const [transactions, setTransactions] = useState([])
   const [repaymentSummary, setRepaymentSummary] = useState({ repayments: [], debts: [], totalRepaid: 0, totalOutstanding: 0 })
@@ -28,46 +48,92 @@ const MemberOverview = () => {
   const [savingsGrowth, setSavingsGrowth] = useState([])
   const [announcements, setAnnouncements] = useState([])
 
-  useEffect(() => {
-    fetchMemberDashboard()
-  }, [])
-
-  const fetchMemberDashboard = async () => {
-    setLoading(true)
+  const fetchMemberDashboard = useCallback(() => {
+    const seq = ++fetchSeqRef.current
+    setLoadingStats(true)
+    setLoadingRepayments(true)
+    setLoadingTransactions(true)
     setLoadError(null)
     setPartialError(null)
-    try {
-      let secondaryError = null
-      const [statsRes, txRes, loansRes, repaymentsRes, savingsRes, annRes] = await Promise.all([
-        api.get('/api/v1/dashboard/member/stats'),
-        api.get('/api/v1/dashboard/member/transactions?limit=5'),
-        api.get('/api/v1/loans/my?limit=10').catch((err) => {
-          secondaryError = secondaryError || parseApiError(err)
-          return { data: { data: [] } }
-        }),
-        api.get('/api/v1/dashboard/member/repayments'),
-        api.get('/api/v1/dashboard/charts/savings-growth?months=6'),
-        api.get('/api/v1/operations/announcements').catch((err) => {
-          secondaryError = secondaryError || parseApiError(err)
-          return { data: { data: [] } }
-        }),
-      ])
+    setRepaymentsError(null)
+    setTxError(null)
 
-      setStats(statsRes.data.data)
-      setTransactions(txRes.data.data || [])
-      setMyLoans(loansRes.data?.data || [])
-      setRepaymentSummary(repaymentsRes.data?.data || { repayments: [], debts: [], totalRepaid: 0, totalOutstanding: 0 })
-      setSavingsGrowth(savingsRes.data.data || [])
-      setAnnouncements(annRes.data?.data || [])
-      if (secondaryError) setPartialError(secondaryError)
-    } catch (error) {
-      const parsed = parseApiError(error)
-      setLoadError(parsed)
-      toast.error(formatErrorMessage(parsed, 'Failed to load dashboard data'), { toastId: 'member-dash-err' })
-    } finally {
-      setLoading(false)
+    const isStale = () => fetchSeqRef.current !== seq
+
+    api.get('/api/v1/dashboard/member/stats')
+      .then((res) => {
+        if (isStale()) return
+        setStats(res.data?.data || null)
+      })
+      .catch((error) => {
+        if (isStale()) return
+        const parsed = parseApiError(error)
+        setLoadError(parsed)
+        toast.error(formatErrorMessage(parsed, 'Failed to load dashboard summary'), { toastId: 'member-dash-err' })
+      })
+      .finally(() => {
+        if (!isStale()) setLoadingStats(false)
+      })
+
+    api.get('/api/v1/dashboard/member/repayments')
+      .then((res) => {
+        if (isStale()) return
+        setRepaymentSummary(res.data?.data || { repayments: [], debts: [], totalRepaid: 0, totalOutstanding: 0 })
+      })
+      .catch((err) => {
+        if (isStale()) return
+        const parsed = parseApiError(err)
+        setRepaymentsError(parsed)
+        setPartialError((prev) => prev || parsed)
+      })
+      .finally(() => {
+        if (!isStale()) setLoadingRepayments(false)
+      })
+
+    api.get('/api/v1/dashboard/member/transactions?limit=5')
+      .then((res) => {
+        if (isStale()) return
+        setTransactions(res.data?.data || [])
+      })
+      .catch((err) => {
+        if (isStale()) return
+        const parsed = parseApiError(err)
+        setTxError(parsed)
+        setPartialError((prev) => prev || parsed)
+      })
+      .finally(() => {
+        if (!isStale()) setLoadingTransactions(false)
+      })
+
+    api.get('/api/v1/loans/my?limit=10')
+      .then((res) => {
+        if (!isStale()) setMyLoans(res.data?.data || [])
+      })
+      .catch((err) => {
+        if (!isStale()) setPartialError((prev) => prev || parseApiError(err))
+      })
+
+    api.get('/api/v1/dashboard/charts/savings-growth?months=6')
+      .then((res) => {
+        if (!isStale()) setSavingsGrowth(res.data?.data || [])
+      })
+      .catch(() => {})
+
+    api.get('/api/v1/operations/announcements')
+      .then((res) => {
+        if (!isStale()) setAnnouncements(res.data?.data || [])
+      })
+      .catch((err) => {
+        if (!isStale()) setPartialError((prev) => prev || parseApiError(err))
+      })
+  }, [])
+
+  useEffect(() => {
+    fetchMemberDashboard()
+    return () => {
+      fetchSeqRef.current += 1
     }
-  }
+  }, [fetchMemberDashboard])
 
   const txCols = [
     { key: 'reference', label: 'Ref' },
@@ -115,7 +181,7 @@ const MemberOverview = () => {
       </div>
 
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        {loading ? (
+        {loadingStats ? (
           Array.from({ length: 4 }).map((_, i) => <SkeletonCard key={i} />)
         ) : stats ? (
           <>
@@ -149,7 +215,7 @@ const MemberOverview = () => {
             />
           </>
         ) : (
-          <div className="col-span-4">
+          <div className="col-span-2 lg:col-span-4">
             <InlineErrorAlert
               error={loadError}
               message="Failed to load your account statistics."
@@ -159,7 +225,44 @@ const MemberOverview = () => {
         )}
       </div>
 
-      {!loading && stats?.memberSince && (
+      <section className="space-y-3" aria-labelledby="member-services-heading">
+        <div className="flex items-center justify-between gap-2">
+          <h2 id="member-services-heading" className="text-base font-bold text-[#493326] dark:text-[#D7BE9D]">
+            Member Self-Service Features
+          </h2>
+          <span className="text-xs text-[#746C64] dark:text-ink-300">
+            Select any service to open
+          </span>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          {MEMBER_QUICK_FEATURES.map((item) => {
+            const Icon = item.icon
+            return (
+              <button
+                key={item.path}
+                type="button"
+                onClick={() => navigate(item.path)}
+                className="group flex items-start gap-3 p-4 rounded-2xl bg-white dark:bg-ink-800 border border-[#E8E1D8] dark:border-ink-700 shadow-card hover:shadow-card-hover hover:border-[#79563F] dark:hover:border-[#D7BE9D] text-left transition-all"
+              >
+                <div className="w-10 h-10 rounded-xl bg-[#FAF7F1] dark:bg-ink-900 border border-[#E8E1D8] dark:border-ink-700 flex items-center justify-center shrink-0 text-[#493326] dark:text-[#D7BE9D] group-hover:bg-[#493326] group-hover:text-white transition-colors">
+                  <Icon size={18} />
+                </div>
+                <div className="min-w-0 flex-1">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-sm font-bold text-[#292521] dark:text-ivory truncate">{item.label}</span>
+                    <ArrowRight size={14} className="text-[#79563F] dark:text-[#D7BE9D] shrink-0 group-hover:translate-x-0.5 transition-transform" />
+                  </div>
+                  <p className="text-xs text-[#746C64] dark:text-ink-300 mt-0.5 line-clamp-2">
+                    {FEATURE_DESCRIPTIONS[item.path] || `Open ${item.label}`}
+                  </p>
+                </div>
+              </button>
+            )
+          })}
+        </div>
+      </section>
+
+      {!loadingStats && stats?.memberSince && (
         <div className="p-4 bg-[#FAF7F1] dark:bg-ink-800 rounded-lg border border-[#E8E1D8] dark:border-ink-700">
           <div className="flex items-center gap-2 text-[#493326] dark:text-[#D7BE9D]">
             <Calendar size={18} />
@@ -170,15 +273,15 @@ const MemberOverview = () => {
         </div>
       )}
 
-      {!loading && partialError && !loadError && (
+      {partialError && !loadError && (
         <InlineErrorAlert
           error={partialError}
-          message="Some secondary dashboard sections (loans or announcements) could not be loaded."
+          message="Some secondary dashboard sections could not be loaded."
           onRetry={fetchMemberDashboard}
         />
       )}
 
-      {!loading && !loadError && (
+      {!loadingRepayments && !repaymentsError && (
         <section className="space-y-4" aria-labelledby="repayment-summary-heading">
           <div className="flex items-center gap-2">
             <ReceiptText size={18} className="text-[#493326] dark:text-[#D7BE9D]" />
@@ -213,7 +316,7 @@ const MemberOverview = () => {
         </section>
       )}
 
-      {!loading && myLoans.length > 0 && (
+      {myLoans.length > 0 && (
         <div className="bg-white dark:bg-ink-800 rounded-2xl p-5 border border-[#E8E1D8] dark:border-ink-700 shadow-card space-y-3">
           <div className="flex items-center justify-between gap-2">
             <h3 className="text-sm font-bold text-[#493326] dark:text-[#D7BE9D] flex items-center gap-2">
@@ -285,7 +388,7 @@ const MemberOverview = () => {
         </div>
       )}
 
-      {!loading && announcements.length > 0 && (
+      {announcements.length > 0 && (
         <div className="bg-white dark:bg-ink-800 rounded-2xl p-5 border border-[#E8E1D8] dark:border-ink-700 shadow-card space-y-2">
           <h3 className="text-sm font-bold text-[#493326] dark:text-[#D7BE9D] flex items-center gap-2">
             <Megaphone size={16} /> SACCO Announcements
@@ -299,7 +402,7 @@ const MemberOverview = () => {
         </div>
       )}
 
-      {!loading && !loadError && savingsGrowth.length > 0 && (
+      {savingsGrowth.length > 0 && (
         <ErrorBoundary scope="route" homeTo="/portal">
           <ChartCard title="Your Savings Growth" subtitle="Last 6 months (KES millions)" height={240}>
             <ResponsiveContainer>
@@ -321,14 +424,14 @@ const MemberOverview = () => {
         </ErrorBoundary>
       )}
 
-      {!loading && !loadError && transactions.length > 0 && (
+      {!loadingTransactions && !txError && transactions.length > 0 && (
         <div>
           <h3 className="font-semibold text-[#292521] dark:text-ivory mb-3">Recent Transactions</h3>
           <DataTable columns={txCols} data={transactions} title="my-transactions" exportable={false} pageSize={5} />
         </div>
       )}
 
-      {!loading && !loadError && transactions.length === 0 && (
+      {!loadingTransactions && !txError && transactions.length === 0 && (
         <div className="text-center py-8 text-[#746C64] dark:text-ink-300">
           No transactions yet
         </div>
