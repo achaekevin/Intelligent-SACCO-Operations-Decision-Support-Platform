@@ -39,10 +39,18 @@ const Dashboard = () => {
   const [savingsGrowth, setSavingsGrowth] = useState([])
   const [memberGrowth, setMemberGrowth] = useState([])
   const [loanQueue, setLoanQueue] = useState([])
+  const [loanQueueError, setLoanQueueError] = useState(null)
   const [loanViewTab, setLoanViewTab] = useState('actionable')
+  const [loanSearch, setLoanSearch] = useState('')
   const [reviewLoan, setReviewLoan] = useState(null)
   const [rejectModalLoan, setRejectModalLoan] = useState(null)
   const [rejectReason, setRejectReason] = useState('')
+  const [disburseModalLoan, setDisburseModalLoan] = useState(null)
+  const [disburseForm, setDisburseForm] = useState({
+    disbursementMethod: 'account_credit',
+    disbursementReference: '',
+    notes: '',
+  })
   const [loanBusyId, setLoanBusyId] = useState(null)
 
   const normalizedRole = user?.role?.toLowerCase() || ''
@@ -74,22 +82,28 @@ const Dashboard = () => {
   const fetchDashboardData = async () => {
     setLoading(true)
     setLoadError(null)
+    setLoanQueueError(null)
     try {
       const [statsRes, txRes, savingsRes, membersRes, loansRes] = await Promise.all([
         api.get('/api/v1/dashboard/admin/stats'),
         api.get('/api/v1/dashboard/admin/transactions?limit=6').catch(() => ({ data: { data: [] } })),
         api.get('/api/v1/dashboard/charts/savings-growth?months=6').catch(() => ({ data: { data: [] } })),
         api.get('/api/v1/dashboard/charts/member-growth?months=6').catch(() => ({ data: { data: [] } })),
-        api.get('/api/v1/loans?limit=30').catch(() => ({ data: { data: [] } })),
+        api.get('/api/v1/loans?limit=100').catch((loanErr) => ({ __loanError: parseApiError(loanErr), data: { data: [] } })),
       ])
 
       setStats(statsRes.data?.data || null)
       setTransactions(txRes.data?.data || [])
       setSavingsGrowth(savingsRes.data?.data || [])
       setMemberGrowth(membersRes.data?.data || [])
-      const allLoans = loansRes.data?.data || []
-      setLoanQueue(allLoans)
-      setReviewLoan((prev) => (prev ? allLoans.find((item) => item.id === prev.id) || prev : null))
+      if (loansRes?.__loanError) {
+        setLoanQueueError(loansRes.__loanError)
+        setLoanQueue([])
+      } else {
+        const allLoans = loansRes.data?.data || []
+        setLoanQueue(allLoans)
+        setReviewLoan((prev) => (prev ? allLoans.find((item) => item.id === prev.id) || prev : null))
+      }
     } catch (error) {
       const parsed = parseApiError(error)
       setLoadError(parsed)
@@ -174,15 +188,28 @@ const Dashboard = () => {
     }
   }
 
-  const handleDisburseLoan = async (loan) => {
-    const targetId = loan.applicationId || loan.id
-    setLoanBusyId(loan.id)
+  const openDisburseModal = (loan) => {
+    setDisburseModalLoan(loan)
+    setDisburseForm({
+      disbursementMethod: 'account_credit',
+      disbursementReference: `DISB-${Date.now().toString().slice(-6)}`,
+      notes: '',
+    })
+  }
+
+  const handleDisburseLoan = async (e) => {
+    if (e?.preventDefault) e.preventDefault()
+    const targetLoan = disburseModalLoan
+    if (!targetLoan) return
+    const targetId = targetLoan.applicationId || targetLoan.id
+    setLoanBusyId(targetLoan.id)
     try {
       await api.patch(
         `/api/v1/loans/${targetId}/disburse`,
         {
-          disbursementMethod: 'account_credit',
-          disbursementReference: `DISB-${Date.now()}`,
+          disbursementMethod: disburseForm.disbursementMethod || 'account_credit',
+          disbursementReference: disburseForm.disbursementReference?.trim() || `DISB-${Date.now()}`,
+          notes: disburseForm.notes?.trim() || undefined,
         },
         {
           headers: {
@@ -190,7 +217,8 @@ const Dashboard = () => {
           },
         }
       )
-      toast.success(`Loan ${loan.loanNumber} disbursed to member.`)
+      toast.success(`Loan ${targetLoan.loanNumber} disbursed to member.`)
+      setDisburseModalLoan(null)
       setReviewLoan(null)
       await fetchDashboardData()
     } catch (err) {
@@ -231,7 +259,66 @@ const Dashboard = () => {
       <PageHeader
         title={`Welcome back, ${user?.firstName || 'there'}`}
         subtitle="Monitor system-wide member balances, lending activity, and daily postings."
+        actions={
+          <div className="flex flex-wrap gap-2">
+            <Button
+              size="sm"
+              variant="outline"
+              icon={ShieldCheck}
+              onClick={() => navigate('/enterprise/approvals')}
+            >
+              Approvals Desk
+            </Button>
+            <Button
+              size="sm"
+              icon={HandCoins}
+              onClick={() => navigate('/loans')}
+            >
+              Manage Member Loans
+            </Button>
+          </div>
+        }
       />
+
+      {!loading && (() => {
+        const pendingApprovalCount = loanQueue.filter((l) => ['pending', 'under_review'].includes(l.status)).length
+        const approvedCount = loanQueue.filter((l) => l.status === 'approved').length
+        if (pendingApprovalCount === 0 && approvedCount === 0) return null
+        return (
+          <div className="p-4 rounded-2xl border border-[#D7BE9D] bg-[#FAF7F1] dark:bg-ink-800 dark:border-ink-700 flex flex-wrap items-center justify-between gap-3">
+            <div className="flex items-center gap-3">
+              <div className="w-9 h-9 rounded-xl bg-[#493326] text-white flex items-center justify-center shrink-0">
+                <HandCoins size={18} />
+              </div>
+              <div className="text-xs sm:text-sm">
+                <p className="font-bold text-[#292521] dark:text-ivory">
+                  Member Loan Action Required:{' '}
+                  {pendingApprovalCount > 0 ? `${pendingApprovalCount} awaiting approval` : ''}
+                  {pendingApprovalCount > 0 && approvedCount > 0 ? ' · ' : ''}
+                  {approvedCount > 0 ? `${approvedCount} approved awaiting verification / disbursement` : ''}
+                </p>
+                <p className="text-xs text-[#746C64] dark:text-ink-300">
+                  Approve, reject with reasons, verify uploaded ID / KRA documents, or release approved loans directly below.
+                </p>
+              </div>
+            </div>
+            <div className="flex items-center gap-2">
+              <Button
+                size="sm"
+                onClick={() => {
+                  setLoanViewTab(pendingApprovalCount > 0 ? 'pending' : 'approved')
+                  document.getElementById('admin-loan-control')?.scrollIntoView({ behavior: 'smooth' })
+                }}
+              >
+                {pendingApprovalCount > 0 ? 'Approve Member Loans' : 'Review Approved Loans'}
+              </Button>
+              <Button size="sm" variant="outline" onClick={() => navigate('/loans')}>
+                Open Full Queue
+              </Button>
+            </div>
+          </div>
+        )
+      })()}
 
       {loadError && <InlineErrorAlert error={loadError} onRetry={fetchDashboardData} />}
 
@@ -343,86 +430,57 @@ const Dashboard = () => {
         )}
       </div>
 
-      {!loading && savingsGrowth.length > 0 && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-4 mb-4">
-          <ChartCard title="Savings Growth" subtitle="Total savings vs. share capital (KES millions)">
-            <ResponsiveContainer width="100%" height={300}>
-              <AreaChart data={savingsGrowth}>
-                <defs>
-                  <linearGradient id="savingsGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#493326" stopOpacity={0.28} />
-                    <stop offset="100%" stopColor="#493326" stopOpacity={0} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E8E1D8" />
-                <XAxis dataKey="month" tick={{ fontSize: 10, fill: '#746C64' }} axisLine={false} tickLine={false} />
-                <YAxis tick={{ fontSize: 10, fill: '#746C64' }} axisLine={false} tickLine={false} />
-                <Tooltip contentStyle={{ fontSize: 12, borderColor: '#E8E1D8', backgroundColor: '#FFFFFF', color: '#292521' }} />
-                <Area type="monotone" dataKey="savings" name="Savings" stroke="#493326" strokeWidth={2} fill="url(#savingsGrad)" />
-                <Line type="monotone" dataKey="shareCapital" name="Share Capital" stroke="#79563F" strokeWidth={2} dot={false} />
-                <Legend wrapperStyle={{ fontSize: 11 }} />
-              </AreaChart>
-            </ResponsiveContainer>
-          </ChartCard>
-
-          <ChartCard title="Member Growth" subtitle="Cumulative registered members">
-            <ResponsiveContainer width="100%" height={300}>
-              <AreaChart data={memberGrowth}>
-                <defs>
-                  <linearGradient id="memberGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#79563F" stopOpacity={0.28} />
-                    <stop offset="100%" stopColor="#79563F" stopOpacity={0} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E8E1D8" />
-                <XAxis dataKey="month" tick={{ fontSize: 10, fill: '#746C64' }} axisLine={false} tickLine={false} />
-                <YAxis tick={{ fontSize: 10, fill: '#746C64' }} axisLine={false} tickLine={false} />
-                <Tooltip contentStyle={{ fontSize: 12, borderColor: '#E8E1D8', backgroundColor: '#FFFFFF', color: '#292521' }} />
-                <Area type="monotone" dataKey="members" stroke="#79563F" strokeWidth={2} fill="url(#memberGrad)" />
-              </AreaChart>
-            </ResponsiveContainer>
-          </ChartCard>
-        </div>
-      )}
-
       {!loading && (() => {
-        const visibleLoans = loanViewTab === 'actionable'
-          ? loanQueue.filter((l) => ['pending', 'under_review', 'approved'].includes(l.status))
-          : loanQueue
+        const searchLower = loanSearch.trim().toLowerCase()
+        const matchTab = (l) => {
+          if (loanViewTab === 'actionable') return ['pending', 'under_review', 'approved'].includes(l.status)
+          if (loanViewTab === 'pending') return ['pending', 'under_review'].includes(l.status)
+          if (loanViewTab === 'approved') return l.status === 'approved'
+          if (loanViewTab === 'disbursed') return ['disbursed', 'restructured', 'completed', 'defaulted'].includes(l.status)
+          if (loanViewTab === 'rejected') return l.status === 'rejected'
+          return true
+        }
+        const matchSearch = (l) => {
+          if (!searchLower) return true
+          const hay = [
+            l.loanNumber,
+            l.member?.firstName,
+            l.member?.lastName,
+            l.member?.memberNumber,
+            l.nationalId,
+            l.kraPin,
+            l.product?.name,
+          ].filter(Boolean).join(' ').toLowerCase()
+          return hay.includes(searchLower)
+        }
+        const visibleLoans = loanQueue.filter((l) => matchTab(l) && matchSearch(l))
+        const tabs = [
+          { key: 'actionable', label: `Action Queue (${loanQueue.filter((l) => ['pending', 'under_review', 'approved'].includes(l.status)).length})` },
+          { key: 'pending', label: `Pending Approval (${loanQueue.filter((l) => ['pending', 'under_review'].includes(l.status)).length})` },
+          { key: 'approved', label: `Approved (${loanQueue.filter((l) => l.status === 'approved').length})` },
+          { key: 'disbursed', label: `Disbursed (${loanQueue.filter((l) => ['disbursed', 'restructured', 'completed', 'defaulted'].includes(l.status)).length})` },
+          { key: 'rejected', label: `Rejected (${loanQueue.filter((l) => l.status === 'rejected').length})` },
+          { key: 'all', label: `All Loans (${loanQueue.length})` },
+        ]
         return (
-        <div className="bg-white dark:bg-ink-800 rounded-2xl border border-[#E8E1D8] dark:border-ink-700 shadow-card p-5 space-y-4">
-          <div className="flex flex-wrap items-center justify-between gap-2 border-b border-[#E8E1D8] dark:border-ink-700 pb-3">
+        <div id="admin-loan-control" className="bg-white dark:bg-ink-800 rounded-2xl border border-[#E8E1D8] dark:border-ink-700 shadow-card p-5 space-y-4">
+          <div className="flex flex-wrap items-center justify-between gap-3 border-b border-[#E8E1D8] dark:border-ink-700 pb-3">
             <div>
               <h3 className="font-semibold text-ink-800 dark:text-ink-50 text-sm sm:text-base">
-                Loan Applications &amp; Uploaded ID / KRA Documents
+                Member Loan Control Center — Approve, Reject, Verify ID/KRA &amp; Disburse
               </h3>
               <p className="text-xs text-[#746C64] dark:text-ink-300">
-                View uploaded ID cards and KRA PIN forms directly below, approve or decline requests, and release verified loans.
+                Inspect declared Kenyan National ID, KRA PIN, uploaded documents, approve or decline applications, and release verified loans.
               </p>
             </div>
             <div className="flex items-center gap-2 flex-wrap">
-              <button
-                type="button"
-                onClick={() => setLoanViewTab('actionable')}
-                className={`px-3 py-1 rounded-lg text-xs font-semibold border ${
-                  loanViewTab === 'actionable'
-                    ? 'bg-[#493326] text-white border-[#493326]'
-                    : 'bg-white dark:bg-ink-900 text-[#493326] dark:text-[#D7BE9D] border-[#E8E1D8]'
-                }`}
-              >
-                Action Queue ({loanQueue.filter((l) => ['pending', 'under_review', 'approved'].includes(l.status)).length})
-              </button>
-              <button
-                type="button"
-                onClick={() => setLoanViewTab('all')}
-                className={`px-3 py-1 rounded-lg text-xs font-semibold border ${
-                  loanViewTab === 'all'
-                    ? 'bg-[#493326] text-white border-[#493326]'
-                    : 'bg-white dark:bg-ink-900 text-[#493326] dark:text-[#D7BE9D] border-[#E8E1D8]'
-                }`}
-              >
-                All Loans ({loanQueue.length})
-              </button>
+              <input
+                type="search"
+                value={loanSearch}
+                onChange={(e) => setLoanSearch(e.target.value)}
+                placeholder="Search loan #, member, ID, or KRA..."
+                className="px-3 py-1.5 rounded-lg border border-[#E8E1D8] dark:border-ink-600 bg-[#FAF7F1] dark:bg-ink-900 text-xs text-[#292521] dark:text-ivory outline-none focus:ring-2 focus:ring-[#79563F] w-56"
+              />
               <button
                 type="button"
                 onClick={() => navigate('/loans')}
@@ -433,9 +491,28 @@ const Dashboard = () => {
             </div>
           </div>
 
+          <div className="flex flex-wrap gap-1.5">
+            {tabs.map((tabItem) => (
+              <button
+                key={tabItem.key}
+                type="button"
+                onClick={() => setLoanViewTab(tabItem.key)}
+                className={`px-3 py-1 rounded-lg text-xs font-semibold border transition-colors ${
+                  loanViewTab === tabItem.key
+                    ? 'bg-[#493326] text-white border-[#493326]'
+                    : 'bg-white dark:bg-ink-900 text-[#493326] dark:text-[#D7BE9D] border-[#E8E1D8] hover:bg-[#FAF7F1]'
+                }`}
+              >
+                {tabItem.label}
+              </button>
+            ))}
+          </div>
+
+          {loanQueueError && <InlineErrorAlert error={loanQueueError} onRetry={fetchDashboardData} />}
+
           {visibleLoans.length === 0 ? (
             <p className="text-xs text-[#746C64] dark:text-ink-300 py-3">
-              No loan applications in this view right now.
+              No loan applications match this filter right now.
             </p>
           ) : (
             <div className="overflow-x-auto">
@@ -443,16 +520,16 @@ const Dashboard = () => {
                 <thead>
                   <tr className="border-b bg-[#FAF7F1] dark:bg-ink-900/50 text-xs uppercase text-[#746C64] dark:text-ink-300">
                     <th className="p-3">Reference</th>
-                    <th className="p-3">Applicant</th>
+                    <th className="p-3">Applicant &amp; Identity</th>
                     <th className="p-3">Product &amp; Purpose</th>
                     <th className="p-3 text-right">Amount / Total</th>
-                    <th className="p-3">Uploaded Documents (Click to View)</th>
+                    <th className="p-3">Uploaded Documents</th>
                     <th className="p-3">Status</th>
                     <th className="p-3">Admin Actions</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-[#E8E1D8] dark:divide-ink-700">
-                  {visibleLoans.slice(0, 12).map((loan) => {
+                  {visibleLoans.slice(0, 25).map((loan) => {
                     const uploadedDocs = loan.uploadedDocuments || loan.milestones?.documentSummary?.uploadedDocuments || []
                     const busy = loanBusyId === loan.id
                     const hasVerifiedDocs = Boolean(loan.detailsVerified) || uploadedDocs.some((d) => d.status === 'COMPLETE')
@@ -518,20 +595,13 @@ const Dashboard = () => {
                         <td className="p-3"><Badge>{loan.status}</Badge></td>
                         <td className="p-3">
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <button
-                              type="button"
-                              onClick={() => setReviewLoan(loan)}
-                              className="px-2 py-1 rounded-lg border border-[#E8E1D8] bg-white hover:bg-[#FAF7F1] text-[#493326] text-xs font-semibold flex items-center gap-1"
-                            >
-                              <Eye size={13} /> Review Docs
-                            </button>
                             {['pending', 'under_review'].includes(loan.status) && (
                               <button
                                 type="button"
                                 disabled={busy}
                                 onClick={() => handleApproveLoan(loan)}
                                 title="Approve Application"
-                                className="px-2 py-1 rounded-lg bg-[#287A52] hover:bg-[#1f6241] disabled:opacity-50 text-white text-xs font-semibold flex items-center gap-1"
+                                className="px-2.5 py-1 rounded-lg bg-[#287A52] hover:bg-[#1f6241] disabled:opacity-50 text-white text-xs font-semibold flex items-center gap-1"
                               >
                                 <Check size={13} /> Approve
                               </button>
@@ -541,10 +611,10 @@ const Dashboard = () => {
                                 type="button"
                                 disabled={busy}
                                 onClick={() => { setRejectModalLoan(loan); setRejectReason('') }}
-                                title="Disapprove Application"
-                                className="px-2 py-1 rounded-lg bg-[#B42318] hover:bg-[#911b12] disabled:opacity-50 text-white text-xs font-semibold flex items-center gap-1"
+                                title="Decline / Reject Application"
+                                className="px-2.5 py-1 rounded-lg bg-[#B42318] hover:bg-[#911b12] disabled:opacity-50 text-white text-xs font-semibold flex items-center gap-1"
                               >
-                                <X size={13} /> Decline
+                                <X size={13} /> Reject
                               </button>
                             )}
                             {['pending', 'under_review', 'approved'].includes(loan.status) && uploadedDocs.length > 0 && !hasVerifiedDocs && (
@@ -552,7 +622,7 @@ const Dashboard = () => {
                                 type="button"
                                 disabled={busy}
                                 onClick={() => handleVerifyLoanDetails(loan)}
-                                className="px-2 py-1 rounded-lg bg-[#79563F] hover:bg-[#614432] disabled:opacity-50 text-white text-xs font-semibold flex items-center gap-1"
+                                className="px-2.5 py-1 rounded-lg bg-[#79563F] hover:bg-[#614432] disabled:opacity-50 text-white text-xs font-semibold flex items-center gap-1"
                               >
                                 <ShieldCheck size={13} /> Verify Docs
                               </button>
@@ -561,12 +631,26 @@ const Dashboard = () => {
                               <button
                                 type="button"
                                 disabled={busy}
-                                onClick={() => handleDisburseLoan(loan)}
-                                className="px-2 py-1 rounded-lg bg-[#493326] hover:bg-[#3A271C] disabled:opacity-50 text-white text-xs font-semibold flex items-center gap-1"
+                                onClick={() => openDisburseModal(loan)}
+                                className="px-2.5 py-1 rounded-lg bg-[#493326] hover:bg-[#3A271C] disabled:opacity-50 text-white text-xs font-semibold flex items-center gap-1"
                               >
                                 <Banknote size={13} /> Disburse
                               </button>
                             )}
+                            <button
+                              type="button"
+                              onClick={() => setReviewLoan(loan)}
+                              className="px-2 py-1 rounded-lg border border-[#E8E1D8] bg-white hover:bg-[#FAF7F1] text-[#493326] text-xs font-semibold flex items-center gap-1"
+                            >
+                              <Eye size={13} /> Docs
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => navigate(`/loans/${loan.id}`)}
+                              className="px-2 py-1 rounded-lg border border-[#E8E1D8] bg-[#FAF7F1] hover:border-[#79563F] text-[#493326] text-xs font-semibold"
+                            >
+                              Open
+                            </button>
                           </div>
                         </td>
                       </tr>
@@ -579,6 +663,48 @@ const Dashboard = () => {
         </div>
         )
       })()}
+
+      {!loading && savingsGrowth.length > 0 && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-4 mb-4">
+          <ChartCard title="Savings Growth" subtitle="Total savings vs. share capital (KES millions)">
+            <ResponsiveContainer width="100%" height={300}>
+              <AreaChart data={savingsGrowth}>
+                <defs>
+                  <linearGradient id="savingsGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#493326" stopOpacity={0.28} />
+                    <stop offset="100%" stopColor="#493326" stopOpacity={0} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E8E1D8" />
+                <XAxis dataKey="month" tick={{ fontSize: 10, fill: '#746C64' }} axisLine={false} tickLine={false} />
+                <YAxis tick={{ fontSize: 10, fill: '#746C64' }} axisLine={false} tickLine={false} />
+                <Tooltip contentStyle={{ fontSize: 12, borderColor: '#E8E1D8', backgroundColor: '#FFFFFF', color: '#292521' }} />
+                <Area type="monotone" dataKey="savings" name="Savings" stroke="#493326" strokeWidth={2} fill="url(#savingsGrad)" />
+                <Line type="monotone" dataKey="shareCapital" name="Share Capital" stroke="#79563F" strokeWidth={2} dot={false} />
+                <Legend wrapperStyle={{ fontSize: 11 }} />
+              </AreaChart>
+            </ResponsiveContainer>
+          </ChartCard>
+
+          <ChartCard title="Member Growth" subtitle="Cumulative registered members">
+            <ResponsiveContainer width="100%" height={300}>
+              <AreaChart data={memberGrowth}>
+                <defs>
+                  <linearGradient id="memberGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#79563F" stopOpacity={0.28} />
+                    <stop offset="100%" stopColor="#79563F" stopOpacity={0} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E8E1D8" />
+                <XAxis dataKey="month" tick={{ fontSize: 10, fill: '#746C64' }} axisLine={false} tickLine={false} />
+                <YAxis tick={{ fontSize: 10, fill: '#746C64' }} axisLine={false} tickLine={false} />
+                <Tooltip contentStyle={{ fontSize: 12, borderColor: '#E8E1D8', backgroundColor: '#FFFFFF', color: '#292521' }} />
+                <Area type="monotone" dataKey="members" stroke="#79563F" strokeWidth={2} fill="url(#memberGrad)" />
+              </AreaChart>
+            </ResponsiveContainer>
+          </ChartCard>
+        </div>
+      )}
 
       {!loading && transactions.length > 0 && (
         <div className="mt-4 overflow-x-auto">
@@ -616,7 +742,7 @@ const Dashboard = () => {
                 </Button>
               )}
               {reviewLoan.status === 'approved' && reviewLoan.detailsVerified && (
-                <Button icon={Banknote} loading={loanBusyId === reviewLoan.id} onClick={() => handleDisburseLoan(reviewLoan)}>
+                <Button icon={Banknote} loading={loanBusyId === reviewLoan.id} onClick={() => openDisburseModal(reviewLoan)}>
                   Disburse Loan
                 </Button>
               )}
@@ -692,6 +818,60 @@ const Dashboard = () => {
           <div className="flex justify-end gap-2">
             <Button type="button" variant="outline" onClick={() => setRejectModalLoan(null)}>Cancel</Button>
             <Button type="submit" loading={loanBusyId === rejectModalLoan?.id}>Confirm Decline</Button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        open={!!disburseModalLoan}
+        onClose={() => setDisburseModalLoan(null)}
+        title={`Disburse Approved Loan ${disburseModalLoan?.loanNumber || ''}`}
+      >
+        <form onSubmit={handleDisburseLoan} className="space-y-4 text-sm">
+          <div className="p-3 rounded-xl bg-[#FAF7F1] border border-[#E8E1D8] text-xs space-y-1">
+            <p className="font-bold text-[#292521]">
+              {disburseModalLoan?.member?.firstName} {disburseModalLoan?.member?.lastName} ({disburseModalLoan?.member?.memberNumber})
+            </p>
+            <p className="text-[#746C64]">
+              Amount: <strong>{formatKES(disburseModalLoan?.principalAmount || 0)}</strong> · Term: {disburseModalLoan?.termMonths} months
+            </p>
+          </div>
+          <div>
+            <label className="text-xs font-bold text-[#746C64]">Disbursement Method</label>
+            <select
+              value={disburseForm.disbursementMethod}
+              onChange={(e) => setDisburseForm((f) => ({ ...f, disbursementMethod: e.target.value }))}
+              className="w-full px-3 py-2 border border-[#E8E1D8] rounded-xl text-xs mt-1 bg-white"
+            >
+              <option value="account_credit">Member Savings Account Credit</option>
+              <option value="mpesa">M-Pesa B2C Payout</option>
+              <option value="bank_transfer">Bank Transfer / EFT</option>
+              <option value="cash">SACCO Counter Cash</option>
+            </select>
+          </div>
+          <div>
+            <label className="text-xs font-bold text-[#746C64]">Disbursement Reference</label>
+            <input
+              type="text"
+              value={disburseForm.disbursementReference}
+              onChange={(e) => setDisburseForm((f) => ({ ...f, disbursementReference: e.target.value }))}
+              placeholder="e.g. DISB-20261211"
+              className="w-full px-3 py-2 border border-[#E8E1D8] rounded-xl text-xs mt-1 font-mono"
+            />
+          </div>
+          <div>
+            <label className="text-xs font-bold text-[#746C64]">Optional Notes</label>
+            <textarea
+              rows={2}
+              value={disburseForm.notes}
+              onChange={(e) => setDisburseForm((f) => ({ ...f, notes: e.target.value }))}
+              placeholder="Optional disbursement remarks..."
+              className="w-full px-3 py-2 border border-[#E8E1D8] rounded-xl text-xs mt-1"
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setDisburseModalLoan(null)}>Cancel</Button>
+            <Button type="submit" icon={Banknote} loading={loanBusyId === disburseModalLoan?.id}>Confirm Disbursement</Button>
           </div>
         </form>
       </Modal>

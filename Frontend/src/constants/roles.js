@@ -106,6 +106,21 @@ export const isMemberRole = (role) =>
 export const isStaffRole = (role) =>
   STAFF_ROLES.map((r) => r.toLowerCase()).includes(String(role || '').toLowerCase())
 
+export const canApproveLoans = (role) =>
+  [...ADMIN_ROLE_VARIANTS, ...MANAGER_ROLE_VARIANTS]
+    .map((r) => r.toLowerCase())
+    .includes(String(role || '').toLowerCase())
+
+export const canAppraiseLoans = (role) =>
+  [...ADMIN_ROLE_VARIANTS, ...MANAGER_ROLE_VARIANTS, ...LOAN_OFFICER_ROLE_VARIANTS]
+    .map((r) => r.toLowerCase())
+    .includes(String(role || '').toLowerCase())
+
+export const canDisburseLoans = (role) =>
+  [...ADMIN_ROLE_VARIANTS, ...ACCOUNTANT_ROLE_VARIANTS]
+    .map((r) => r.toLowerCase())
+    .includes(String(role || '').toLowerCase())
+
 export const getDefaultHomeRoute = (role) => {
   if (isMemberRole(role)) return '/portal'
   if (isStaffRole(role)) return '/dashboard'

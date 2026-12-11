@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { toast } from 'react-toastify';
-import { CheckCircle2, XCircle, RotateCcw, ShieldAlert } from 'lucide-react';
+import { CheckCircle2, XCircle, RotateCcw, ShieldAlert, ExternalLink } from 'lucide-react';
 import { formatKES, formatDateTime } from '../../utils/format';
 import InlineErrorAlert from '../../components/errors/InlineErrorAlert';
 import { formatErrorMessage, parseApiError } from '../../utils/apiError';
@@ -19,6 +20,7 @@ const CATEGORIES = [
 ];
 
 export default function CentralApprovalPage() {
+  const navigate = useNavigate();
   const [approvals, setApprovals] = useState([]);
   const [activeTab, setActiveTab] = useState('ALL');
   const [statusFilter, setStatusFilter] = useState('PENDING');
@@ -173,6 +175,47 @@ export default function CentralApprovalPage() {
                   <span className="text-[#746C64] dark:text-ink-300">Decision Status:</span>
                   <span className="font-semibold text-[#292521] dark:text-ivory">{selectedItem.decision}</span>
                 </div>
+                {(() => {
+                  let meta = {};
+                  try {
+                    meta = typeof selectedItem.metadata === 'string'
+                      ? JSON.parse(selectedItem.metadata)
+                      : (selectedItem.metadata || {});
+                  } catch {
+                    meta = {};
+                  }
+                  if (!meta || (!meta.nationalId && !meta.kraPin && !meta.productName && !meta.memberNumber)) return null;
+                  return (
+                    <div className="p-3 rounded-xl bg-[#FAF7F1] dark:bg-ink-900/60 border border-[#E8E1D8] dark:border-ink-700 space-y-1">
+                      {meta.memberNumber && (
+                        <p className="text-[#292521] dark:text-ivory">
+                          Member: <strong>{meta.memberName || selectedItem.maker_name}</strong> ({meta.memberNumber})
+                        </p>
+                      )}
+                      {meta.productName && (
+                        <p className="text-[#746C64] dark:text-ink-300">
+                          Product: <strong>{meta.productName}</strong>{meta.termMonths ? ` · ${meta.termMonths} months` : ''}
+                        </p>
+                      )}
+                      {(meta.nationalId || meta.kraPin) && (
+                        <p className="font-mono text-[#493326] dark:text-[#D7BE9D]">
+                          {meta.nationalId ? `ID: ${meta.nationalId}` : ''}
+                          {meta.nationalId && meta.kraPin ? ' · ' : ''}
+                          {meta.kraPin ? `KRA: ${meta.kraPin}` : ''}
+                        </p>
+                      )}
+                    </div>
+                  );
+                })()}
+                {selectedItem.request_type === 'LOAN_APPROVAL' && selectedItem.entity_id && (
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/loans/${selectedItem.entity_id}`)}
+                    className="w-full mt-2 px-3 py-2 rounded-xl border border-[#E8E1D8] bg-[#FAF7F1] hover:border-[#79563F] text-[#493326] font-semibold text-xs flex items-center justify-center gap-1.5"
+                  >
+                    <ExternalLink size={13} /> Open Loan &amp; Uploaded ID/KRA Docs
+                  </button>
+                )}
                 {selectedItem.reason && (
                   <div className="p-3 rounded-xl bg-[#FAF7F1] dark:bg-ink-900/60 border border-[#E8E1D8] dark:border-ink-700 text-[#292521] dark:text-ink-100 mt-2">
                     <p className="font-semibold text-[11px] uppercase text-[#746C64] dark:text-ink-300 mb-1">Justification / Notes</p>

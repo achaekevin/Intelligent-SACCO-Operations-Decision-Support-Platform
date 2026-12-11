@@ -2,13 +2,16 @@ import { useState, useEffect } from 'react'
 import { useNavigate, useSearchParams } from 'react-router-dom'
 import axios from 'axios'
 import { toast } from 'react-toastify'
-import { Plus, Check, X, Banknote, Eye } from 'lucide-react'
+import { Plus, Check, X, Banknote, Eye, ShieldCheck } from 'lucide-react'
 import PageHeader from '../../components/common/PageHeader'
 import Badge from '../../components/common/Badge'
 import Button from '../../components/common/Button'
 import ConfirmDialog from '../../components/modals/ConfirmDialog'
+import Modal from '../../components/modals/Modal'
 import { useAuth } from '../../hooks/useAuth'
+import { canApproveLoans, canAppraiseLoans, canDisburseLoans } from '../../constants/roles'
 import { formatKES, formatDate } from '../../utils/format'
+import { createIdempotencyKey, formatErrorMessage } from '../../utils/apiError'
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1'
 const authHeader = () => ({ headers: { Authorization: `Bearer ${localStorage.getItem('accessToken')}` } })
@@ -28,17 +31,26 @@ const LoanList = () => {
   const { user } = useAuth()
   const navigate = useNavigate()
   const [searchParams] = useSearchParams()
-  const roleLower = (user?.role || '').toLowerCase()
 
-  const canCreate = ['sacco_admin', 'manager', 'loan_officer'].includes(roleLower)
-  const canApprove = ['sacco_admin', 'manager'].includes(roleLower)
-  const canDisburse = ['accountant', 'sacco_admin'].includes(roleLower)
+  const canCreate = canAppraiseLoans(user?.role)
+  const canApprove = canApproveLoans(user?.role)
+  const canDisburse = canDisburseLoans(user?.role)
 
   const [list, setList] = useState([])
   const [loading, setLoading] = useState(true)
   const [statusFilter, setStatusFilter] = useState(searchParams.get('status') || '')
   const [channelFilter, setChannelFilter] = useState('')
+  const [searchTerm, setSearchTerm] = useState('')
   const [confirm, setConfirm] = useState(null)
+  const [rejectModalLoan, setRejectModalLoan] = useState(null)
+  const [rejectReason, setRejectReason] = useState('')
+  const [disburseModalLoan, setDisburseModalLoan] = useState(null)
+  const [disburseForm, setDisburseForm] = useState({
+    disbursementMethod: 'account_credit',
+    disbursementReference: '',
+    notes: '',
+  })
+  const [busyId, setBusyId] = useState(null)
 
   const loadLoans = async () => {
     setLoading(true)
@@ -62,28 +74,93 @@ const LoanList = () => {
 
   const handleAction = async () => {
     if (!confirm) return
+    const targetLoan = confirm.loan
+    const targetId = targetLoan.applicationId || targetLoan.id
+    setBusyId(targetLoan.id)
     try {
-      const targetId = confirm.loan.applicationId || confirm.loan.id
       if (confirm.action === 'approve') {
         await axios.patch(`${API_URL}/loans/${targetId}/approve`, { notes: 'Approved via Loan Queue' }, authHeader())
-        toast.success(`Loan ${confirm.loan.loanNumber} approved`)
-      } else if (confirm.action === 'reject') {
-        await axios.patch(`${API_URL}/loans/${targetId}/reject`, { reason: 'Application declined during committee review' }, authHeader())
-        toast.success(`Loan ${confirm.loan.loanNumber} rejected`)
-      } else if (confirm.action === 'disburse') {
-        await axios.patch(`${API_URL}/loans/${targetId}/disburse`, {
-          disbursementMethod: 'account_credit',
-          disbursementReference: `DISB-${Date.now()}`,
+        toast.success(`Loan ${targetLoan.loanNumber} approved`)
+      } else if (confirm.action === 'verifyDocs') {
+        await axios.patch(`${API_URL}/loans/${targetId}/verify-details`, {
+          verified: true,
+          approveUploadedDocs: true,
+          notes: 'ID / KRA documents verified via Loan Queue',
         }, authHeader())
-        toast.success(`Loan ${confirm.loan.loanNumber} disbursed to member account`)
+        toast.success(`Documents verified for ${targetLoan.loanNumber}`)
       }
       loadLoans()
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Action blocked (verify Maker-Checker separation)')
+      toast.error(formatErrorMessage(err, 'Action blocked (verify Maker-Checker separation)'))
     } finally {
+      setBusyId(null)
       setConfirm(null)
     }
   }
+
+  const submitReject = async (e) => {
+    e.preventDefault()
+    if (!rejectModalLoan) return
+    if (rejectReason.trim().length < 10) {
+      toast.error('Please enter a rejection reason of at least 10 characters.')
+      return
+    }
+    const targetId = rejectModalLoan.applicationId || rejectModalLoan.id
+    setBusyId(rejectModalLoan.id)
+    try {
+      await axios.patch(`${API_URL}/loans/${targetId}/reject`, { reason: rejectReason.trim() }, authHeader())
+      toast.success(`Loan ${rejectModalLoan.loanNumber} rejected`)
+      setRejectModalLoan(null)
+      setRejectReason('')
+      loadLoans()
+    } catch (err) {
+      toast.error(formatErrorMessage(err, 'Could not reject loan application'))
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  const submitDisburse = async (e) => {
+    e.preventDefault()
+    if (!disburseModalLoan) return
+    const targetId = disburseModalLoan.applicationId || disburseModalLoan.id
+    setBusyId(disburseModalLoan.id)
+    try {
+      await axios.patch(`${API_URL}/loans/${targetId}/disburse`, {
+        disbursementMethod: disburseForm.disbursementMethod || 'account_credit',
+        disbursementReference: disburseForm.disbursementReference?.trim() || `DISB-${Date.now()}`,
+        notes: disburseForm.notes?.trim() || undefined,
+      }, {
+        headers: {
+          ...authHeader().headers,
+          'Idempotency-Key': createIdempotencyKey(`DISB-${String(targetId).slice(0, 8)}`),
+        },
+      })
+      toast.success(`Loan ${disburseModalLoan.loanNumber} disbursed to member account`)
+      setDisburseModalLoan(null)
+      loadLoans()
+    } catch (err) {
+      toast.error(formatErrorMessage(err, 'Disbursement blocked — ensure ID/KRA docs are uploaded and verified'))
+    } finally {
+      setBusyId(null)
+    }
+  }
+
+  const filteredList = list.filter((r) => {
+    const q = searchTerm.trim().toLowerCase()
+    if (!q) return true
+    const hay = [
+      r.loanNumber,
+      r.applicationNumber,
+      r.member?.firstName,
+      r.member?.lastName,
+      r.member?.memberNumber,
+      r.nationalId,
+      r.kraPin,
+      r.product?.name,
+    ].filter(Boolean).join(' ').toLowerCase()
+    return hay.includes(q)
+  })
 
   return (
     <div className="space-y-5">
@@ -107,38 +184,50 @@ const LoanList = () => {
             </button>
           ))}
         </div>
-        <select
-          value={channelFilter}
-          onChange={(e) => setChannelFilter(e.target.value)}
-          className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-white border border-[#E8E1D8] text-[#292521]"
-        >
-          <option value="">All Intake Channels</option>
-          <option value="STAFF_ASSISTED">Staff Assisted Desk</option>
-          <option value="MEMBER_PORTAL">Member Portal</option>
-        </select>
+        <div className="flex flex-wrap items-center gap-2">
+          <input
+            type="search"
+            value={searchTerm}
+            onChange={(e) => setSearchTerm(e.target.value)}
+            placeholder="Search ref, member, ID, or KRA..."
+            className="px-3 py-1.5 rounded-xl text-xs bg-white border border-[#E8E1D8] text-[#292521] w-52"
+          />
+          <select
+            value={channelFilter}
+            onChange={(e) => setChannelFilter(e.target.value)}
+            className="px-3 py-1.5 rounded-xl text-xs font-semibold bg-white border border-[#E8E1D8] text-[#292521]"
+          >
+            <option value="">All Intake Channels</option>
+            <option value="STAFF_ASSISTED">Staff Assisted Desk</option>
+            <option value="MEMBER_PORTAL">Member Portal</option>
+          </select>
+        </div>
       </div>
 
       <div className="bg-white rounded-2xl border border-[#E8E1D8] shadow-card overflow-x-auto">
         {loading ? (
           <p className="p-6 text-sm text-[#746C64]">Loading loan portfolio...</p>
-        ) : list.length === 0 ? (
-          <p className="p-8 text-center text-sm text-[#746C64]">No loan applications match this status.</p>
+        ) : filteredList.length === 0 ? (
+          <p className="p-8 text-center text-sm text-[#746C64]">No loan applications match this filter.</p>
         ) : (
           <table className="w-full text-left text-sm">
             <thead>
               <tr className="border-b bg-[#FAF7F1] text-xs uppercase text-[#746C64]">
                 <th className="p-3">Reference</th>
-                <th className="p-3">Member</th>
+                <th className="p-3">Member &amp; Identity</th>
                 <th className="p-3">Product</th>
                 <th className="p-3 text-right">Amount</th>
-                <th className="p-3">Term</th>
+                <th className="p-3">Docs</th>
                 <th className="p-3">Applied</th>
                 <th className="p-3">Status</th>
                 <th className="p-3">Actions</th>
               </tr>
             </thead>
             <tbody className="divide-y">
-              {list.map((r) => (
+              {filteredList.map((r) => {
+                const docsCount = r.uploadedDocuments?.length || 0
+                const busy = busyId === r.id
+                return (
                 <tr key={r.id} className="hover:bg-[#FAF7F1]">
                   <td className="p-3 font-mono font-bold text-xs">
                     {r.loanNumber || r.applicationNumber}
@@ -146,50 +235,91 @@ const LoanList = () => {
                       {r.intakeChannel === 'MEMBER_PORTAL' ? 'Member Portal' : 'Staff Assisted'}
                     </div>
                   </td>
-                  <td className="p-3 font-semibold">{r.member ? `${r.member.firstName} ${r.member.lastName}` : '—'}</td>
+                  <td className="p-3">
+                    <p className="font-semibold text-xs text-[#292521]">{r.member ? `${r.member.firstName} ${r.member.lastName}` : '—'}</p>
+                    <p className="text-[11px] text-[#746C64]">{r.member?.memberNumber}</p>
+                    {(r.nationalId || r.kraPin) && (
+                      <p className="text-[10px] font-mono text-[#79563F]">
+                        {r.nationalId ? `ID: ${r.nationalId}` : ''}
+                        {r.nationalId && r.kraPin ? ' · ' : ''}
+                        {r.kraPin ? `KRA: ${r.kraPin}` : ''}
+                      </p>
+                    )}
+                  </td>
                   <td className="p-3 text-xs">{r.product?.name || r.type}</td>
-                  <td className="p-3 text-right font-bold">{formatKES(r.principalAmount)}</td>
-                  <td className="p-3 text-xs">{r.termMonths} mo</td>
+                  <td className="p-3 text-right font-bold tabular-nums">
+                    {formatKES(r.principalAmount)}
+                    <div className="text-[10px] font-normal text-[#746C64]">{r.termMonths} mo</div>
+                  </td>
+                  <td className="p-3 text-xs">
+                    {r.detailsVerified ? (
+                      <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#EAF5EF] text-[#287A52]">Verified ({docsCount})</span>
+                    ) : docsCount > 0 ? (
+                      <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#EEF4FB] text-[#355070]">{docsCount} Uploaded</span>
+                    ) : (
+                      <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#FEF6EB] text-[#9A5B13]">Pending Upload</span>
+                    )}
+                  </td>
                   <td className="p-3 text-xs">{formatDate(r.applicationDate)}</td>
                   <td className="p-3"><Badge>{r.status}</Badge></td>
                   <td className="p-3">
-                    <div className="flex items-center gap-2">
+                    <div className="flex flex-wrap items-center gap-1.5">
                       <button
                         onClick={() => navigate(`/loans/${r.id}`)}
-                        className="text-[#493326] text-xs font-bold hover:underline flex items-center gap-1"
+                        className="px-2 py-1 rounded-lg border border-[#E8E1D8] bg-white hover:bg-[#FAF7F1] text-[#493326] text-xs font-semibold flex items-center gap-1"
                       >
                         <Eye size={13} /> Open
                       </button>
                       {canApprove && ['pending', 'under_review'].includes(r.status) && (
-                        <>
-                          <button
-                            onClick={() => setConfirm({ loan: r, action: 'approve' })}
-                            className="p-1 rounded text-[#287A52] hover:bg-[#EAF5EF]"
-                            title="Approve Loan"
-                          >
-                            <Check size={15} />
-                          </button>
-                          <button
-                            onClick={() => setConfirm({ loan: r, action: 'reject' })}
-                            className="p-1 rounded text-[#B42318] hover:bg-[#FDECEC]"
-                            title="Reject Loan"
-                          >
-                            <X size={15} />
-                          </button>
-                        </>
+                        <button
+                          disabled={busy}
+                          onClick={() => setConfirm({ loan: r, action: 'approve' })}
+                          className="px-2.5 py-1 rounded-lg bg-[#287A52] hover:bg-[#1f6241] disabled:opacity-50 text-white text-xs font-semibold flex items-center gap-1"
+                          title="Approve Loan"
+                        >
+                          <Check size={13} /> Approve
+                        </button>
+                      )}
+                      {canApprove && ['pending', 'under_review', 'approved'].includes(r.status) && (
+                        <button
+                          disabled={busy}
+                          onClick={() => { setRejectModalLoan(r); setRejectReason('') }}
+                          className="px-2.5 py-1 rounded-lg bg-[#B42318] hover:bg-[#911b12] disabled:opacity-50 text-white text-xs font-semibold flex items-center gap-1"
+                          title="Reject Loan"
+                        >
+                          <X size={13} /> Reject
+                        </button>
+                      )}
+                      {canCreate && ['pending', 'under_review', 'approved'].includes(r.status) && docsCount > 0 && !r.detailsVerified && (
+                        <button
+                          disabled={busy}
+                          onClick={() => setConfirm({ loan: r, action: 'verifyDocs' })}
+                          className="px-2.5 py-1 rounded-lg bg-[#79563F] hover:bg-[#614432] disabled:opacity-50 text-white text-xs font-semibold flex items-center gap-1"
+                        >
+                          <ShieldCheck size={13} /> Verify Docs
+                        </button>
                       )}
                       {canDisburse && r.status === 'approved' && (
                         <button
-                          onClick={() => setConfirm({ loan: r, action: 'disburse' })}
-                          className="px-2 py-1 rounded bg-[#493326] text-white text-[11px] font-bold flex items-center gap-1"
+                          disabled={busy}
+                          onClick={() => {
+                            setDisburseModalLoan(r)
+                            setDisburseForm({
+                              disbursementMethod: 'account_credit',
+                              disbursementReference: `DISB-${Date.now().toString().slice(-6)}`,
+                              notes: '',
+                            })
+                          }}
+                          className="px-2.5 py-1 rounded-lg bg-[#493326] hover:bg-[#3A271C] disabled:opacity-50 text-white text-xs font-semibold flex items-center gap-1"
                         >
-                          <Banknote size={12} /> Disburse
+                          <Banknote size={13} /> Disburse
                         </button>
                       )}
                     </div>
                   </td>
                 </tr>
-              ))}
+                )
+              })}
             </tbody>
           </table>
         )}
@@ -202,14 +332,88 @@ const LoanList = () => {
         title={
           confirm?.action === 'approve'
             ? 'Approve Loan Application?'
-            : confirm?.action === 'disburse'
-              ? 'Disburse Approved Loan?'
-              : 'Reject Loan Application?'
+            : 'Verify Uploaded ID / KRA Documents?'
         }
-        description={`Confirm ${confirm?.action} on ${confirm?.loan?.loanNumber || ''} for KES ${Number(confirm?.loan?.principalAmount || 0).toLocaleString()}.`}
-        confirmLabel={confirm?.action === 'approve' ? 'Approve' : confirm?.action === 'disburse' ? 'Disburse' : 'Reject'}
-        danger={confirm?.action === 'reject'}
+        description={`Confirm ${confirm?.action === 'approve' ? 'approval' : 'document verification'} on ${confirm?.loan?.loanNumber || ''} for KES ${Number(confirm?.loan?.principalAmount || 0).toLocaleString()}.`}
+        confirmLabel={confirm?.action === 'approve' ? 'Approve' : 'Verify Docs'}
       />
+
+      <Modal
+        open={!!rejectModalLoan}
+        onClose={() => setRejectModalLoan(null)}
+        title={`Reject Loan ${rejectModalLoan?.loanNumber || ''}`}
+      >
+        <form onSubmit={submitReject} className="space-y-4 text-sm">
+          <p className="text-xs text-[#746C64]">
+            Provide a rejection reason (minimum 10 characters). The member will see this explanation on their portal.
+          </p>
+          <textarea
+            required
+            minLength={10}
+            rows={3}
+            value={rejectReason}
+            onChange={(e) => setRejectReason(e.target.value)}
+            placeholder="e.g. Uploaded ID scan is unclear or eligibility limit exceeded..."
+            className="w-full px-3 py-2 border border-[#E8E1D8] rounded-xl text-xs"
+          />
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setRejectModalLoan(null)}>Cancel</Button>
+            <Button type="submit" loading={busyId === rejectModalLoan?.id}>Confirm Rejection</Button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        open={!!disburseModalLoan}
+        onClose={() => setDisburseModalLoan(null)}
+        title={`Disburse Loan ${disburseModalLoan?.loanNumber || ''}`}
+      >
+        <form onSubmit={submitDisburse} className="space-y-4 text-sm">
+          <div className="p-3 rounded-xl bg-[#FAF7F1] border border-[#E8E1D8] text-xs space-y-1">
+            <p className="font-bold text-[#292521]">
+              {disburseModalLoan?.member?.firstName} {disburseModalLoan?.member?.lastName} ({disburseModalLoan?.member?.memberNumber})
+            </p>
+            <p className="text-[#746C64]">
+              Principal: <strong>{formatKES(disburseModalLoan?.principalAmount || 0)}</strong> · Term: {disburseModalLoan?.termMonths} months
+            </p>
+          </div>
+          <div>
+            <label className="text-xs font-bold text-[#746C64]">Disbursement Method</label>
+            <select
+              value={disburseForm.disbursementMethod}
+              onChange={(e) => setDisburseForm((f) => ({ ...f, disbursementMethod: e.target.value }))}
+              className="w-full px-3 py-2 border border-[#E8E1D8] rounded-xl text-xs mt-1 bg-white"
+            >
+              <option value="account_credit">Member Savings Account Credit</option>
+              <option value="mpesa">M-Pesa B2C Payout</option>
+              <option value="bank_transfer">Bank Transfer / EFT</option>
+              <option value="cash">SACCO Counter Cash</option>
+            </select>
+          </div>
+          <div>
+            <label className="text-xs font-bold text-[#746C64]">Disbursement Reference</label>
+            <input
+              type="text"
+              value={disburseForm.disbursementReference}
+              onChange={(e) => setDisburseForm((f) => ({ ...f, disbursementReference: e.target.value }))}
+              className="w-full px-3 py-2 border border-[#E8E1D8] rounded-xl text-xs mt-1 font-mono"
+            />
+          </div>
+          <div>
+            <label className="text-xs font-bold text-[#746C64]">Notes (Optional)</label>
+            <textarea
+              rows={2}
+              value={disburseForm.notes}
+              onChange={(e) => setDisburseForm((f) => ({ ...f, notes: e.target.value }))}
+              className="w-full px-3 py-2 border border-[#E8E1D8] rounded-xl text-xs mt-1"
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setDisburseModalLoan(null)}>Cancel</Button>
+            <Button type="submit" icon={Banknote} loading={busyId === disburseModalLoan?.id}>Confirm Disbursement</Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   )
 }

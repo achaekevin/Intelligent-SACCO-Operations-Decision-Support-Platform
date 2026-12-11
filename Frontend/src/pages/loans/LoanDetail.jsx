@@ -8,9 +8,11 @@ import Badge from '../../components/common/Badge'
 import Card from '../../components/common/Card'
 import Button from '../../components/common/Button'
 import EmptyState from '../../components/common/EmptyState'
+import Modal from '../../components/modals/Modal'
 import LoanDocumentChecklist from '../../components/loans/LoanDocumentChecklist'
 import InlineErrorAlert from '../../components/errors/InlineErrorAlert'
 import { useAuth } from '../../hooks/useAuth'
+import { canApproveLoans, canAppraiseLoans, canDisburseLoans } from '../../constants/roles'
 import { formatKES, formatDate } from '../../utils/format'
 import { createIdempotencyKey, formatErrorMessage, parseApiError } from '../../utils/apiError'
 
@@ -23,9 +25,9 @@ const LoanDetail = () => {
   const { user } = useAuth()
   const roleLower = (user?.role || '').toLowerCase()
 
-  const canAppraise = ['sacco_admin', 'manager', 'loan_officer'].includes(roleLower)
-  const canApprove = ['sacco_admin', 'manager'].includes(roleLower)
-  const canDisburse = ['accountant', 'sacco_admin'].includes(roleLower)
+  const canAppraise = canAppraiseLoans(user?.role)
+  const canApprove = canApproveLoans(user?.role)
+  const canDisburse = canDisburseLoans(user?.role)
   const canRepay = roleLower === 'accountant'
 
   const [loan, setLoan] = useState(null)
@@ -34,6 +36,14 @@ const LoanDetail = () => {
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(null)
   const [actionBusy, setActionBusy] = useState(false)
+  const [rejectOpen, setRejectOpen] = useState(false)
+  const [rejectReason, setRejectReason] = useState('')
+  const [disburseOpen, setDisburseOpen] = useState(false)
+  const [disburseForm, setDisburseForm] = useState({
+    disbursementMethod: 'account_credit',
+    disbursementReference: '',
+    notes: '',
+  })
   const [tab, setTab] = useState('schedule')
 
   const [appraisalForm, setAppraisalForm] = useState({
@@ -96,16 +106,25 @@ const LoanDetail = () => {
 
   const handleDecision = async (action) => {
     if (actionBusy) return
+    if (action === 'reject') {
+      setRejectReason('')
+      setRejectOpen(true)
+      return
+    }
+    if (action === 'disburse') {
+      setDisburseForm({
+        disbursementMethod: 'account_credit',
+        disbursementReference: `DISB-${Date.now().toString().slice(-6)}`,
+        notes: '',
+      })
+      setDisburseOpen(true)
+      return
+    }
     setActionBusy(true)
     try {
       if (action === 'approve') {
         await axios.patch(`${API_URL}/loans/${appTargetId}/approve`, { notes: 'Approved after credit appraisal review' }, authHeader())
         toast.success('Loan approved')
-      } else if (action === 'reject') {
-        const reason = window.prompt('Enter rejection reason (min 10 characters):')
-        if (!reason || reason.trim().length < 10) return
-        await axios.patch(`${API_URL}/loans/${appTargetId}/reject`, { reason }, authHeader())
-        toast.success('Loan rejected')
       } else if (action === 'verifyDetails') {
         await axios.patch(`${API_URL}/loans/${appTargetId}/verify-details`, {
           verified: true,
@@ -113,21 +132,53 @@ const LoanDetail = () => {
           notes: 'Details and documents verified from loan workspace',
         }, authHeader())
         toast.success('Member details and required documents verified')
-      } else if (action === 'disburse') {
-        await axios.patch(`${API_URL}/loans/${appTargetId}/disburse`, {
-          disbursementMethod: 'account_credit',
-          disbursementReference: `DISB-${Date.now()}`,
-        }, {
-          headers: {
-            ...authHeader().headers,
-            'Idempotency-Key': createIdempotencyKey(`DISB-${loan.id.slice(0, 8)}`),
-          },
-        })
-        toast.success('Loan disbursed & repayment schedule generated')
       }
       loadAll()
     } catch (err) {
       toast.error(formatErrorMessage(err, 'Action blocked by workflow or Maker-Checker guard'))
+    } finally {
+      setActionBusy(false)
+    }
+  }
+
+  const submitRejectModal = async (e) => {
+    e.preventDefault()
+    if (rejectReason.trim().length < 10) {
+      toast.error('Please enter a rejection reason of at least 10 characters.')
+      return
+    }
+    setActionBusy(true)
+    try {
+      await axios.patch(`${API_URL}/loans/${appTargetId}/reject`, { reason: rejectReason.trim() }, authHeader())
+      toast.success('Loan rejected')
+      setRejectOpen(false)
+      loadAll()
+    } catch (err) {
+      toast.error(formatErrorMessage(err, 'Failed to reject loan application'))
+    } finally {
+      setActionBusy(false)
+    }
+  }
+
+  const submitDisburseModal = async (e) => {
+    e.preventDefault()
+    setActionBusy(true)
+    try {
+      await axios.patch(`${API_URL}/loans/${appTargetId}/disburse`, {
+        disbursementMethod: disburseForm.disbursementMethod || 'account_credit',
+        disbursementReference: disburseForm.disbursementReference?.trim() || `DISB-${Date.now()}`,
+        notes: disburseForm.notes?.trim() || undefined,
+      }, {
+        headers: {
+          ...authHeader().headers,
+          'Idempotency-Key': createIdempotencyKey(`DISB-${loan.id.slice(0, 8)}`),
+        },
+      })
+      toast.success('Loan disbursed & repayment schedule generated')
+      setDisburseOpen(false)
+      loadAll()
+    } catch (err) {
+      toast.error(formatErrorMessage(err, 'Disbursement blocked — ensure documents are verified or check Maker-Checker guard'))
     } finally {
       setActionBusy(false)
     }
@@ -188,10 +239,10 @@ const LoanDetail = () => {
         actions={
           <div className="flex flex-wrap gap-2">
             {canApprove && ['pending', 'under_review'].includes(loan.status) && (
-              <>
-                <Button size="sm" icon={Check} onClick={() => handleDecision('approve')}>Approve</Button>
-                <Button size="sm" variant="outline" icon={X} onClick={() => handleDecision('reject')}>Reject</Button>
-              </>
+              <Button size="sm" icon={Check} loading={actionBusy} onClick={() => handleDecision('approve')}>Approve</Button>
+            )}
+            {canApprove && ['pending', 'under_review', 'approved'].includes(loan.status) && (
+              <Button size="sm" variant="outline" icon={X} loading={actionBusy} onClick={() => handleDecision('reject')}>Reject</Button>
             )}
             {canAppraise && ['pending', 'under_review', 'approved'].includes(loan.status) && !loan.detailsVerified && (
               <Button size="sm" variant="outline" icon={ShieldCheck} onClick={() => handleDecision('verifyDetails')}>Verify Details &amp; Docs</Button>
@@ -457,6 +508,67 @@ const LoanDetail = () => {
           </Card>
         </div>
       )}
+
+      <Modal open={rejectOpen} onClose={() => setRejectOpen(false)} title={`Reject Loan ${loan.loanNumber}`}>
+        <form onSubmit={submitRejectModal} className="space-y-4 text-sm">
+          <p className="text-xs text-[#746C64]">
+            Enter a clear rejection reason (minimum 10 characters). The member will see this explanation on their portal.
+          </p>
+          <textarea
+            required
+            minLength={10}
+            rows={3}
+            value={rejectReason}
+            onChange={(e) => setRejectReason(e.target.value)}
+            placeholder="e.g. Incomplete income evidence or ID copy mismatch..."
+            className="w-full px-3 py-2 border border-[#E8E1D8] rounded-xl text-xs"
+          />
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setRejectOpen(false)}>Cancel</Button>
+            <Button type="submit" loading={actionBusy}>Confirm Rejection</Button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal open={disburseOpen} onClose={() => setDisburseOpen(false)} title={`Disburse Loan ${loan.loanNumber}`}>
+        <form onSubmit={submitDisburseModal} className="space-y-4 text-sm">
+          <div>
+            <label className="text-xs font-bold text-[#746C64]">Disbursement Method</label>
+            <select
+              value={disburseForm.disbursementMethod}
+              onChange={(e) => setDisburseForm((f) => ({ ...f, disbursementMethod: e.target.value }))}
+              className="w-full px-3 py-2 border border-[#E8E1D8] rounded-xl text-xs mt-1 bg-white"
+            >
+              <option value="account_credit">Member Savings Account Credit</option>
+              <option value="mpesa">M-Pesa B2C Payout</option>
+              <option value="bank_transfer">Bank Transfer / EFT</option>
+              <option value="cash">SACCO Counter Cash</option>
+            </select>
+          </div>
+          <div>
+            <label className="text-xs font-bold text-[#746C64]">Disbursement Reference</label>
+            <input
+              type="text"
+              value={disburseForm.disbursementReference}
+              onChange={(e) => setDisburseForm((f) => ({ ...f, disbursementReference: e.target.value }))}
+              className="w-full px-3 py-2 border border-[#E8E1D8] rounded-xl text-xs mt-1 font-mono"
+            />
+          </div>
+          <div>
+            <label className="text-xs font-bold text-[#746C64]">Optional Notes</label>
+            <textarea
+              rows={2}
+              value={disburseForm.notes}
+              onChange={(e) => setDisburseForm((f) => ({ ...f, notes: e.target.value }))}
+              className="w-full px-3 py-2 border border-[#E8E1D8] rounded-xl text-xs mt-1"
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setDisburseOpen(false)}>Cancel</Button>
+            <Button type="submit" icon={Banknote} loading={actionBusy}>Confirm Disbursement</Button>
+          </div>
+        </form>
+      </Modal>
     </div>
   )
 }
