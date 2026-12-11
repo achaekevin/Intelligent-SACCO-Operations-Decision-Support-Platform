@@ -93,6 +93,8 @@ describe('Smallholder Loans, ID/KRA Verification, Dashboard Visibility & Member 
           kraPin: 'A123456789B',
           disbursementMethod: 'account_credit',
           intakeChannel: 'MEMBER_PORTAL',
+          declarationAccepted: true,
+          declarationVersion: 'SACCO-LOAN-DECL-v1',
         });
       expect(fakePinRes.status).toBe(400);
 
@@ -108,6 +110,8 @@ describe('Smallholder Loans, ID/KRA Verification, Dashboard Visibility & Member 
           kraPin: validKraPin,
           disbursementMethod: 'account_credit',
           intakeChannel: 'MEMBER_PORTAL',
+          declarationAccepted: true,
+          declarationVersion: 'SACCO-LOAN-DECL-v1',
         });
       expect(shortIdRes.status).toBe(400);
 
@@ -122,6 +126,8 @@ describe('Smallholder Loans, ID/KRA Verification, Dashboard Visibility & Member 
           nationalId: validNationalId,
           disbursementMethod: 'account_credit',
           intakeChannel: 'MEMBER_PORTAL',
+          declarationAccepted: true,
+          declarationVersion: 'SACCO-LOAN-DECL-v1',
         });
       expect(missingKraFirstRes.status).toBe(400);
 
@@ -137,6 +143,8 @@ describe('Smallholder Loans, ID/KRA Verification, Dashboard Visibility & Member 
           kraPin: validKraPin.toLowerCase(),
           disbursementMethod: 'account_credit',
           intakeChannel: 'MEMBER_PORTAL',
+          declarationAccepted: true,
+          declarationVersion: 'SACCO-LOAN-DECL-v1',
         });
       expect(applyRes.status).toBe(201);
       const createdApp = applyRes.body.data;
@@ -269,6 +277,8 @@ describe('Smallholder Loans, ID/KRA Verification, Dashboard Visibility & Member 
           kraPin: validKraPin,
           disbursementMethod: 'account_credit',
           intakeChannel: 'MEMBER_PORTAL',
+          declarationAccepted: true,
+          declarationVersion: 'SACCO-LOAN-DECL-v1',
         });
       expect(applyRes2.status).toBe(201);
       const createdApp2 = applyRes2.body.data;
