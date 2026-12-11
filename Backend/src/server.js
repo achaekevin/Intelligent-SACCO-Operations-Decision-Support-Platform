@@ -8,6 +8,7 @@ import initializeSocket from './socket/index.js';
 import { startWorkers } from './queues/index.js';
 import { initJobs } from './jobs/scheduledJobs.js';
 import logger from './utils/logger.js';
+import { ensureGovernanceTables } from './utils/schemaHelper.js';
 import { mkdirSync } from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
@@ -26,6 +27,9 @@ const bootstrap = async () => {
 
     // 1. Database
     await connectDatabase();
+    if (process.env.NODE_ENV !== 'test') {
+      ensureGovernanceTables().catch((err) => logger.warn('Governance table warm-up notice:', err?.message));
+    }
 
     // 2. Redis
     await connectRedis();

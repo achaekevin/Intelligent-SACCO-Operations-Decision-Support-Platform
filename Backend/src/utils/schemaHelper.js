@@ -134,7 +134,18 @@ export const ensureGovernanceTables = async () => {
   if (governancePromise) return governancePromise;
   governancePromise = (async () => {
     try {
-    await sequelize.query(`
+    const schema = await getDbSchema();
+    const existingTables = schema?.tables || new Set();
+    let schemaMutated = false;
+
+    const ensureTable = async (tableName, createSql) => {
+      if (existingTables.has(tableName)) return;
+      await sequelize.query(createSql);
+      existingTables.add(tableName);
+      schemaMutated = true;
+    };
+
+    await ensureTable('approval_requests', `
       CREATE TABLE IF NOT EXISTS approval_requests (
         id VARCHAR(36) PRIMARY KEY,
         organization_id VARCHAR(36) NOT NULL,
@@ -161,7 +172,7 @@ export const ensureGovernanceTables = async () => {
       )
     `);
 
-    await sequelize.query(`
+    await ensureTable('support_tickets', `
       CREATE TABLE IF NOT EXISTS support_tickets (
         id VARCHAR(36) PRIMARY KEY,
         organization_id VARCHAR(36) NOT NULL,
@@ -185,7 +196,7 @@ export const ensureGovernanceTables = async () => {
       )
     `);
 
-    await sequelize.query(`
+    await ensureTable('announcements', `
       CREATE TABLE IF NOT EXISTS announcements (
         id VARCHAR(36) PRIMARY KEY,
         organization_id VARCHAR(36) NOT NULL,
@@ -202,7 +213,7 @@ export const ensureGovernanceTables = async () => {
       )
     `);
 
-    await sequelize.query(`
+    await ensureTable('loan_appraisals', `
       CREATE TABLE IF NOT EXISTS loan_appraisals (
         id VARCHAR(36) PRIMARY KEY,
         organization_id VARCHAR(36) NOT NULL,
@@ -227,7 +238,7 @@ export const ensureGovernanceTables = async () => {
       )
     `);
 
-    await sequelize.query(`
+    await ensureTable('loan_followups', `
       CREATE TABLE IF NOT EXISTS loan_followups (
         id VARCHAR(36) PRIMARY KEY,
         organization_id VARCHAR(36) NOT NULL,
@@ -244,7 +255,7 @@ export const ensureGovernanceTables = async () => {
       )
     `);
 
-    await sequelize.query(`
+    await ensureTable('financial_periods', `
       CREATE TABLE IF NOT EXISTS financial_periods (
         id VARCHAR(36) PRIMARY KEY,
         organization_id VARCHAR(36) NOT NULL,
@@ -260,7 +271,7 @@ export const ensureGovernanceTables = async () => {
       )
     `);
 
-    await sequelize.query(`
+    await ensureTable('reconciliations', `
       CREATE TABLE IF NOT EXISTS reconciliations (
         id VARCHAR(36) PRIMARY KEY,
         organization_id VARCHAR(36) NOT NULL,
@@ -281,7 +292,7 @@ export const ensureGovernanceTables = async () => {
       )
     `);
 
-    await sequelize.query(`
+    await ensureTable('backup_logs', `
       CREATE TABLE IF NOT EXISTS backup_logs (
         id VARCHAR(36) PRIMARY KEY,
         organization_id VARCHAR(36) NOT NULL,
@@ -297,7 +308,7 @@ export const ensureGovernanceTables = async () => {
       )
     `);
 
-    await sequelize.query(`
+    await ensureTable('staged_loan_guarantors', `
       CREATE TABLE IF NOT EXISTS staged_loan_guarantors (
         id VARCHAR(36) PRIMARY KEY,
         organization_id VARCHAR(36) NOT NULL,
@@ -311,7 +322,7 @@ export const ensureGovernanceTables = async () => {
       )
     `);
 
-    await sequelize.query(`
+    await ensureTable('staged_loan_collateral', `
       CREATE TABLE IF NOT EXISTS staged_loan_collateral (
         id VARCHAR(36) PRIMARY KEY,
         organization_id VARCHAR(36) NOT NULL,
@@ -326,7 +337,7 @@ export const ensureGovernanceTables = async () => {
       )
     `);
 
-    await sequelize.query(`
+    await ensureTable('loan_application_documents', `
       CREATE TABLE IF NOT EXISTS loan_application_documents (
         id VARCHAR(36) PRIMARY KEY,
         organization_id VARCHAR(36) NOT NULL,
@@ -352,46 +363,38 @@ export const ensureGovernanceTables = async () => {
       )
     `);
 
-    const [intakeCol] = await sequelize.query(
-      `SELECT COLUMN_NAME FROM information_schema.COLUMNS
-       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'loan_applications' AND COLUMN_NAME = 'intake_channel'`
+    const [allCols] = await sequelize.query(
+      `SELECT TABLE_NAME, COLUMN_NAME FROM information_schema.COLUMNS
+       WHERE TABLE_SCHEMA = DATABASE()
+         AND TABLE_NAME IN ('loan_applications', 'loan_products', 'users', 'mpesa_transactions')`
     );
-    if (!intakeCol || intakeCol.length === 0) {
-      await sequelize.query(
-        `ALTER TABLE loan_applications ADD COLUMN intake_channel VARCHAR(32) NULL DEFAULT 'STAFF_ASSISTED'`
-      );
+    const colsByTable = {};
+    for (const row of allCols || []) {
+      if (!colsByTable[row.TABLE_NAME]) colsByTable[row.TABLE_NAME] = new Set();
+      colsByTable[row.TABLE_NAME].add(row.COLUMN_NAME);
     }
 
-    const [loanAppCols] = await sequelize.query(
-      `SELECT COLUMN_NAME FROM information_schema.COLUMNS
-       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'loan_applications'`
-    );
-    const loanAppColSet = new Set((loanAppCols || []).map((c) => c.COLUMN_NAME));
+    const loanAppColSet = colsByTable.loan_applications || new Set();
     for (const [col, def] of [
+      ['intake_channel', "VARCHAR(32) NULL DEFAULT 'STAFF_ASSISTED'"],
       ['applicant_details', 'JSON NULL'],
       ['details_verified_by', 'VARCHAR(36) NULL'],
       ['details_verified_at', 'TIMESTAMP NULL'],
     ]) {
-      if (!loanAppColSet.has(col)) {
+      if (loanAppColSet.size > 0 && !loanAppColSet.has(col)) {
         await sequelize.query(`ALTER TABLE loan_applications ADD COLUMN ${col} ${def}`);
+        schemaMutated = true;
       }
     }
 
-    const [reqDocsCol] = await sequelize.query(
-      `SELECT COLUMN_NAME FROM information_schema.COLUMNS
-       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'loan_products' AND COLUMN_NAME = 'required_documents'`
-    );
-    if (!reqDocsCol || reqDocsCol.length === 0) {
-      await sequelize.query(
-        `ALTER TABLE loan_products ADD COLUMN required_documents JSON NULL`
-      );
+    const loanProdColSet = colsByTable.loan_products || new Set();
+    if (loanProdColSet.size > 0 && !loanProdColSet.has('required_documents')) {
+      await sequelize.query(`ALTER TABLE loan_products ADD COLUMN required_documents JSON NULL`);
+      schemaMutated = true;
     }
 
-    const [roleCol] = await sequelize.query(
-      `SELECT COLUMN_NAME FROM information_schema.COLUMNS
-       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'users' AND COLUMN_NAME = 'role'`
-    );
-    if (!roleCol || roleCol.length === 0) {
+    const usersColSet = colsByTable.users || new Set();
+    if (usersColSet.size > 0 && !usersColSet.has('role')) {
       await sequelize.query(`ALTER TABLE users ADD COLUMN role VARCHAR(50) NULL AFTER user_type`);
       const initialEmailRoleMap = [
         ['admin@sacco.com', 'sacco_admin'],
@@ -405,15 +408,11 @@ export const ensureGovernanceTables = async () => {
           replacements: [rl, em],
         });
       }
+      schemaMutated = true;
     }
 
-    // Additive columns on mpesa_transactions for multi-tenant STK + auto-reconciliation
-    const [mpesaCols] = await sequelize.query(
-      `SELECT COLUMN_NAME FROM information_schema.COLUMNS
-       WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'mpesa_transactions'`
-    );
-    if (mpesaCols && mpesaCols.length > 0) {
-      const mSet = new Set(mpesaCols.map((c) => c.COLUMN_NAME));
+    const mpesaColSet = colsByTable.mpesa_transactions || new Set();
+    if (mpesaColSet.size > 0) {
       const additiveMpesa = [
         ['organization_id', 'VARCHAR(36) NULL'],
         ['checkout_request_id', 'VARCHAR(120) NULL'],
@@ -424,14 +423,14 @@ export const ensureGovernanceTables = async () => {
         ['reconciled_entity_id', 'VARCHAR(36) NULL'],
       ];
       for (const [col, def] of additiveMpesa) {
-        if (!mSet.has(col)) {
+        if (!mpesaColSet.has(col)) {
           await sequelize.query(`ALTER TABLE mpesa_transactions ADD COLUMN ${col} ${def}`);
+          schemaMutated = true;
         }
       }
     }
 
-    // Enterprise workflow persistence tables (additive only)
-    await sequelize.query(`
+    await ensureTable('enterprise_documents', `
       CREATE TABLE IF NOT EXISTS enterprise_documents (
         id VARCHAR(36) PRIMARY KEY,
         organization_id VARCHAR(36) NOT NULL,
@@ -451,7 +450,7 @@ export const ensureGovernanceTables = async () => {
       )
     `);
 
-    await sequelize.query(`
+    await ensureTable('internal_messages', `
       CREATE TABLE IF NOT EXISTS internal_messages (
         id VARCHAR(36) PRIMARY KEY,
         organization_id VARCHAR(36) NOT NULL,
@@ -467,7 +466,7 @@ export const ensureGovernanceTables = async () => {
       )
     `);
 
-    await sequelize.query(`
+    await ensureTable('employer_checkoff_batches', `
       CREATE TABLE IF NOT EXISTS employer_checkoff_batches (
         id VARCHAR(36) PRIMARY KEY,
         organization_id VARCHAR(36) NOT NULL,
@@ -489,7 +488,7 @@ export const ensureGovernanceTables = async () => {
       )
     `);
 
-    await sequelize.query(`
+    await ensureTable('standing_orders', `
       CREATE TABLE IF NOT EXISTS standing_orders (
         id VARCHAR(36) PRIMARY KEY,
         organization_id VARCHAR(36) NOT NULL,
@@ -510,7 +509,7 @@ export const ensureGovernanceTables = async () => {
       )
     `);
 
-    await sequelize.query(`
+    await ensureTable('automation_job_runs', `
       CREATE TABLE IF NOT EXISTS automation_job_runs (
         id VARCHAR(36) PRIMARY KEY,
         organization_id VARCHAR(36) NOT NULL,
@@ -526,7 +525,7 @@ export const ensureGovernanceTables = async () => {
       )
     `);
 
-    await sequelize.query(`
+    await ensureTable('dividend_declarations', `
       CREATE TABLE IF NOT EXISTS dividend_declarations (
         id VARCHAR(36) PRIMARY KEY,
         organization_id VARCHAR(36) NOT NULL,
@@ -546,7 +545,7 @@ export const ensureGovernanceTables = async () => {
       )
     `);
 
-    await sequelize.query(`
+    await ensureTable('revoked_users', `
       CREATE TABLE IF NOT EXISTS revoked_users (
         user_id VARCHAR(36) PRIMARY KEY,
         organization_id VARCHAR(36) NULL,
@@ -558,7 +557,7 @@ export const ensureGovernanceTables = async () => {
       )
     `);
 
-    await sequelize.query(`
+    await ensureTable('idempotency_keys', `
       CREATE TABLE IF NOT EXISTS idempotency_keys (
         id VARCHAR(36) PRIMARY KEY,
         organization_id VARCHAR(36) NOT NULL,
@@ -576,7 +575,7 @@ export const ensureGovernanceTables = async () => {
       )
     `);
 
-    await sequelize.query(`
+    await ensureTable('error_diagnostics', `
       CREATE TABLE IF NOT EXISTS error_diagnostics (
         id VARCHAR(64) PRIMARY KEY,
         reference_id VARCHAR(40) NOT NULL,
@@ -602,7 +601,7 @@ export const ensureGovernanceTables = async () => {
     await ensureBaselineMasterData();
 
     governanceReady = true;
-    cachedSchema = null;
+    if (schemaMutated) cachedSchema = null;
   } catch (err) {
     // Allow graceful error reporting if DB unavailable during offline unit tests
     if (process.env.NODE_ENV !== 'test') {
