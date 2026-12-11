@@ -421,6 +421,34 @@ class LoanSnakeService {
       product_required_documents: product.required_documents,
     }, organizationId);
 
+    const memberFullName = `${member.first_name || ''} ${member.last_name || ''}`.trim();
+    await approvalService.createRequest({
+      organizationId,
+      branchId: member.branch_id || branchId || null,
+      requestType: REQUEST_TYPES.LOAN_APPROVAL,
+      entityId: appId,
+      referenceNo: appNo,
+      amount: principal,
+      title: `Loan Application: ${appNo} (${memberFullName || member.member_number})`,
+      reason: data.purpose,
+      maker: {
+        id: appliedById || member.id,
+        name: memberFullName || member.member_number,
+        role: intakeChannel === 'MEMBER_PORTAL' ? 'member' : (appliedByUser?.role || 'staff'),
+      },
+      metadata: {
+        appliedBy: appliedById || member.id,
+        memberId: member.id,
+        memberNumber: member.member_number,
+        memberName: memberFullName,
+        nationalId: effectiveNationalId,
+        kraPin: effectiveKraPin,
+        productName: product.name,
+        termMonths,
+        intakeChannel,
+      },
+    });
+
     await writeAudit(appliedById, 'LOAN_APPLIED', 'loan_applications', appId, null, {
       appliedBy: appliedById,
       officerId: data.officerId || appliedById,
@@ -768,6 +796,10 @@ class LoanSnakeService {
 
     const actors = await getWorkflowActors(appId, loan?.id);
     if (newStatus === 'VERIFIED') {
+      await sequelize.query(
+        `DELETE FROM approval_requests WHERE entity_id = ? AND request_type = 'LOAN_APPROVAL' AND decision = 'PENDING'`,
+        { replacements: [appId] }
+      );
       await approvalService.createRequest({
         organizationId,
         branchId: application.branch_id,

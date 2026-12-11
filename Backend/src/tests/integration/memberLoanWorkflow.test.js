@@ -147,6 +147,13 @@ describe('Smallholder Loans, ID/KRA Verification, Dashboard Visibility & Member 
       expect(createdApp.nationalId).toBe(validNationalId);
       expect(createdApp.kraPin).toBe(validKraPin);
 
+      const approvalsQueueRes = await request(app)
+        .get('/api/v1/operations/approvals?requestType=LOAN_APPROVAL&decision=PENDING')
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(approvalsQueueRes.status).toBe(200);
+      const queuedApproval = (approvalsQueueRes.body.data || []).find((a) => a.entity_id === createdApp.id);
+      expect(queuedApproval).toBeTruthy();
+
       const approveRes = await request(app)
         .patch(`/api/v1/loans/${createdApp.id}/approve`)
         .set('Authorization', `Bearer ${adminToken}`)
@@ -249,6 +256,42 @@ describe('Smallholder Loans, ID/KRA Verification, Dashboard Visibility & Member 
       expect(memberRejectedApp).toBeTruthy();
       expect(memberRejectedApp.status).toBe('rejected');
       expect(memberRejectedApp.milestones?.decisionNotes).toBe(rejectReason);
+
+      const applyRes2 = await request(app)
+        .post('/api/v1/loans/apply')
+        .set('Authorization', `Bearer ${memberToken}`)
+        .send({
+          loanProductId: smallholderProd.id,
+          principalAmount: 3000,
+          termMonths: 6,
+          purpose: 'Second cycle stock purchase for local produce stall',
+          nationalId: validNationalId,
+          kraPin: validKraPin,
+          disbursementMethod: 'account_credit',
+          intakeChannel: 'MEMBER_PORTAL',
+        });
+      expect(applyRes2.status).toBe(201);
+      const createdApp2 = applyRes2.body.data;
+      createdAppIds.push(createdApp2.id);
+
+      const deskListRes = await request(app)
+        .get('/api/v1/operations/approvals?requestType=LOAN_APPROVAL&decision=PENDING')
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(deskListRes.status).toBe(200);
+      const deskItem = (deskListRes.body.data || []).find((a) => a.entity_id === createdApp2.id);
+      expect(deskItem).toBeTruthy();
+
+      const deskApproveRes = await request(app)
+        .post(`/api/v1/operations/approvals/${deskItem.id}/decide`)
+        .set('Authorization', `Bearer ${adminToken}`)
+        .send({ decision: 'APPROVED', decisionNotes: 'Approved from Central Approvals Desk' });
+      expect(deskApproveRes.status).toBe(200);
+
+      const syncedLoanRes = await request(app)
+        .get(`/api/v1/loans/${createdApp2.id}`)
+        .set('Authorization', `Bearer ${adminToken}`);
+      expect(syncedLoanRes.status).toBe(200);
+      expect(syncedLoanRes.body.data.status).toBe('approved');
     } finally {
       for (const filePath of uploadedFilesToRemove) {
         try {

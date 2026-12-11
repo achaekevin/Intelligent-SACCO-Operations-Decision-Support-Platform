@@ -78,6 +78,62 @@ class ApprovalService {
   async listRequests(organizationId, { decision = null, requestType = null } = {}) {
     await ensureGovernanceTables();
     const orgId = await resolveOrganizationId(organizationId);
+
+    if (!requestType || requestType.toUpperCase() === REQUEST_TYPES.LOAN_APPROVAL || requestType.toUpperCase() === 'ALL') {
+      const openApps = await safeQuery(
+        `SELECT a.id, a.member_id, a.application_number, a.applied_amount, a.duration_months, a.purpose,
+                a.status, COALESCE(a.intake_channel, 'STAFF_ASSISTED') AS intake_channel, a.applicant_details, a.applied_at,
+                m.branch_id, m.member_number, m.first_name, m.last_name, m.user_id, m.id_number, m.tax_number,
+                p.name AS product_name
+         FROM loan_applications a
+         JOIN members m ON m.id = a.member_id
+         LEFT JOIN loan_products p ON p.id = a.product_id
+         WHERE m.organization_id = ?
+           AND a.status IN ('SUBMITTED', 'VERIFIED')
+           AND NOT EXISTS (
+             SELECT 1 FROM approval_requests ar
+             WHERE ar.entity_id = a.id AND ar.request_type = 'LOAN_APPROVAL' AND ar.decision = 'PENDING'
+           )`,
+        [orgId]
+      );
+      for (const app of openApps) {
+        let parsedDetails = {};
+        try {
+          parsedDetails = typeof app.applicant_details === 'string'
+            ? JSON.parse(app.applicant_details)
+            : (app.applicant_details || {});
+        } catch {
+          parsedDetails = {};
+        }
+        const memberName = `${app.first_name || ''} ${app.last_name || ''}`.trim();
+        await this.createRequest({
+          organizationId: orgId,
+          branchId: app.branch_id || null,
+          requestType: REQUEST_TYPES.LOAN_APPROVAL,
+          entityId: app.id,
+          referenceNo: app.application_number,
+          amount: parseFloat(app.applied_amount || 0),
+          title: `Loan Application: ${app.application_number} (${memberName || app.member_number})`,
+          reason: app.purpose || 'Member loan application awaiting review',
+          maker: {
+            id: app.user_id || app.member_id,
+            name: memberName || app.member_number,
+            role: app.intake_channel === 'MEMBER_PORTAL' ? 'member' : 'staff',
+          },
+          metadata: {
+            memberId: app.member_id,
+            memberNumber: app.member_number,
+            memberName,
+            nationalId: parsedDetails?.nationalId || app.id_number || null,
+            kraPin: parsedDetails?.kraPin || app.tax_number || null,
+            productName: app.product_name || 'Loan Facility',
+            termMonths: app.duration_months,
+            intakeChannel: app.intake_channel,
+          },
+        });
+      }
+    }
+
     const conditions = ['organization_id = ?'];
     const params = [orgId];
 
@@ -152,8 +208,31 @@ class ApprovalService {
       ]
     );
 
-    // Execute side-effect if approved where supported
-    if (normalizedDecision === 'APPROVED') {
+    // Execute side-effect across workflow states
+    if (reqRow.request_type === REQUEST_TYPES.LOAN_APPROVAL && reqRow.entity_id) {
+      if (normalizedDecision === 'APPROVED') {
+        await safeQuery(
+          `UPDATE loan_applications
+           SET status = 'APPROVED', approved_at = NOW(), approved_by = ?
+           WHERE id = ? AND status IN ('SUBMITTED', 'VERIFIED')`,
+          [checker.id, reqRow.entity_id]
+        );
+      } else if (normalizedDecision === 'REJECTED') {
+        await safeQuery(
+          `UPDATE loan_applications
+           SET status = 'REJECTED', approved_by = ?
+           WHERE id = ? AND status IN ('DRAFT', 'SUBMITTED', 'VERIFIED', 'APPROVED')`,
+          [checker.id, reqRow.entity_id]
+        );
+      } else if (normalizedDecision === 'RETURNED') {
+        await safeQuery(
+          `UPDATE loan_applications
+           SET status = 'DRAFT'
+           WHERE id = ? AND status IN ('SUBMITTED', 'VERIFIED')`,
+          [reqRow.entity_id]
+        );
+      }
+    } else if (normalizedDecision === 'APPROVED') {
       await this._executeApprovedAction(reqRow, checker);
     }
 
