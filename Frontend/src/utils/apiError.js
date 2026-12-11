@@ -31,7 +31,8 @@ export function isFinancialRequest(url = '', method = '') {
     u.includes('/mpesa/') ||
     u.includes('/accounting/journal') ||
     u.includes('/dividends/') ||
-    u.includes('/checkoff/')
+    u.includes('/checkoff/') ||
+    u.includes('/standing-orders')
   )
 }
 
@@ -154,4 +155,26 @@ export function notifyApiError(error, fallback = 'Unable to complete request', t
   const id = toastId || `err-${parsed.status}-${parsed.code}`
   toast.error(text, { toastId: id })
   return parsed
+}
+
+export async function decodeBlobApiError(error) {
+  const blob = error?.response?.data
+  if (blob && typeof blob.text === 'function') {
+    try {
+      const rawText = await blob.text()
+      if (rawText && rawText.trim().startsWith('{')) {
+        const parsedJson = JSON.parse(rawText)
+        return parseApiError({
+          ...error,
+          response: {
+            ...error.response,
+            data: parsedJson,
+          },
+        })
+      }
+    } catch {
+      // Fallback to standard parse when blob payload is non-JSON
+    }
+  }
+  return parseApiError(error)
 }

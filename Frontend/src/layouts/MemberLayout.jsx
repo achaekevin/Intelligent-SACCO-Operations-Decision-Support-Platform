@@ -252,7 +252,7 @@ const MemberLayout = () => {
           </header>
 
           <main className="flex-1 p-4 lg:p-6">
-            <ErrorBoundary scope="route" resetKey={location.pathname}>
+            <ErrorBoundary scope="route" resetKey={location.pathname} homeTo="/portal">
               <Outlet />
             </ErrorBoundary>
           </main>

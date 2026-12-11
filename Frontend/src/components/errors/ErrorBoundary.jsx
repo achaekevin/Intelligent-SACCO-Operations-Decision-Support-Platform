@@ -57,7 +57,7 @@ class ErrorBoundary extends React.Component {
 
   handleRecover = () => {
     if (this.state.resetCount >= 2) {
-      window.location.assign('/')
+      window.location.assign(this.props.homeTo || '/')
       return
     }
     this.setState((prev) => ({
@@ -112,7 +112,7 @@ class ErrorBoundary extends React.Component {
                 )}
                 <button
                   type="button"
-                  onClick={() => window.location.assign('/')}
+                  onClick={() => window.location.assign(this.props.homeTo || '/')}
                   className="inline-flex items-center gap-2 px-4 py-2 rounded-lg border border-[#E8E1D8] text-[#292521] text-sm font-semibold hover:bg-[#FAF7F1]"
                 >
                   <Home size={15} /> Return Home

@@ -106,6 +106,7 @@ import MemberTransactions from './pages/member-portal/MemberTransactions'
 import MemberStatements from './pages/member-portal/MemberStatements'
 import MemberProducts from './pages/member-portal/MemberProducts'
 import MemberSupport from './pages/member-portal/MemberSupport'
+import MemberErrorPage from './pages/member-portal/MemberErrorPage'
 
 // Public pages
 import LandingPage from './pages/public/LandingPage'
@@ -255,6 +256,10 @@ function App() {
         <Route path="/portal/support" element={<MemberSupport />} />
         <Route path="/portal/notifications" element={<Notifications />} />
         <Route path="/portal/profile" element={<Profile />} />
+        <Route path="/portal/change-password" element={<ChangePassword />} />
+        <Route path="/portal/offline" element={<MemberErrorPage forcedStatus="network" />} />
+        <Route path="/portal/error/:status" element={<MemberErrorPage />} />
+        <Route path="/portal/*" element={<MemberErrorPage forcedStatus="404" />} />
       </Route>
 
       <Route path="/" element={<LandingPage />} />
