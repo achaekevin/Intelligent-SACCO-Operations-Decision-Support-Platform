@@ -316,6 +316,7 @@ export const ensureGovernanceTables = async () => {
         guarantor_member_id VARCHAR(36) NOT NULL,
         guaranteed_amount DECIMAL(15,2) NOT NULL DEFAULT 0.00,
         status ENUM('PENDING','ACCEPTED','REJECTED','RELEASED') NOT NULL DEFAULT 'PENDING',
+        responded_at TIMESTAMP NULL,
         created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
         INDEX idx_staged_guar_app (application_id),
         INDEX idx_staged_guar_mem (guarantor_member_id)
@@ -366,7 +367,7 @@ export const ensureGovernanceTables = async () => {
     const [allCols] = await sequelize.query(
       `SELECT TABLE_NAME, COLUMN_NAME FROM information_schema.COLUMNS
        WHERE TABLE_SCHEMA = DATABASE()
-         AND TABLE_NAME IN ('loan_applications', 'loan_products', 'users', 'mpesa_transactions')`
+         AND TABLE_NAME IN ('loan_applications', 'loan_products', 'users', 'mpesa_transactions', 'staged_loan_guarantors', 'loan_guarantors')`
     );
     const colsByTable = {};
     for (const row of allCols || []) {
@@ -390,6 +391,18 @@ export const ensureGovernanceTables = async () => {
     const loanProdColSet = colsByTable.loan_products || new Set();
     if (loanProdColSet.size > 0 && !loanProdColSet.has('required_documents')) {
       await sequelize.query(`ALTER TABLE loan_products ADD COLUMN required_documents JSON NULL`);
+      schemaMutated = true;
+    }
+
+    const stagedGuarCols = colsByTable.staged_loan_guarantors || new Set();
+    if (stagedGuarCols.size > 0 && !stagedGuarCols.has('responded_at')) {
+      await sequelize.query(`ALTER TABLE staged_loan_guarantors ADD COLUMN responded_at TIMESTAMP NULL`);
+      schemaMutated = true;
+    }
+
+    const liveGuarCols = colsByTable.loan_guarantors || new Set();
+    if (liveGuarCols.size > 0 && !liveGuarCols.has('responded_at')) {
+      await sequelize.query(`ALTER TABLE loan_guarantors ADD COLUMN responded_at TIMESTAMP NULL`);
       schemaMutated = true;
     }
 

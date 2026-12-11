@@ -33,21 +33,24 @@ class NotificationService {
 
     const results = { in_app: null, email: null, sms: null };
 
+    const schema = await getDbSchema();
+
     // Get recipient details
     let user = null;
     let member = null;
 
-    if (userId) {
-      user = await User.findByPk(userId);
-    }
-    if (memberId) {
-      member = await Member.findByPk(memberId);
+    if (!schema.isSnakeCase) {
+      if (userId) {
+        user = await User.findByPk(userId);
+      }
+      if (memberId) {
+        member = await Member.findByPk(memberId);
+      }
     }
 
     // In-app notification (always create if in channels)
     if (channels.includes('in_app')) {
       try {
-        const schema = await getDbSchema();
         if (schema.isSnakeCase) {
           let targetUserId = userId;
           if (!targetUserId && memberId) {
