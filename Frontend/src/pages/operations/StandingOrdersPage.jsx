@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import { toast } from 'react-toastify'
 import { Repeat, Plus, Play, PauseCircle, PlayCircle, XCircle, CalendarClock } from 'lucide-react'
 import api from '../../services/api'
@@ -10,7 +10,9 @@ import StatCard from '../../components/cards/StatCard'
 import DataTable from '../../components/tables/DataTable'
 import Modal from '../../components/modals/Modal'
 import EmptyState from '../../components/common/EmptyState'
+import InlineErrorAlert from '../../components/errors/InlineErrorAlert'
 import { formatKES, formatDate, formatNumber } from '../../utils/format'
+import { createIdempotencyKey, formatErrorMessage, parseApiError } from '../../utils/apiError'
 
 const ORDER_STATUS_VARIANTS = {
   ACTIVE: 'success',
@@ -28,9 +30,13 @@ const StandingOrdersPage = ({ staffMode = false }) => {
   const [orders, setOrders] = useState([])
   const [options, setOptions] = useState({ members: [], savingsAccounts: [], loans: [], shareAccounts: [] })
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState(null)
   const [createOpen, setCreateOpen] = useState(false)
   const [submitting, setSubmitting] = useState(false)
+  const [submitError, setSubmitError] = useState(null)
+  const [statusBusyId, setStatusBusyId] = useState(null)
   const [executingDue, setExecutingDue] = useState(false)
+  const createIdempotencyRef = useRef(null)
 
   const [form, setForm] = useState({
     memberId: '',
@@ -44,6 +50,7 @@ const StandingOrdersPage = ({ staffMode = false }) => {
 
   const loadData = async () => {
     setLoading(true)
+    setLoadError(null)
     try {
       const [ordersRes, optionsRes] = await Promise.all([
         api.get('/api/v1/operations/standing-orders'),
@@ -52,7 +59,9 @@ const StandingOrdersPage = ({ staffMode = false }) => {
       setOrders(Array.isArray(ordersRes.data?.data) ? ordersRes.data.data : [])
       setOptions(optionsRes.data?.data || { members: [], savingsAccounts: [], loans: [], shareAccounts: [] })
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to load standing orders')
+      const parsed = parseApiError(err)
+      setLoadError(parsed)
+      toast.error(formatErrorMessage(parsed, 'Failed to load standing orders'))
     } finally {
       setLoading(false)
     }
@@ -108,36 +117,65 @@ const StandingOrdersPage = ({ staffMode = false }) => {
 
   const handleCreate = async (e) => {
     e.preventDefault()
+    if (submitting) return
+    setSubmitError(null)
+    const parsedAmount = parseFloat(form.amount)
+    if (!form.sourceAccountId || !form.targetId) {
+      const msg = 'Please select both a source savings account and a target instruction.'
+      setSubmitError({ status: '422', code: 'VALIDATION_ERROR', message: msg })
+      toast.error(msg)
+      return
+    }
+    if (!Number.isFinite(parsedAmount) || parsedAmount <= 0) {
+      const msg = 'Standing order amount must be greater than KES 0.'
+      setSubmitError({ status: '422', code: 'VALIDATION_ERROR', message: msg })
+      toast.error(msg)
+      return
+    }
+
     setSubmitting(true)
+    if (!createIdempotencyRef.current) {
+      createIdempotencyRef.current = createIdempotencyKey('STORD')
+    }
     try {
       const payload = {
         ...(staffMode && form.memberId ? { memberId: form.memberId } : {}),
         sourceAccountId: form.sourceAccountId,
         targetType: form.targetType,
         targetId: form.targetId,
-        amount: parseFloat(form.amount),
+        amount: parsedAmount,
         frequency: form.frequency,
         nextRunDate: form.nextRunDate,
       }
-      const res = await api.post('/api/v1/operations/standing-orders', payload)
+      const res = await api.post('/api/v1/operations/standing-orders', payload, {
+        headers: { 'Idempotency-Key': createIdempotencyRef.current },
+      })
+      createIdempotencyRef.current = null
       toast.success(res.data?.message || 'Standing order created.')
       setCreateOpen(false)
       setForm((prev) => ({ ...prev, sourceAccountId: '', targetId: '', amount: '' }))
       loadData()
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Failed to schedule standing order')
+      const parsed = parseApiError(err)
+      if (!parsed.isFinancialUnknown) createIdempotencyRef.current = null
+      setSubmitError(parsed)
+      toast.error(formatErrorMessage(parsed, 'Failed to schedule standing order'))
     } finally {
       setSubmitting(false)
     }
   }
 
   const handleStatusChange = async (order, nextStatus) => {
+    if (statusBusyId) return
+    setStatusBusyId(order.id)
     try {
       const res = await api.patch(`/api/v1/operations/standing-orders/${order.id}/status`, { status: nextStatus })
       toast.success(res.data?.message || `Standing order marked ${nextStatus}`)
       loadData()
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Status update failed')
+      toast.error(formatErrorMessage(err, 'Status update failed'))
+    } finally {
+      setStatusBusyId(null)
     }
   }
 
@@ -187,15 +225,15 @@ const StandingOrdersPage = ({ staffMode = false }) => {
         return (
           <div className="flex items-center gap-1.5">
             {st === 'ACTIVE' ? (
-              <Button variant="outline" className="px-2 py-1 text-xs" icon={PauseCircle} onClick={() => handleStatusChange(r, 'PAUSED')}>
+              <Button variant="outline" className="px-2 py-1 text-xs" icon={PauseCircle} disabled={statusBusyId === r.id} onClick={() => handleStatusChange(r, 'PAUSED')}>
                 Pause
               </Button>
             ) : (
-              <Button variant="outline" className="px-2 py-1 text-xs" icon={PlayCircle} onClick={() => handleStatusChange(r, 'ACTIVE')}>
+              <Button variant="outline" className="px-2 py-1 text-xs" icon={PlayCircle} disabled={statusBusyId === r.id} onClick={() => handleStatusChange(r, 'ACTIVE')}>
                 Resume
               </Button>
             )}
-            <Button variant="danger" className="px-2 py-1 text-xs" icon={XCircle} onClick={() => handleStatusChange(r, 'CANCELLED')}>
+            <Button variant="danger" className="px-2 py-1 text-xs" icon={XCircle} disabled={statusBusyId === r.id} onClick={() => handleStatusChange(r, 'CANCELLED')}>
               Cancel
             </Button>
           </div>
@@ -223,6 +261,8 @@ const StandingOrdersPage = ({ staffMode = false }) => {
         }
       />
 
+      {loadError && <InlineErrorAlert error={loadError} onRetry={loadData} />}
+
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <StatCard label="Scheduled Instructions" value={formatNumber(stats.total)} icon={Repeat} accent="bronze" />
         <StatCard label="Active Standing Orders" value={formatNumber(stats.activeCount)} icon={CalendarClock} accent="success" />
@@ -243,7 +283,10 @@ const StandingOrdersPage = ({ staffMode = false }) => {
 
       <Modal
         open={createOpen}
-        onClose={() => setCreateOpen(false)}
+        onClose={() => {
+          setCreateOpen(false)
+          setSubmitError(null)
+        }}
         title="Schedule Automated Standing Order"
         footer={
           <>
@@ -252,6 +295,7 @@ const StandingOrdersPage = ({ staffMode = false }) => {
           </>
         }
       >
+        {submitError && <div className="mb-3"><InlineErrorAlert error={submitError} /></div>}
         <form id="standing-order-form" onSubmit={handleCreate} className="space-y-4">
           {staffMode && (
             <div>

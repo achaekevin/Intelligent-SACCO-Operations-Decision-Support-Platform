@@ -127,6 +127,9 @@ const MemberLoans = () => {
   const [showApply, setShowApply] = useState(false)
   const [selectedLoanId, setSelectedLoanId] = useState(null)
   const [scheduleData, setScheduleData] = useState(null)
+  const [scheduleError, setScheduleError] = useState(null)
+  const [loadingScheduleId, setLoadingScheduleId] = useState(null)
+  const [guarantorBusyId, setGuarantorBusyId] = useState(null)
   const [form, setForm] = useState({
     loanProductId: '',
     principalAmount: '',
@@ -191,7 +194,6 @@ const MemberLoans = () => {
 
   useEffect(() => {
     loadAll()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   const trackedLoan = useMemo(
@@ -323,21 +325,32 @@ const MemberLoans = () => {
   }
 
   const openSchedule = async (loan) => {
+    setScheduleError(null)
+    setLoadingScheduleId(loan.id)
     try {
       const res = await api.get(`/api/v1/loans/${loan.id}/schedule`)
       setScheduleData(res.data?.data || null)
-    } catch {
-      toast.error('Could not load repayment schedule')
+    } catch (err) {
+      const parsed = parseApiError(err)
+      setScheduleError(parsed)
+      toast.error(formatErrorMessage(parsed, 'Could not load repayment schedule'))
+    } finally {
+      setLoadingScheduleId(null)
     }
   }
 
   const respondGuarantor = async (id, action) => {
+    if (guarantorBusyId) return
+    setGuarantorBusyId(id)
     try {
       await api.patch(`/api/v1/loans/guarantors/${id}/${action}`, {})
       toast.success(`Guarantor request ${action === 'accept' ? 'accepted' : 'declined'}`)
       loadAll()
     } catch (err) {
-      toast.error(formatErrorMessage(err, 'Action failed'))
+      const parsed = parseApiError(err)
+      toast.error(formatErrorMessage(parsed, 'Could not update guarantor commitment'))
+    } finally {
+      setGuarantorBusyId(null)
     }
   }
 
@@ -617,8 +630,12 @@ const MemberLoans = () => {
                         <button onClick={() => setSelectedLoanId(l.id)} className="text-xs font-bold text-[#493326] hover:underline flex items-center gap-1">
                           <FileCheck2 size={13} /> Upload ID / KRA
                         </button>
-                        <button onClick={() => openSchedule(l)} className="text-xs font-bold text-[#79563F] hover:underline flex items-center gap-1">
-                          <Eye size={13} /> Schedule
+                        <button
+                          onClick={() => openSchedule(l)}
+                          disabled={loadingScheduleId === l.id}
+                          className="text-xs font-bold text-[#79563F] hover:underline flex items-center gap-1 disabled:opacity-50"
+                        >
+                          <Eye size={13} /> {loadingScheduleId === l.id ? 'Loading...' : 'Schedule'}
                         </button>
                       </div>
                     </td>
@@ -716,6 +733,10 @@ const MemberLoans = () => {
         )
       })()}
 
+      {scheduleError && (
+        <InlineErrorAlert error={scheduleError} onRetry={() => setScheduleError(null)} />
+      )}
+
       {scheduleData && (
         <Card title={`Repayment Schedule: ${scheduleData.loan?.loanNumber}`}>
           <div className="flex justify-end mb-2">
@@ -769,8 +790,8 @@ const MemberLoans = () => {
                   <Badge>{g.status}</Badge>
                   {g.status === 'pending' && (
                     <>
-                      <Button size="sm" icon={Check} onClick={() => respondGuarantor(g.id, 'accept')}>Accept</Button>
-                      <Button size="sm" variant="outline" icon={X} onClick={() => respondGuarantor(g.id, 'decline')}>Decline</Button>
+                      <Button size="sm" icon={Check} loading={guarantorBusyId === g.id} disabled={Boolean(guarantorBusyId)} onClick={() => respondGuarantor(g.id, 'accept')}>Accept</Button>
+                      <Button size="sm" variant="outline" icon={X} disabled={Boolean(guarantorBusyId)} onClick={() => respondGuarantor(g.id, 'decline')}>Decline</Button>
                     </>
                   )}
                 </div>

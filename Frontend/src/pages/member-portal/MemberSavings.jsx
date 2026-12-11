@@ -1,5 +1,6 @@
 import { useState, useEffect, useCallback } from 'react'
-import axios from 'axios'
+import { toast } from 'react-toastify'
+import api from '../../services/api'
 import PageHeader from '../../components/common/PageHeader'
 import DataTable from '../../components/tables/DataTable'
 import StatCard from '../../components/cards/StatCard'
@@ -7,9 +8,7 @@ import InlineErrorAlert from '../../components/errors/InlineErrorAlert'
 import { PiggyBank, Coins } from 'lucide-react'
 import Badge from '../../components/common/Badge'
 import { formatKES, formatDate } from '../../utils/format'
-import { parseApiError } from '../../utils/apiError'
-
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1'
+import { formatErrorMessage, parseApiError } from '../../utils/apiError'
 
 const MemberSavings = () => {
   const [stats, setStats] = useState({ savingsBalance: 0, shareCapitalBalance: 0 })
@@ -21,17 +20,17 @@ const MemberSavings = () => {
     setLoading(true)
     setLoadError(null)
     try {
-      const token = localStorage.getItem('accessToken')
-      const headers = { Authorization: `Bearer ${token}` }
       const [statsRes, txRes] = await Promise.all([
-        axios.get(`${API_URL}/dashboard/member/stats`, { headers }),
-        axios.get(`${API_URL}/dashboard/member/transactions?limit=20`, { headers }),
+        api.get('/api/v1/dashboard/member/stats'),
+        api.get('/api/v1/dashboard/member/transactions?limit=20'),
       ])
       if (statsRes.data?.data) setStats(statsRes.data.data)
       const tx = txRes.data?.data || []
       setSavingsTx(tx.filter((t) => ['deposit', 'withdrawal'].includes((t.type || '').toLowerCase())))
     } catch (err) {
-      setLoadError(parseApiError(err))
+      const parsed = parseApiError(err)
+      setLoadError(parsed)
+      toast.error(formatErrorMessage(parsed, 'Failed to load savings summary'))
       setSavingsTx([])
     } finally {
       setLoading(false)

@@ -5,8 +5,13 @@ import api from '../../services/api'
 import Card from '../common/Card'
 import Badge from '../common/Badge'
 import Button from '../common/Button'
+import InlineErrorAlert from '../errors/InlineErrorAlert'
 import { formatDate } from '../../utils/format'
-import { formatErrorMessage } from '../../utils/apiError'
+import { decodeBlobApiError, formatErrorMessage, parseApiError } from '../../utils/apiError'
+
+const MAX_DOC_BYTES = 5 * 1024 * 1024
+const ALLOWED_EXT_RE = /\.(pdf|jpg|jpeg|png)$/i
+const ALLOWED_MIMES = new Set(['application/pdf', 'image/jpeg', 'image/jpg', 'image/png'])
 
 const STATUS_LABELS = {
   COMPLETE: 'Complete',
@@ -25,6 +30,8 @@ const IDENTITY_CHOICE_LABELS = {
 const LoanDocumentChecklist = ({ loanId, canReview = false, canUpload = true, onUpdated = null }) => {
   const [data, setData] = useState(null)
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState(null)
+  const [uploadError, setUploadError] = useState(null)
   const [uploadingId, setUploadingId] = useState(null)
   const [identityChoice, setIdentityChoice] = useState('NATIONAL_ID')
   const [customLabel, setCustomLabel] = useState('')
@@ -33,10 +40,12 @@ const LoanDocumentChecklist = ({ loanId, canReview = false, canUpload = true, on
   const loadChecklist = useCallback(async () => {
     if (!loanId) return
     setLoading(true)
+    setLoadError(null)
     try {
       const res = await api.get(`/api/v1/loans/${loanId}/documents`)
       setData(res.data?.data || null)
-    } catch {
+    } catch (err) {
+      setLoadError(parseApiError(err))
       setData(null)
     } finally {
       setLoading(false)
@@ -48,7 +57,28 @@ const LoanDocumentChecklist = ({ loanId, canReview = false, canUpload = true, on
   }, [loadChecklist])
 
   const uploadForItem = async (file, { documentId = '', documentType = '', documentLabel = '' }) => {
-    if (!file) return
+    if (!file || uploadingId) return
+    setUploadError(null)
+
+    if (file.size <= 0) {
+      const msg = 'The selected file appears empty or corrupt. Please choose a valid PDF, JPG, or PNG file.'
+      setUploadError({ status: '422', code: 'INVALID_FILE', message: msg })
+      toast.error(msg)
+      return
+    }
+    if (file.size > MAX_DOC_BYTES) {
+      const msg = 'Selected file exceeds the 5MB upload limit. Please compress or scan a smaller copy.'
+      setUploadError({ status: '422', code: 'FILE_TOO_LARGE', message: msg })
+      toast.error(msg)
+      return
+    }
+    if (!ALLOWED_EXT_RE.test(file.name || '') || (file.type && !ALLOWED_MIMES.has(file.type.toLowerCase()))) {
+      const msg = 'Unsupported file format. Only PDF, JPG, and PNG documents are accepted.'
+      setUploadError({ status: '422', code: 'UNSUPPORTED_FILE_TYPE', message: msg })
+      toast.error(msg)
+      return
+    }
+
     setUploadingId(documentId || 'custom')
     try {
       const formData = new window.FormData()
@@ -66,7 +96,9 @@ const LoanDocumentChecklist = ({ loanId, canReview = false, canUpload = true, on
       await loadChecklist()
       if (onUpdated) onUpdated()
     } catch (err) {
-      toast.error(formatErrorMessage(err, 'Document upload failed (PDF/JPG/PNG max 5MB)'))
+      const parsed = parseApiError(err)
+      setUploadError(parsed)
+      toast.error(formatErrorMessage(parsed, 'Document upload failed (PDF/JPG/PNG max 5MB)'))
     } finally {
       setUploadingId(null)
     }
@@ -105,12 +137,14 @@ const LoanDocumentChecklist = ({ loanId, canReview = false, canUpload = true, on
       link.click()
       link.remove()
       window.URL.revokeObjectURL(url)
-    } catch {
-      toast.error('Failed to download attachment')
+    } catch (err) {
+      const parsed = await decodeBlobApiError(err)
+      toast.error(formatErrorMessage(parsed, 'Failed to download attachment'))
     }
   }
 
   if (loading) return <p className="text-xs text-[#746C64] py-4">Loading document checklist...</p>
+  if (loadError) return <InlineErrorAlert error={loadError} onRetry={loadChecklist} />
   if (!data) return <p className="text-xs text-[#746C64] py-4">Checklist unavailable.</p>
 
   const { summary = {}, documents = [] } = data
@@ -134,6 +168,7 @@ const LoanDocumentChecklist = ({ loanId, canReview = false, canUpload = true, on
       <p className="text-xs text-[#746C64] dark:text-ink-300 mb-3">
         Choose one document to verify your identity (<strong>National ID Card</strong> or <strong>KRA PIN Form</strong>). You may also attach additional supporting documents below if you wish.
       </p>
+      {uploadError && <div className="mb-3"><InlineErrorAlert error={uploadError} /></div>}
 
       <div className="flex flex-wrap gap-2 mb-4 text-xs">
         <span className="px-2.5 py-1 rounded-full bg-[#EAF5EF] text-[#287A52] font-bold">

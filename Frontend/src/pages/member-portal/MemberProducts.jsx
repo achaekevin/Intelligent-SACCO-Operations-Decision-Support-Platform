@@ -1,34 +1,54 @@
-import { useState, useEffect } from 'react'
-import axios from 'axios'
+import { useState, useEffect, useCallback } from 'react'
 import { toast } from 'react-toastify'
 import { Package, Coins } from 'lucide-react'
+import api from '../../services/api'
 import PageHeader from '../../components/common/PageHeader'
 import Card from '../../components/common/Card'
 import Badge from '../../components/common/Badge'
+import InlineErrorAlert from '../../components/errors/InlineErrorAlert'
 import { formatKES } from '../../utils/format'
-
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1'
-const authHeader = () => ({ headers: { Authorization: `Bearer ${localStorage.getItem('accessToken')}` } })
+import { formatErrorMessage, parseApiError } from '../../utils/apiError'
 
 const MemberProducts = () => {
   const [catalog, setCatalog] = useState({ savingsProducts: [], loanProducts: [] })
   const [dividends, setDividends] = useState({ shareAccounts: [], dividends: [], totalShareCapital: 0 })
+  const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState(null)
+
+  const loadData = useCallback(async () => {
+    setLoading(true)
+    setLoadError(null)
+    try {
+      const [pRes, dRes] = await Promise.all([
+        api.get('/api/v1/operations/products/active'),
+        api.get('/api/v1/operations/my-dividends'),
+      ])
+      setCatalog(pRes.data?.data || { savingsProducts: [], loanProducts: [] })
+      setDividends(dRes.data?.data || { shareAccounts: [], dividends: [], totalShareCapital: 0 })
+    } catch (err) {
+      const parsed = parseApiError(err)
+      setLoadError(parsed)
+      toast.error(formatErrorMessage(parsed, 'Failed to load products and dividends'))
+    } finally {
+      setLoading(false)
+    }
+  }, [])
 
   useEffect(() => {
-    Promise.all([
-      axios.get(`${API_URL}/operations/products/active`, authHeader()),
-      axios.get(`${API_URL}/operations/my-dividends`, authHeader()),
-    ])
-      .then(([pRes, dRes]) => {
-        setCatalog(pRes.data?.data || { savingsProducts: [], loanProducts: [] })
-        setDividends(dRes.data?.data || { shareAccounts: [], dividends: [], totalShareCapital: 0 })
-      })
-      .catch(() => toast.error('Failed to load products and dividends'))
-  }, [])
+    loadData()
+  }, [loadData])
 
   return (
     <div className="space-y-6">
       <PageHeader title="SACCO Products &amp; Dividend Entitlements" subtitle="Explore available savings schemes, loan facilities, and annual dividend payouts" />
+      {loadError && <InlineErrorAlert error={loadError} onRetry={loadData} />}
+      {loading ? (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+          <div className="h-44 rounded-2xl bg-[#FAF7F1] animate-pulse border border-[#E8E1D8]" />
+          <div className="h-44 rounded-2xl bg-[#FAF7F1] animate-pulse border border-[#E8E1D8]" />
+        </div>
+      ) : (
+        <>
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <Card title="Available Savings Products">
@@ -98,6 +118,8 @@ const MemberProducts = () => {
           </div>
         )}
       </Card>
+        </>
+      )}
     </div>
   )
 }

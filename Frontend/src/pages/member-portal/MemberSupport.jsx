@@ -1,74 +1,145 @@
-import { useState, useEffect } from 'react'
-import axios from 'axios'
+import { useState, useEffect, useCallback } from 'react'
 import { toast } from 'react-toastify'
 import { HelpCircle, Send } from 'lucide-react'
+import api from '../../services/api'
 import PageHeader from '../../components/common/PageHeader'
 import Card from '../../components/common/Card'
 import Button from '../../components/common/Button'
 import Badge from '../../components/common/Badge'
+import InlineErrorAlert from '../../components/errors/InlineErrorAlert'
 import { formatDateTime } from '../../utils/format'
-
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1'
-const authHeader = () => ({ headers: { Authorization: `Bearer ${localStorage.getItem('accessToken')}` } })
+import { formatErrorMessage, parseApiError } from '../../utils/apiError'
 
 const MemberSupport = () => {
   const [tickets, setTickets] = useState([])
+  const [loading, setLoading] = useState(true)
+  const [submitting, setSubmitting] = useState(false)
+  const [loadError, setLoadError] = useState(null)
+  const [submitError, setSubmitError] = useState(null)
+  const [fieldErrors, setFieldErrors] = useState({ subject: '', description: '' })
   const [form, setForm] = useState({ category: 'SAVINGS', subject: '', description: '', priority: 'MEDIUM' })
 
-  const loadTickets = async () => {
+  const loadTickets = useCallback(async () => {
+    setLoading(true)
+    setLoadError(null)
     try {
-      const res = await axios.get(`${API_URL}/operations/tickets`, authHeader())
+      const res = await api.get('/api/v1/operations/tickets')
       setTickets(res.data?.data || [])
-    } catch {
-      setTickets([])
+    } catch (err) {
+      const parsed = parseApiError(err)
+      setLoadError(parsed)
+    } finally {
+      setLoading(false)
     }
-  }
+  }, [])
 
   useEffect(() => {
     loadTickets()
-  }, [])
+  }, [loadTickets])
 
   const submitTicket = async (e) => {
     e.preventDefault()
+    if (submitting) return
+    const nextFieldErrors = {
+      subject: form.subject.trim().length < 3 ? 'Subject must be at least 3 characters' : '',
+      description: form.description.trim().length < 10 ? 'Please describe your issue in at least 10 characters' : '',
+    }
+    setFieldErrors(nextFieldErrors)
+    if (nextFieldErrors.subject || nextFieldErrors.description) {
+      toast.error('Please review the highlighted ticket fields.')
+      return
+    }
+
+    setSubmitting(true)
+    setSubmitError(null)
     try {
-      await axios.post(`${API_URL}/operations/tickets`, form, authHeader())
+      await api.post('/api/v1/operations/tickets', {
+        ...form,
+        subject: form.subject.trim(),
+        description: form.description.trim(),
+      })
       toast.success('Support request submitted to SACCO management')
       setForm({ category: 'SAVINGS', subject: '', description: '', priority: 'MEDIUM' })
+      setFieldErrors({ subject: '', description: '' })
       loadTickets()
     } catch (err) {
-      toast.error(err.response?.data?.message || 'Submission failed')
+      const parsed = parseApiError(err)
+      setSubmitError(parsed)
+      if (parsed.fieldErrors?.length > 0) {
+        const mapped = { subject: '', description: '' }
+        parsed.fieldErrors.forEach((fe) => {
+          if (fe.field === 'subject') mapped.subject = fe.message
+          if (fe.field === 'description') mapped.description = fe.message
+        })
+        setFieldErrors(mapped)
+      }
+      toast.error(formatErrorMessage(parsed, 'Could not submit support request'))
+    } finally {
+      setSubmitting(false)
     }
   }
 
   return (
     <div className="space-y-6">
       <PageHeader title="Complaints &amp; Member Support" subtitle="Submit inquiries, dispute transactions, or track resolution status" />
+      {loadError && <InlineErrorAlert error={loadError} onRetry={loadTickets} />}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <Card title="Submit Support Request / Complaint">
-          <form onSubmit={submitTicket} className="space-y-3 text-sm">
+          <form onSubmit={submitTicket} noValidate className="space-y-3 text-sm">
+            {submitError && <InlineErrorAlert error={submitError} />}
             <div className="grid grid-cols-2 gap-3">
-              <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className="px-3 py-2 border rounded-xl">
+              <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className="px-3 py-2 border border-[#E8E1D8] rounded-xl">
                 <option value="SAVINGS">Savings &amp; Deposits</option>
                 <option value="LOANS">Loans &amp; Guarantors</option>
                 <option value="MPESA">M-Pesa Integration</option>
                 <option value="GENERAL">General Inquiry</option>
               </select>
-              <select value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })} className="px-3 py-2 border rounded-xl">
+              <select value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })} className="px-3 py-2 border border-[#E8E1D8] rounded-xl">
                 <option value="LOW">Low Priority</option>
                 <option value="MEDIUM">Medium Priority</option>
                 <option value="HIGH">High Priority</option>
               </select>
             </div>
-            <input required placeholder="Subject" value={form.subject} onChange={(e) => setForm({ ...form, subject: e.target.value })} className="w-full px-3 py-2 border rounded-xl" />
-            <textarea required rows={4} placeholder="Describe your concern or request in detail..." value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} className="w-full px-3 py-2 border rounded-xl" />
-            <Button type="submit" icon={Send}>Submit Ticket</Button>
+            <div>
+              <input
+                required
+                placeholder="Subject (min 3 characters)"
+                value={form.subject}
+                onChange={(e) => {
+                  setForm({ ...form, subject: e.target.value })
+                  if (fieldErrors.subject) setFieldErrors((prev) => ({ ...prev, subject: '' }))
+                }}
+                className={`w-full px-3 py-2 border rounded-xl ${fieldErrors.subject ? 'border-[#B42318] bg-[#FEF3F2]' : 'border-[#E8E1D8]'}`}
+              />
+              {fieldErrors.subject && <p className="text-xs text-[#B42318] mt-1">{fieldErrors.subject}</p>}
+            </div>
+            <div>
+              <textarea
+                required
+                rows={4}
+                placeholder="Describe your concern or request in detail (min 10 characters)..."
+                value={form.description}
+                onChange={(e) => {
+                  setForm({ ...form, description: e.target.value })
+                  if (fieldErrors.description) setFieldErrors((prev) => ({ ...prev, description: '' }))
+                }}
+                className={`w-full px-3 py-2 border rounded-xl ${fieldErrors.description ? 'border-[#B42318] bg-[#FEF3F2]' : 'border-[#E8E1D8]'}`}
+              />
+              {fieldErrors.description && <p className="text-xs text-[#B42318] mt-1">{fieldErrors.description}</p>}
+            </div>
+            <Button type="submit" icon={Send} loading={submitting}>Submit Ticket</Button>
           </form>
         </Card>
 
         <Card title="My Support History">
-          {tickets.length === 0 ? (
-            <p className="text-xs text-[#746C64] py-4 flex items-center gap-2"><HelpCircle size={15} /> You have no open tickets.</p>
+          {loading ? (
+            <div className="space-y-3 py-2">
+              <div className="h-16 rounded-xl bg-[#FAF7F1] animate-pulse" />
+              <div className="h-16 rounded-xl bg-[#FAF7F1] animate-pulse" />
+            </div>
+          ) : tickets.length === 0 ? (
+            <p className="text-xs text-[#746C64] py-4 flex items-center gap-2"><HelpCircle size={15} /> {loadError ? 'Support tickets unavailable until connection is restored.' : 'You have no open tickets.'}</p>
           ) : (
             <div className="space-y-3 text-xs">
               {tickets.map((t) => (

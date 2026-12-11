@@ -1,32 +1,36 @@
-import { useState, useEffect } from 'react'
-import axios from 'axios'
+import { useState, useEffect, useCallback } from 'react'
+import { toast } from 'react-toastify'
+import api from '../../services/api'
 import PageHeader from '../../components/common/PageHeader'
 import DataTable from '../../components/tables/DataTable'
 import Badge from '../../components/common/Badge'
+import InlineErrorAlert from '../../components/errors/InlineErrorAlert'
 import { formatKES, formatDate } from '../../utils/format'
-
-const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1'
+import { formatErrorMessage, parseApiError } from '../../utils/apiError'
 
 const MemberTransactions = () => {
   const [myTx, setMyTx] = useState([])
   const [loading, setLoading] = useState(true)
+  const [loadError, setLoadError] = useState(null)
+
+  const loadTx = useCallback(async () => {
+    setLoading(true)
+    setLoadError(null)
+    try {
+      const res = await api.get('/api/v1/dashboard/member/transactions?limit=50')
+      setMyTx(res.data?.data || [])
+    } catch (err) {
+      const parsed = parseApiError(err)
+      setLoadError(parsed)
+      toast.error(formatErrorMessage(parsed, 'Failed to load transaction history'))
+    } finally {
+      setLoading(false)
+    }
+  }, [])
 
   useEffect(() => {
-    const loadTx = async () => {
-      try {
-        const token = localStorage.getItem('accessToken')
-        const res = await axios.get(`${API_URL}/dashboard/member/transactions?limit=50`, {
-          headers: { Authorization: `Bearer ${token}` },
-        })
-        setMyTx(res.data?.data || [])
-      } catch {
-        setMyTx([])
-      } finally {
-        setLoading(false)
-      }
-    }
     loadTx()
-  }, [])
+  }, [loadTx])
 
   const cols = [
     { key: 'reference', label: 'Ref', render: (r) => r.reference || r.id },
@@ -38,8 +42,9 @@ const MemberTransactions = () => {
   ]
 
   return (
-    <div>
+    <div className="space-y-4">
       <PageHeader title="Transaction History" subtitle="All your deposits, withdrawals, and repayments" />
+      {loadError && <InlineErrorAlert error={loadError} onRetry={loadTx} />}
       <DataTable columns={cols} data={myTx} loading={loading} title="my-transaction-history" />
     </div>
   )

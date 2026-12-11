@@ -10,6 +10,7 @@ import DataTable from '../../components/tables/DataTable'
 import Badge from '../../components/common/Badge'
 import { SkeletonCard } from '../../components/loaders/Skeleton'
 import InlineErrorAlert from '../../components/errors/InlineErrorAlert'
+import ErrorBoundary from '../../components/errors/ErrorBoundary'
 import { useAuth } from '../../hooks/useAuth'
 import { formatKES, formatDate } from '../../utils/format'
 import { formatErrorMessage, parseApiError } from '../../utils/apiError'
@@ -19,6 +20,7 @@ const MemberOverview = () => {
   const navigate = useNavigate()
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(null)
+  const [partialError, setPartialError] = useState(null)
   const [stats, setStats] = useState(null)
   const [transactions, setTransactions] = useState([])
   const [repaymentSummary, setRepaymentSummary] = useState({ repayments: [], debts: [], totalRepaid: 0, totalOutstanding: 0 })
@@ -33,14 +35,22 @@ const MemberOverview = () => {
   const fetchMemberDashboard = async () => {
     setLoading(true)
     setLoadError(null)
+    setPartialError(null)
     try {
+      let secondaryError = null
       const [statsRes, txRes, loansRes, repaymentsRes, savingsRes, annRes] = await Promise.all([
         api.get('/api/v1/dashboard/member/stats'),
         api.get('/api/v1/dashboard/member/transactions?limit=5'),
-        api.get('/api/v1/loans/my?limit=10').catch(() => ({ data: { data: [] } })),
+        api.get('/api/v1/loans/my?limit=10').catch((err) => {
+          secondaryError = secondaryError || parseApiError(err)
+          return { data: { data: [] } }
+        }),
         api.get('/api/v1/dashboard/member/repayments'),
         api.get('/api/v1/dashboard/charts/savings-growth?months=6'),
-        api.get('/api/v1/operations/announcements').catch(() => ({ data: { data: [] } })),
+        api.get('/api/v1/operations/announcements').catch((err) => {
+          secondaryError = secondaryError || parseApiError(err)
+          return { data: { data: [] } }
+        }),
       ])
 
       setStats(statsRes.data.data)
@@ -49,6 +59,7 @@ const MemberOverview = () => {
       setRepaymentSummary(repaymentsRes.data?.data || { repayments: [], debts: [], totalRepaid: 0, totalOutstanding: 0 })
       setSavingsGrowth(savingsRes.data.data || [])
       setAnnouncements(annRes.data?.data || [])
+      if (secondaryError) setPartialError(secondaryError)
     } catch (error) {
       const parsed = parseApiError(error)
       setLoadError(parsed)
@@ -159,7 +170,15 @@ const MemberOverview = () => {
         </div>
       )}
 
-      {!loading && (
+      {!loading && partialError && !loadError && (
+        <InlineErrorAlert
+          error={partialError}
+          message="Some secondary dashboard sections (loans or announcements) could not be loaded."
+          onRetry={fetchMemberDashboard}
+        />
+      )}
+
+      {!loading && !loadError && (
         <section className="space-y-4" aria-labelledby="repayment-summary-heading">
           <div className="flex items-center gap-2">
             <ReceiptText size={18} className="text-[#493326] dark:text-[#D7BE9D]" />
@@ -280,34 +299,36 @@ const MemberOverview = () => {
         </div>
       )}
 
-      {!loading && savingsGrowth.length > 0 && (
-        <ChartCard title="Your Savings Growth" subtitle="Last 6 months (KES millions)" height={240}>
-          <ResponsiveContainer>
-            <AreaChart data={savingsGrowth}>
-              <defs>
-                <linearGradient id="mySavings" x1="0" y1="0" x2="0" y2="1">
-                  <stop offset="0%" stopColor="#493326" stopOpacity={0.35} />
-                  <stop offset="100%" stopColor="#493326" stopOpacity={0} />
-                </linearGradient>
-              </defs>
-              <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E8E1D8" />
-              <XAxis dataKey="month" tick={{ fontSize: 12, fill: '#746C64' }} axisLine={false} tickLine={false} />
-              <YAxis tick={{ fontSize: 12, fill: '#746C64' }} axisLine={false} tickLine={false} />
-              <Tooltip contentStyle={{ borderRadius: '0.75rem', borderColor: '#E8E1D8', backgroundColor: '#FFFFFF' }} />
-              <Area type="monotone" dataKey="savings" stroke="#493326" strokeWidth={2} fill="url(#mySavings)" />
-            </AreaChart>
-          </ResponsiveContainer>
-        </ChartCard>
+      {!loading && !loadError && savingsGrowth.length > 0 && (
+        <ErrorBoundary scope="route" homeTo="/portal">
+          <ChartCard title="Your Savings Growth" subtitle="Last 6 months (KES millions)" height={240}>
+            <ResponsiveContainer>
+              <AreaChart data={savingsGrowth}>
+                <defs>
+                  <linearGradient id="mySavings" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stopColor="#493326" stopOpacity={0.35} />
+                    <stop offset="100%" stopColor="#493326" stopOpacity={0} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E8E1D8" />
+                <XAxis dataKey="month" tick={{ fontSize: 12, fill: '#746C64' }} axisLine={false} tickLine={false} />
+                <YAxis tick={{ fontSize: 12, fill: '#746C64' }} axisLine={false} tickLine={false} />
+                <Tooltip contentStyle={{ borderRadius: '0.75rem', borderColor: '#E8E1D8', backgroundColor: '#FFFFFF' }} />
+                <Area type="monotone" dataKey="savings" stroke="#493326" strokeWidth={2} fill="url(#mySavings)" />
+              </AreaChart>
+            </ResponsiveContainer>
+          </ChartCard>
+        </ErrorBoundary>
       )}
 
-      {!loading && transactions.length > 0 && (
+      {!loading && !loadError && transactions.length > 0 && (
         <div>
           <h3 className="font-semibold text-[#292521] dark:text-ivory mb-3">Recent Transactions</h3>
           <DataTable columns={txCols} data={transactions} title="my-transactions" exportable={false} pageSize={5} />
         </div>
       )}
 
-      {!loading && transactions.length === 0 && (
+      {!loading && !loadError && transactions.length === 0 && (
         <div className="text-center py-8 text-[#746C64] dark:text-ink-300">
           No transactions yet
         </div>
