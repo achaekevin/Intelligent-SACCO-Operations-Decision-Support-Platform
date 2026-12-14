@@ -35,7 +35,36 @@ export const formatCompactKES = (value) => {
   }).format(num);
 };
 
+export const EMPTY_PUBLIC_PRODUCTS = {
+  organization: {
+    name: 'Imara SACCO',
+    code: 'IMARA',
+    phone: '+254 700 412 890',
+    email: 'hello@imarasacco.co.ke',
+    address: 'Kisii, Kenya',
+    website: '',
+    currency: 'KES',
+  },
+  fees: {
+    processingFeePercent: 1.5,
+    insuranceFeePercent: 0.5,
+    currency: 'KES',
+  },
+  loanProducts: [],
+  savingsProducts: [],
+};
+
 export const fetchPublicLandingStats = async () => {
   const res = await axios.get(`${API_URL}/public/stats`, { timeout: 5000 });
   return res.data?.data || EMPTY_PUBLIC_DATA;
+};
+
+export const fetchPublicProducts = async () => {
+  const res = await axios.get(`${API_URL}/public/products`, { timeout: 5000 });
+  return res.data?.data || EMPTY_PUBLIC_PRODUCTS;
+};
+
+export const submitPublicInquiry = async (payload) => {
+  const res = await axios.post(`${API_URL}/public/inquiries`, payload, { timeout: 8000 });
+  return res.data;
 };

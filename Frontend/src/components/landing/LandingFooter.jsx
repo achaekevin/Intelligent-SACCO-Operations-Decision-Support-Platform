@@ -8,22 +8,22 @@ const LandingFooter = () => {
   };
 
   return (
-    <footer className="bg-[#493326] text-[#FAF7F1] border-t border-[#3A271C]">
+    <footer className="landing-readable bg-[#493326] text-[#FAF7F1] border-t border-[#3A271C]">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
-        <div className="grid grid-cols-1 md:grid-cols-12 gap-10 pb-12 border-b border-[#79563F]/50">
+        <div className="grid grid-cols-1 md:grid-cols-12 gap-10 pb-12 border-b border-[#79563F]/60">
           <div className="md:col-span-5 space-y-4">
             <Link to="/" onClick={scrollToTop} className="inline-flex items-center gap-2.5">
-              <ImaraLogo size={32} variant="editorial" />
+              <ImaraLogo size={34} variant="editorial" />
               <div>
-                <span className="font-display font-semibold text-base text-white block leading-tight">
+                <span className="font-display font-bold text-lg text-white block leading-tight">
                   Imara SACCO
                 </span>
-                <span className="text-[11px] uppercase tracking-[0.12em] text-[#D7BE9D] block">
+                <span className="text-xs uppercase tracking-[0.08em] text-[#F3E5D0] font-semibold block">
                   Operations &amp; Decision Support
                 </span>
               </div>
             </Link>
-            <p className="text-sm text-[#FAF7F1]/80 leading-relaxed max-w-sm">
+            <p className="text-[15px] text-[#FAF7F1]/95 leading-relaxed max-w-sm">
               A cooperative banking and loan workflow platform built for disciplined member records,
               rule-based policy checks, human-led appraisal, and real-time financial oversight.
             </p>
@@ -31,32 +31,32 @@ const LandingFooter = () => {
 
           <div className="md:col-span-4 grid grid-cols-2 gap-6">
             <div className="space-y-3">
-              <h3 className="text-xs font-semibold uppercase tracking-[0.12em] text-[#D7BE9D]">
+              <h3 className="text-xs font-bold uppercase tracking-[0.1em] text-[#F3E5D0]">
                 Platform
               </h3>
-              <ul className="space-y-2.5 text-sm">
+              <ul className="space-y-2.5 text-[15px]">
                 <li>
-                  <Link to="/" onClick={scrollToTop} className="text-[#FAF7F1]/85 hover:text-white transition-colors">
+                  <Link to="/" onClick={scrollToTop} className="text-[#FAF7F1] hover:text-[#F3E5D0] transition-colors">
                     Home
                   </Link>
                 </li>
                 <li>
-                  <Link to="/features" onClick={scrollToTop} className="text-[#FAF7F1]/85 hover:text-white transition-colors">
+                  <Link to="/features" onClick={scrollToTop} className="text-[#FAF7F1] hover:text-[#F3E5D0] transition-colors">
                     Features
                   </Link>
                 </li>
                 <li>
-                  <Link to="/invest" onClick={scrollToTop} className="text-[#FAF7F1]/85 hover:text-white transition-colors">
+                  <Link to="/invest" onClick={scrollToTop} className="text-[#FAF7F1] hover:text-[#F3E5D0] transition-colors">
                     Invest With Us
                   </Link>
                 </li>
                 <li>
-                  <Link to="/benefits" onClick={scrollToTop} className="text-[#FAF7F1]/85 hover:text-white transition-colors">
+                  <Link to="/benefits" onClick={scrollToTop} className="text-[#FAF7F1] hover:text-[#F3E5D0] transition-colors">
                     Member Benefits
                   </Link>
                 </li>
                 <li>
-                  <Link to="/about" onClick={scrollToTop} className="text-[#FAF7F1]/85 hover:text-white transition-colors">
+                  <Link to="/about" onClick={scrollToTop} className="text-[#FAF7F1] hover:text-[#F3E5D0] transition-colors">
                     About
                   </Link>
                 </li>
@@ -64,32 +64,32 @@ const LandingFooter = () => {
             </div>
 
             <div className="space-y-3">
-              <h3 className="text-xs font-semibold uppercase tracking-[0.12em] text-[#D7BE9D]">
+              <h3 className="text-xs font-bold uppercase tracking-[0.1em] text-[#F3E5D0]">
                 Resources
               </h3>
-              <ul className="space-y-2.5 text-sm">
+              <ul className="space-y-2.5 text-[15px]">
                 <li>
-                  <Link to="/workflow" onClick={scrollToTop} className="text-[#FAF7F1]/85 hover:text-white transition-colors">
+                  <Link to="/workflow" onClick={scrollToTop} className="text-[#FAF7F1] hover:text-[#F3E5D0] transition-colors">
                     Loan Workflow
                   </Link>
                 </li>
                 <li>
-                  <Link to="/requirements" onClick={scrollToTop} className="text-[#FAF7F1]/85 hover:text-white transition-colors">
+                  <Link to="/requirements" onClick={scrollToTop} className="text-[#FAF7F1] hover:text-[#F3E5D0] transition-colors">
                     Requirements
                   </Link>
                 </li>
                 <li>
-                  <Link to="/statistics" onClick={scrollToTop} className="text-[#FAF7F1]/85 hover:text-white transition-colors">
+                  <Link to="/statistics" onClick={scrollToTop} className="text-[#FAF7F1] hover:text-[#F3E5D0] transition-colors">
                     Live Figures
                   </Link>
                 </li>
                 <li>
-                  <Link to="/support" onClick={scrollToTop} className="text-[#FAF7F1]/85 hover:text-white transition-colors">
+                  <Link to="/support" onClick={scrollToTop} className="text-[#FAF7F1] hover:text-[#F3E5D0] transition-colors">
                     Branches &amp; Support
                   </Link>
                 </li>
                 <li>
-                  <Link to="/faqs" onClick={scrollToTop} className="text-[#FAF7F1]/85 hover:text-white transition-colors">
+                  <Link to="/faqs" onClick={scrollToTop} className="text-[#FAF7F1] hover:text-[#F3E5D0] transition-colors">
                     SACCO FAQs
                   </Link>
                 </li>
@@ -98,35 +98,35 @@ const LandingFooter = () => {
           </div>
 
           <div className="md:col-span-3 space-y-3">
-            <h3 className="text-xs font-semibold uppercase tracking-[0.12em] text-[#D7BE9D]">
+            <h3 className="text-xs font-bold uppercase tracking-[0.1em] text-[#F3E5D0]">
               Contact
             </h3>
-            <ul className="space-y-3 text-sm text-[#FAF7F1]/85">
+            <ul className="space-y-3 text-[15px] text-[#FAF7F1]">
               <li className="flex items-start gap-2.5">
-                <Mail size={16} className="text-[#D7BE9D] mt-0.5 shrink-0" />
-                <a href="mailto:hello@imarasacco.co.ke" className="hover:text-white transition-colors">
+                <Mail size={16} className="text-[#F3E5D0] mt-1 shrink-0" />
+                <a href="mailto:hello@imarasacco.co.ke" className="hover:text-[#F3E5D0] transition-colors">
                   hello@imarasacco.co.ke
                 </a>
               </li>
               <li className="flex items-start gap-2.5">
-                <Phone size={16} className="text-[#D7BE9D] mt-0.5 shrink-0" />
-                <a href="tel:+254700412890" className="hover:text-white transition-colors">
+                <Phone size={16} className="text-[#F3E5D0] mt-1 shrink-0" />
+                <a href="tel:+254700412890" className="hover:text-[#F3E5D0] transition-colors">
                   +254 700 412 890
                 </a>
               </li>
               <li className="flex items-start gap-2.5">
-                <MapPin size={16} className="text-[#D7BE9D] mt-0.5 shrink-0" />
+                <MapPin size={16} className="text-[#F3E5D0] mt-1 shrink-0" />
                 <span>Kisii, Kenya</span>
               </li>
             </ul>
           </div>
         </div>
 
-        <div className="pt-7 flex items-center justify-center sm:justify-end gap-6 text-xs text-[#D7BE9D]">
-          <Link to="/privacy" className="hover:text-white transition-colors">
+        <div className="pt-7 flex items-center justify-center sm:justify-end gap-6 text-sm text-[#F3E5D0]">
+          <Link to="/privacy" className="hover:text-white transition-colors font-medium">
             Privacy Policy
           </Link>
-          <Link to="/terms" className="hover:text-white transition-colors">
+          <Link to="/terms" className="hover:text-white transition-colors font-medium">
             Terms &amp; Conditions
           </Link>
         </div>

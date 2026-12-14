@@ -120,49 +120,49 @@ const SaccoFaqsSection = () => {
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-start">
           <div className="lg:col-span-4 space-y-5">
             <div>
-              <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#79563F] font-medium">
+              <span className="text-xs font-semibold uppercase tracking-[0.1em] text-[#614432]">
                 Frequently Asked Questions
               </span>
-              <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-[#292521] mt-2">
+              <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#1F1B18] mt-2">
                 Answers on Kenyan SACCO membership, savings, loans, and dividends
               </h2>
-              <p className="text-sm text-[#746C64] mt-3 leading-relaxed">
+              <p className="text-[15px] text-[#4B433C] mt-3 leading-relaxed">
                 Browse clear guidance modeled on SASRA-aligned cooperative practices and how Imara
                 SACCO processes every application and transaction.
               </p>
             </div>
 
-            <div className="landing-glass-ivory rounded-xl p-5 space-y-4">
-              <div className="flex items-center gap-2 text-sm font-semibold text-[#292521]">
-                <HelpCircle size={17} className="text-[#493326]" />
+            <div className="landing-glass-ivory rounded-xl p-6 space-y-4">
+              <div className="flex items-center gap-2 text-base font-semibold text-[#1F1B18]">
+                <HelpCircle size={18} className="text-[#493326]" />
                 <span>Need direct assistance?</span>
               </div>
-              <p className="text-xs text-[#746C64] leading-relaxed">
+              <p className="text-sm text-[#4B433C] leading-relaxed">
                 Visit our Kisii branch counter or reach our member enquiries team directly for
                 onboarding, guarantor, or statement help.
               </p>
-              <div className="space-y-2 text-xs text-[#292521]">
+              <div className="space-y-2.5 text-sm text-[#1F1B18]">
                 <a
                   href="tel:+254700412890"
-                  className="flex items-center gap-2 hover:text-[#79563F] transition-colors font-medium"
+                  className="flex items-center gap-2 hover:text-[#614432] transition-colors font-semibold"
                 >
-                  <PhoneCall size={14} className="text-[#79563F]" />
+                  <PhoneCall size={15} className="text-[#614432]" />
                   <span>+254 700 412 890</span>
                 </a>
                 <a
                   href="mailto:hello@imarasacco.co.ke"
-                  className="flex items-center gap-2 hover:text-[#79563F] transition-colors font-medium"
+                  className="flex items-center gap-2 hover:text-[#614432] transition-colors font-semibold"
                 >
-                  <Mail size={14} className="text-[#79563F]" />
+                  <Mail size={15} className="text-[#614432]" />
                   <span>hello@imarasacco.co.ke</span>
                 </a>
               </div>
               <Link
                 to="/join-member"
-                className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#493326] hover:text-[#79563F] pt-1"
+                className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#493326] hover:text-[#614432] pt-1"
               >
                 Open Membership Application
-                <ArrowRight size={13} />
+                <ArrowRight size={14} />
               </Link>
             </div>
           </div>
@@ -178,10 +178,10 @@ const SaccoFaqsSection = () => {
                     role="tab"
                     aria-selected={active}
                     onClick={() => handleCategoryChange(category)}
-                    className={`px-3.5 py-2 rounded-md text-xs font-semibold transition-colors border ${
+                    className={`px-3.5 py-2 rounded-md text-xs sm:text-sm font-semibold transition-colors border ${
                       active
                         ? 'bg-[#493326] text-white border-[#493326]'
-                        : 'bg-white/80 text-[#574E47] border-[#D7BE9D]/80 hover:border-[#79563F] hover:text-[#292521]'
+                        : 'bg-white text-[#3D3630] border-[#CBBCAE] hover:border-[#614432] hover:text-[#1F1B18]'
                     }`}
                   >
                     {category}
@@ -203,19 +203,19 @@ const SaccoFaqsSection = () => {
                       aria-expanded={isOpen}
                       aria-controls={`${faq.id}-panel`}
                       onClick={() => setOpenId((prev) => (prev === faq.id ? null : faq.id))}
-                      className="w-full px-5 py-4 text-left flex items-center justify-between gap-4 hover:bg-[#FAF7F1]/70 transition-colors"
+                      className="w-full px-5 py-4 text-left flex items-center justify-between gap-4 hover:bg-[#FAF7F1] transition-colors"
                     >
                       <div className="space-y-1">
-                        <span className="font-mono text-[10px] uppercase tracking-wider text-[#79563F] block">
+                        <span className="text-xs font-semibold uppercase tracking-wider text-[#614432] block">
                           {faq.category}
                         </span>
-                        <span className="font-display text-sm sm:text-base font-semibold text-[#292521] block">
+                        <span className="font-display text-base sm:text-lg font-semibold text-[#1F1B18] block">
                           {faq.question}
                         </span>
                       </div>
                       <ChevronDown
-                        size={18}
-                        className={`text-[#79563F] shrink-0 transition-transform duration-200 ${
+                        size={19}
+                        className={`text-[#614432] shrink-0 transition-transform duration-200 ${
                           isOpen ? 'rotate-180' : ''
                         }`}
                       />
@@ -224,7 +224,7 @@ const SaccoFaqsSection = () => {
                     {isOpen && (
                       <div
                         id={`${faq.id}-panel`}
-                        className="px-5 pb-5 pt-1 border-t border-[#E8E1D8]/80 text-sm text-[#574E47] leading-relaxed"
+                        className="px-5 pb-5 pt-2 border-t border-[#E8E1D8] text-[15px] text-[#3D3630] leading-relaxed"
                       >
                         {faq.answer}
                       </div>

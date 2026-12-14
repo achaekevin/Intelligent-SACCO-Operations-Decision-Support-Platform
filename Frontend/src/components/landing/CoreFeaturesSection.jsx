@@ -62,10 +62,10 @@ const CoreFeaturesSection = () => {
 
       <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="max-w-2xl mb-12">
-          <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-[#292521]">
+          <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#1F1B18]">
             Core SACCO operational modules
           </h2>
-          <p className="text-sm sm:text-base text-[#746C64] mt-3 leading-relaxed">
+          <p className="text-base text-[#4B433C] mt-3 leading-relaxed">
             Daily counter transactions connected directly to credit appraisal, audit trails,
             and branch-level financial reporting.
           </p>
@@ -77,14 +77,14 @@ const CoreFeaturesSection = () => {
             return (
               <div
                 key={feature.title}
-                className="landing-glass-ivory rounded-xl p-6 sm:p-8 flex flex-col justify-between gap-6 transition-all hover:border-[#D7BE9D]/80"
+                className="landing-glass-ivory rounded-xl p-6 sm:p-8 flex flex-col justify-between gap-6 transition-all hover:border-[#D7BE9D]"
               >
                 <div className="space-y-4">
                   <div className="flex items-center justify-between">
-                    <span className="font-mono text-xs text-[#79563F] font-medium">
+                    <span className="text-sm text-[#614432] font-bold tabular-nums">
                       {feature.index}
                     </span>
-                    <Icon size={19} strokeWidth={1.75} className="text-[#493326]" />
+                    <Icon size={20} strokeWidth={1.75} className="text-[#493326]" />
                   </div>
                   <div className="relative rounded-lg overflow-hidden border border-[#E8E1D8] bg-[#F8F6F2]">
                     <img
@@ -94,21 +94,21 @@ const CoreFeaturesSection = () => {
                       loading="lazy"
                       decoding="async"
                     />
-                    <span className="landing-glass-pill absolute bottom-2.5 left-2.5 px-2.5 py-1 rounded text-[11px] font-mono font-medium text-[#292521]">
+                    <span className="landing-glass-pill absolute bottom-2.5 left-2.5 px-3 py-1 rounded text-xs font-semibold text-[#1F1B18]">
                       {feature.highlight}
                     </span>
                   </div>
                   <div>
-                    <h3 className="font-display text-lg font-semibold text-[#292521]">
+                    <h3 className="font-display text-xl font-semibold text-[#1F1B18]">
                       {feature.title}
                     </h3>
-                    <p className="text-sm text-[#746C64] leading-relaxed mt-2">
+                    <p className="text-[15px] text-[#4B433C] leading-relaxed mt-2">
                       {feature.description}
                     </p>
                   </div>
                 </div>
 
-                <div className="pt-4 border-t border-[#E8E1D8]/80 font-mono text-[11px] text-[#746C64]">
+                <div className="pt-4 border-t border-[#E8E1D8] text-xs font-semibold text-[#4B433C]">
                   {feature.meta}
                 </div>
               </div>

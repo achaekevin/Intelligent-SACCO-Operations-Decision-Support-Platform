@@ -135,13 +135,13 @@ const LoanWorkflowSection = () => {
 
       <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="max-w-2xl mb-12">
-          <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#79563F] font-medium">
+          <span className="text-xs uppercase tracking-[0.1em] text-[#614432] font-semibold">
             SACCO Loan Workflow
           </span>
-          <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-[#292521] mt-2">
+          <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#1F1B18] mt-2">
             Six controlled stages from intake to disbursement
           </h2>
-          <p className="text-sm sm:text-base text-[#746C64] mt-3 leading-relaxed">
+          <p className="text-base text-[#4B433C] mt-3 leading-relaxed">
             Every loan moves through one accountable digital workflow with completeness checks,
             delegation-limit routing, and documented human decisions.
           </p>
@@ -166,26 +166,26 @@ const LoanWorkflowSection = () => {
                   className={`w-full text-left px-4 py-3.5 rounded-lg border transition-all flex items-center justify-between gap-3 ${
                     selected
                       ? 'bg-[#493326] text-white border-[#493326] shadow-sm'
-                      : 'bg-white text-[#292521] border-[#E8E1D8] hover:border-[#79563F]/60 hover:bg-[#FAF7F1]'
+                      : 'bg-white text-[#1F1B18] border-[#E8E1D8] hover:border-[#614432]/60 hover:bg-[#FAF7F1]'
                   }`}
                 >
                   <div className="flex items-center gap-3.5 min-w-0">
                     <span
-                      className={`inline-flex items-center justify-center w-8 h-8 rounded font-mono text-xs font-semibold shrink-0 ${
+                      className={`inline-flex items-center justify-center w-8 h-8 rounded text-xs font-bold tabular-nums shrink-0 ${
                         selected
-                          ? 'bg-[#79563F] text-white border border-[#D7BE9D]/40'
+                          ? 'bg-[#79563F] text-white border border-[#D7BE9D]/50'
                           : 'bg-[#FAF7F1] text-[#493326] border border-[#E8E1D8]'
                       }`}
                     >
                       {stage.step}
                     </span>
                     <div className="min-w-0">
-                      <p className="font-display text-sm sm:text-base font-semibold truncate">
+                      <p className="font-display text-base font-semibold truncate">
                         {stage.title}
                       </p>
                       <p
-                        className={`text-xs truncate ${
-                          selected ? 'text-[#D7BE9D]' : 'text-[#746C64]'
+                        className={`text-xs sm:text-sm truncate ${
+                          selected ? 'text-[#F3E5D0]' : 'text-[#4B433C]'
                         }`}
                       >
                         Owner: {stage.owner}
@@ -193,10 +193,10 @@ const LoanWorkflowSection = () => {
                     </div>
                   </div>
                   <span
-                    className={`font-mono text-[10px] uppercase tracking-wider px-2 py-0.5 rounded shrink-0 hidden sm:inline-block ${
+                    className={`text-xs font-semibold px-2.5 py-1 rounded shrink-0 hidden sm:inline-block ${
                       selected
-                        ? 'bg-white/10 text-[#FAF7F1]'
-                        : 'bg-[#F1ECE4] text-[#79563F]'
+                        ? 'bg-white/15 text-[#FAF7F1]'
+                        : 'bg-[#F1ECE4] text-[#614432]'
                     }`}
                   >
                     {stage.milestone}
@@ -219,36 +219,36 @@ const LoanWorkflowSection = () => {
                 </div>
                 <div>
                   <div className="flex flex-wrap items-center gap-2">
-                    <span className="font-mono text-xs font-semibold text-[#79563F]">
+                    <span className="text-xs sm:text-sm font-semibold text-[#614432]">
                       Stage {current.step} of 0{WORKFLOW_STAGES.length}
                     </span>
-                    <span className="text-[#E8E1D8]">•</span>
-                    <span className="font-mono text-xs text-[#746C64]">
+                    <span className="text-[#CBBCAE]">•</span>
+                    <span className="text-xs sm:text-sm font-medium text-[#4B433C]">
                       Responsible: {current.owner}
                     </span>
                   </div>
-                  <h3 className="font-display text-xl font-semibold text-[#292521] mt-1">
+                  <h3 className="font-display text-xl font-bold text-[#1F1B18] mt-1">
                     {current.title}
                   </h3>
                 </div>
               </div>
 
-              <span className="px-2.5 py-1 rounded bg-[#FAF7F1] border border-[#D7BE9D] font-mono text-[11px] font-medium text-[#493326]">
+              <span className="px-3 py-1 rounded bg-[#FAF7F1] border border-[#D7BE9D] text-xs font-semibold text-[#493326]">
                 Member Status: {current.milestone}
               </span>
             </div>
 
-            <p className="text-sm sm:text-base text-[#292521] leading-relaxed">
+            <p className="text-[15px] sm:text-base text-[#1F1B18] leading-relaxed">
               {current.summary}
             </p>
 
             <div className="space-y-3">
-              <p className="font-mono text-[11px] uppercase tracking-[0.12em] text-[#746C64] font-medium">
+              <p className="text-xs uppercase tracking-[0.08em] text-[#4B433C] font-semibold">
                 Key Controls &amp; Audit Evidence Captured
               </p>
               <ul className="space-y-2.5">
                 {current.controls.map((item) => (
-                  <li key={item} className="flex items-start gap-2.5 text-sm text-[#746C64]">
+                  <li key={item} className="flex items-start gap-2.5 text-[15px] text-[#3D3630]">
                     <span className="mt-0.5 w-5 h-5 rounded-full bg-[#FAF7F1] border border-[#D7BE9D] flex items-center justify-center shrink-0">
                       <Check size={12} className="text-[#493326]" />
                     </span>
@@ -259,9 +259,9 @@ const LoanWorkflowSection = () => {
             </div>
 
             <div className="bg-[#FAF7F1] border border-[#E8E1D8] rounded-md p-4 flex items-start gap-3">
-              <RotateCcw size={16} className="text-[#79563F] mt-0.5 shrink-0" />
-              <div className="text-xs sm:text-sm text-[#746C64] leading-relaxed">
-                <span className="font-semibold text-[#292521]">Governance Safeguard: </span>
+              <RotateCcw size={17} className="text-[#614432] mt-0.5 shrink-0" />
+              <div className="text-sm text-[#4B433C] leading-relaxed">
+                <span className="font-semibold text-[#1F1B18]">Governance Safeguard: </span>
                 {current.safeguard}
               </div>
             </div>
@@ -271,9 +271,9 @@ const LoanWorkflowSection = () => {
                 type="button"
                 onClick={() => setActiveIdx((prev) => Math.max(0, prev - 1))}
                 disabled={activeIdx === 0}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded border border-[#E8E1D8] bg-white text-[#292521] hover:bg-[#FAF7F1] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold rounded border border-[#CBBCAE] bg-white text-[#1F1B18] hover:bg-[#FAF7F1] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
               >
-                <ChevronLeft size={14} /> Previous Stage
+                <ChevronLeft size={15} /> Previous Stage
               </button>
               <button
                 type="button"
@@ -281,9 +281,9 @@ const LoanWorkflowSection = () => {
                   setActiveIdx((prev) => Math.min(WORKFLOW_STAGES.length - 1, prev + 1))
                 }
                 disabled={activeIdx === WORKFLOW_STAGES.length - 1}
-                className="inline-flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded border border-[#493326] bg-[#493326] text-white hover:bg-[#33231A] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
+                className="inline-flex items-center gap-1.5 px-3.5 py-2 text-sm font-semibold rounded border border-[#493326] bg-[#493326] text-white hover:bg-[#33231A] disabled:opacity-40 disabled:cursor-not-allowed transition-colors"
               >
-                Next Stage <ChevronRight size={14} />
+                Next Stage <ChevronRight size={15} />
               </button>
             </div>
           </div>
@@ -292,10 +292,10 @@ const LoanWorkflowSection = () => {
         {/* Member Status Visibility Strip */}
         <div className="mt-10 landing-glass-ivory rounded-xl p-5 sm:p-6">
           <div className="flex flex-col md:flex-row md:items-center justify-between gap-2 mb-4">
-            <p className="font-display text-sm font-semibold text-[#292521]">
+            <p className="font-display text-base font-semibold text-[#1F1B18]">
               Plain-Language Status Milestones Visible to Members
             </p>
-            <p className="text-xs text-[#746C64]">
+            <p className="text-sm text-[#4B433C]">
               Sensitive financial figures stay protected inside the authenticated member portal.
             </p>
           </div>
@@ -303,16 +303,16 @@ const LoanWorkflowSection = () => {
             {MEMBER_MILESTONES.map((label, idx) => (
               <div key={label} className="flex items-center gap-2">
                 <span
-                  className={`px-3 py-1.5 rounded-md font-mono text-[11px] border ${
+                  className={`px-3 py-1.5 rounded-md text-xs sm:text-sm font-medium border ${
                     label.startsWith('Returned')
-                      ? 'bg-[#FAF7F1] border-[#D7BE9D] text-[#79563F]'
-                      : 'bg-[#F8F6F2] border-[#E8E1D8] text-[#292521]'
+                      ? 'bg-[#FAF7F1] border-[#D7BE9D] text-[#614432]'
+                      : 'bg-[#F8F6F2] border-[#E8E1D8] text-[#1F1B18]'
                   }`}
                 >
                   {label}
                 </span>
                 {idx < MEMBER_MILESTONES.length - 1 && (
-                  <span className="text-[#D7BE9D] text-xs font-mono" aria-hidden="true">
+                  <span className="text-[#79563F] text-sm font-bold" aria-hidden="true">
                     →
                   </span>
                 )}

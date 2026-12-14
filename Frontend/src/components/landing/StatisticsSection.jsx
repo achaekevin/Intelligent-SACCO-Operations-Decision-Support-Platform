@@ -47,11 +47,11 @@ const StatisticsSection = ({
       <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div className="flex flex-col md:flex-row md:items-end justify-between gap-4 mb-10">
           <div>
-            <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-[#292521]">
+            <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#1F1B18]">
               Live institutional figures from core ledgers
             </h2>
           </div>
-          <p className="font-mono text-xs text-[#746C64]">
+          <p className="text-sm font-medium text-[#4B433C]">
             {organizationName || 'Imara SACCO'} · Real-time ledger feed
           </p>
         </div>
@@ -59,18 +59,18 @@ const StatisticsSection = ({
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 sm:gap-5">
           {cards.map((stat) => (
             <div key={stat.label} className="landing-glass-stat rounded-xl p-5 sm:p-6">
-              <p className="font-mono text-[11px] uppercase tracking-[0.1em] text-[#746C64]">
+              <p className="text-xs font-semibold uppercase tracking-[0.08em] text-[#4B433C]">
                 {stat.label}
               </p>
-              <p className="mt-2 font-display text-2xl sm:text-[1.75rem] font-semibold text-[#292521] tabular-nums">
+              <p className="mt-2 font-display text-2xl sm:text-[1.75rem] font-bold text-[#1F1B18] tabular-nums">
                 {stat.value}
               </p>
-              <p className="mt-2 text-xs text-[#79563F] font-medium">{stat.detail}</p>
+              <p className="mt-2 text-sm text-[#614432] font-semibold">{stat.detail}</p>
             </div>
           ))}
         </div>
 
-        <p className="mt-5 text-xs text-[#746C64]">
+        <p className="mt-5 text-sm text-[#4B433C]">
           Figures reflect live records posted to the core SACCO ledger across active branches.
         </p>
       </div>

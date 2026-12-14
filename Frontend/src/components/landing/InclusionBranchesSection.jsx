@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom';
 import { Globe, Building2, PhoneCall, MapPin, ArrowRight } from 'lucide-react';
 import { formatCompactKES } from './publicStats';
+import PublicInquiryForm from './PublicInquiryForm';
 
 const ACCESS_CHANNELS = [
   {
@@ -48,13 +49,13 @@ const InclusionBranchesSection = ({
       <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-14">
         <div>
           <div className="max-w-2xl mb-10">
-            <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#79563F] font-medium">
+            <span className="text-xs uppercase tracking-[0.1em] text-[#614432] font-semibold">
               Member Inclusion &amp; Access
             </span>
-            <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-[#292521] mt-2">
+            <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#1F1B18] mt-2">
               Multiple ways to apply, track, and get support
             </h2>
-            <p className="text-sm sm:text-base text-[#746C64] mt-3 leading-relaxed">
+            <p className="text-base text-[#4B433C] mt-3 leading-relaxed">
               Digital service does not replace personal member assistance. Every member has equal
               access through online self-service or staff-assisted branch counters.
             </p>
@@ -70,26 +71,26 @@ const InclusionBranchesSection = ({
                 >
                   <div className="space-y-3">
                     <div className="flex items-center justify-between">
-                      <span className="font-mono text-[11px] uppercase tracking-wider text-[#79563F]">
+                      <span className="text-xs font-semibold uppercase tracking-wider text-[#614432]">
                         {channel.tag}
                       </span>
                       <span className="w-9 h-9 rounded-md bg-[#FAF7F1] border border-[#E8E1D8] flex items-center justify-center">
-                        <Icon size={17} className="text-[#493326]" />
+                        <Icon size={18} className="text-[#493326]" />
                       </span>
                     </div>
-                    <h3 className="font-display text-lg font-semibold text-[#292521]">
+                    <h3 className="font-display text-xl font-semibold text-[#1F1B18]">
                       {channel.title}
                     </h3>
-                    <p className="text-sm text-[#746C64] leading-relaxed">{channel.description}</p>
+                    <p className="text-[15px] text-[#4B433C] leading-relaxed">{channel.description}</p>
                   </div>
 
                   <div className="pt-4 border-t border-[#E8E1D8]">
                     <Link
                       to={channel.actionTo}
-                      className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#493326] hover:text-[#79563F] transition-colors"
+                      className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#493326] hover:text-[#614432] transition-colors"
                     >
                       {channel.actionLabel}
-                      <ArrowRight size={14} />
+                      <ArrowRight size={15} />
                     </Link>
                   </div>
                 </div>
@@ -102,15 +103,15 @@ const InclusionBranchesSection = ({
         <div className="landing-glass-ivory rounded-xl p-6 sm:p-8">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pb-5 border-b border-[#E8E1D8]">
             <div>
-              <h3 className="font-display text-lg font-semibold text-[#292521]">
+              <h3 className="font-display text-xl font-semibold text-[#1F1B18]">
                 Active {organizationName || 'Imara SACCO'} Branches
               </h3>
-              <p className="text-xs text-[#746C64] mt-0.5">
+              <p className="text-sm text-[#4B433C] mt-1">
                 Walk-in assistance, document scanning, and member help desks are available at active
                 branches below.
               </p>
             </div>
-            <span className="font-mono text-xs text-[#79563F] self-start sm:self-auto">
+            <span className="text-sm font-semibold text-[#614432] self-start sm:self-auto">
               {statsLoading
                 ? 'Syncing branches...'
                 : `${branches.length} active branch${branches.length === 1 ? '' : 'es'}`}
@@ -118,11 +119,11 @@ const InclusionBranchesSection = ({
           </div>
 
           {branches.length === 0 ? (
-            <p className="text-xs sm:text-sm text-[#746C64] pt-5">
+            <p className="text-[15px] text-[#4B433C] pt-5">
               For assisted in-person loan filing or accessibility support, contact{' '}
               <a
                 href="tel:+254700412890"
-                className="font-medium text-[#493326] underline underline-offset-4"
+                className="font-semibold text-[#493326] underline underline-offset-4"
               >
                 +254 700 412 890
               </a>{' '}
@@ -136,23 +137,25 @@ const InclusionBranchesSection = ({
                   className="p-4 rounded-md bg-[#FAF7F1] border border-[#E8E1D8] space-y-2"
                 >
                   <div className="flex items-center justify-between gap-2">
-                    <span className="inline-flex items-center gap-1.5 font-display text-sm font-semibold text-[#292521]">
-                      <MapPin size={14} className="text-[#79563F] shrink-0" />
+                    <span className="inline-flex items-center gap-1.5 font-display text-base font-semibold text-[#1F1B18]">
+                      <MapPin size={15} className="text-[#614432] shrink-0" />
                       {branch.name}
                     </span>
-                    <span className="font-mono text-[10px] uppercase tracking-wider px-2 py-0.5 rounded bg-white border border-[#E8E1D8] text-[#493326]">
+                    <span className="text-xs font-semibold px-2.5 py-0.5 rounded bg-white border border-[#E8E1D8] text-[#493326]">
                       Assisted Desk
                     </span>
                   </div>
-                  <div className="flex items-center justify-between text-xs text-[#746C64] font-mono pt-1 border-t border-[#E8E1D8]/70">
+                  <div className="flex items-center justify-between text-sm text-[#4B433C] font-medium pt-1 border-t border-[#E8E1D8]">
                     <span>{branch.members} members</span>
-                    <span>{formatCompactKES(branch.savings)} savings</span>
+                    <span className="tabular-nums">{formatCompactKES(branch.savings)} savings</span>
                   </div>
                 </div>
               ))}
             </div>
           )}
         </div>
+
+        <PublicInquiryForm organizationName={organizationName} sourcePage="support" />
       </div>
     </section>
   );

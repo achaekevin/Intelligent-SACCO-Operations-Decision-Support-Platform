@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom';
 import { ArrowLeft } from 'lucide-react';
 import LandingNavbar from '../../components/landing/LandingNavbar';
 import LandingFooter from '../../components/landing/LandingFooter';
+import { usePublicPageMetadata } from '../../utils/documentMeta';
 
 const LEGAL_DOCUMENTS = {
   privacy: {
@@ -60,19 +61,24 @@ const LEGAL_DOCUMENTS = {
 const LegalPage = ({ type = 'privacy' }) => {
   const doc = LEGAL_DOCUMENTS[type] || LEGAL_DOCUMENTS.privacy;
 
+  usePublicPageMetadata({
+    title: doc.title,
+    description: doc.intro,
+  });
+
   useEffect(() => {
     window.scrollTo({ top: 0, behavior: 'auto' });
   }, [type]);
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F8F6F2] text-[#292521]">
+    <div className="landing-readable min-h-dvh flex flex-col bg-[#F8F6F2] text-[#1F1B18]">
       <LandingNavbar />
 
       <main className="flex-1 py-14 sm:py-20">
         <div className="max-w-3xl mx-auto px-4 sm:px-6 lg:px-8">
           <Link
             to="/"
-            className="inline-flex items-center gap-2 text-sm font-medium text-[#746C64] hover:text-[#292521] transition-colors mb-8"
+            className="inline-flex items-center gap-2 text-sm font-semibold text-[#493326] hover:text-[#614432] transition-colors mb-8"
           >
             <ArrowLeft size={16} />
             Back to Home
@@ -80,24 +86,24 @@ const LegalPage = ({ type = 'privacy' }) => {
 
           <article className="bg-white border border-[#E8E1D8] rounded-lg p-8 sm:p-12 shadow-card">
             <div className="border-b border-[#E8E1D8] pb-6 mb-8">
-              <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#79563F] font-medium">
+              <span className="text-xs uppercase tracking-[0.1em] text-[#614432] font-semibold">
                 {doc.eyebrow}
               </span>
-              <h1 className="font-display text-3xl sm:text-4xl font-semibold tracking-tight text-[#292521] mt-2">
+              <h1 className="font-display text-3xl sm:text-4xl font-bold tracking-tight text-[#1F1B18] mt-2">
                 {doc.title}
               </h1>
-              <p className="text-xs text-[#746C64] font-mono mt-2">{doc.updated}</p>
+              <p className="text-sm text-[#4B433C] font-medium mt-2">{doc.updated}</p>
             </div>
 
-            <p className="text-base text-[#746C64] leading-relaxed mb-8">{doc.intro}</p>
+            <p className="text-base text-[#3D3630] leading-relaxed mb-8">{doc.intro}</p>
 
             <div className="space-y-7">
               {doc.sections.map((section) => (
                 <section key={section.heading} className="space-y-2">
-                  <h2 className="font-display text-lg font-semibold text-[#292521]">
+                  <h2 className="font-display text-lg font-bold text-[#1F1B18]">
                     {section.heading}
                   </h2>
-                  <p className="text-sm text-[#746C64] leading-relaxed">{section.body}</p>
+                  <p className="text-[15px] text-[#4B433C] leading-relaxed">{section.body}</p>
                 </section>
               ))}
             </div>

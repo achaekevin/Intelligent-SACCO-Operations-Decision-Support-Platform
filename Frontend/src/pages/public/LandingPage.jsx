@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Link, useLocation, useNavigate } from 'react-router-dom';
-import { MotionConfig, AnimatePresence, motion } from 'framer-motion';
+import { AnimatePresence, motion } from 'framer-motion';
 import {
   ArrowRight,
   Users,
@@ -16,7 +16,12 @@ import {
 import LandingNavbar from '../../components/landing/LandingNavbar';
 import LandingFooter from '../../components/landing/LandingFooter';
 import StatisticsSection from '../../components/landing/StatisticsSection';
+import MemberLifecycleStrip from '../../components/landing/MemberLifecycleStrip';
+import PublicProductEstimatorSection from '../../components/landing/PublicProductEstimatorSection';
+import HeroDashboardPreview from '../../components/landing/HeroDashboardPreview';
+import SaccoChannelsOverviewSection from '../../components/landing/SaccoChannelsOverviewSection';
 import { EMPTY_PUBLIC_DATA, fetchPublicLandingStats } from '../../components/landing/publicStats';
+import { usePublicPageMetadata } from '../../utils/documentMeta';
 
 const HERO_SLIDES = [
   {
@@ -166,6 +171,12 @@ const LEGACY_HASH_ROUTES = {
 const LandingPage = () => {
   const location = useLocation();
   const navigate = useNavigate();
+
+  usePublicPageMetadata({
+    title: 'Cooperative Financial Management',
+    description:
+      'Manage member savings, loan workflows, rule-based eligibility checks, and multi-branch accounting from one shared record.',
+  });
   const [heroSlideIdx, setHeroSlideIdx] = useState(0);
   const [isHeroPaused, setIsHeroPaused] = useState(false);
   const [publicStats, setPublicStats] = useState(EMPTY_PUBLIC_DATA);
@@ -215,9 +226,8 @@ const LandingPage = () => {
   const activeHeroMotion = ALTERNATING_HERO_MOTIONS[heroSlideIdx % ALTERNATING_HERO_MOTIONS.length];
 
   return (
-    <MotionConfig reducedMotion="user">
-      <div className="min-h-screen flex flex-col bg-[#F8F6F2] text-[#292521]">
-        <LandingNavbar />
+    <div className="landing-readable min-h-dvh flex flex-col bg-[#F8F6F2] text-[#1F1B18]">
+      <LandingNavbar />
 
         <main className="flex-1">
           <section
@@ -283,49 +293,13 @@ const LandingPage = () => {
                     View Loan Workflow
                   </button>
                 </div>
-
-                <div className="pt-4 border-t border-[#FAF7F1]/25 flex flex-col gap-2.5 text-xs text-[#FAF7F1] [text-shadow:0_1px_8px_rgba(18,12,8,0.8)]">
-                  <div className="flex flex-wrap items-center gap-x-3 gap-y-1 font-mono text-[11px]">
-                    <span className="whitespace-nowrap">Rule-Based Eligibility</span>
-                    <span className="text-[#D7BE9D]" aria-hidden="true">•</span>
-                    <span className="whitespace-nowrap">Document Checklists</span>
-                    <span className="text-[#D7BE9D]" aria-hidden="true">•</span>
-                    <span className="whitespace-nowrap">Full Audit Trail</span>
-                  </div>
-                  <div>
-                    <Link
-                      to="/login"
-                      className="font-medium text-white hover:text-[#FAF7F1] underline underline-offset-4 decoration-[#D7BE9D] transition-colors"
-                    >
-                      Existing member or staff? Track loan or sign in →
-                    </Link>
-                  </div>
-                </div>
-
-                <div className="flex flex-wrap items-center justify-between gap-3 pt-1 [text-shadow:0_1px_8px_rgba(18,12,8,0.85)]">
-                  <span className="font-mono text-[11px] text-[#D7BE9D]">
-                    0{heroSlideIdx + 1} / 0{HERO_SLIDES.length} · {activeHeroSlide.label}
-                  </span>
-                  <div className="flex items-center gap-1.5" role="group" aria-label="Hero showcase slides">
-                    {HERO_SLIDES.map((slide, idx) => (
-                      <button
-                        key={slide.src}
-                        type="button"
-                        onClick={() => setHeroSlideIdx(idx)}
-                        aria-label={`Show slide ${idx + 1}: ${slide.label}`}
-                        aria-pressed={idx === heroSlideIdx}
-                        className={`h-1.5 rounded-full transition-all ${
-                          idx === heroSlideIdx
-                            ? 'w-6 bg-[#D7BE9D]'
-                            : 'w-2 bg-[#FAF7F1]/45 hover:bg-[#FAF7F1]/80'
-                        }`}
-                      />
-                    ))}
-                  </div>
-                </div>
               </div>
             </div>
           </section>
+
+          <MemberLifecycleStrip />
+
+          <PublicProductEstimatorSection />
 
           <section
             aria-label="Explore SACCO sections"
@@ -333,13 +307,13 @@ const LandingPage = () => {
           >
             <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-10">
               <div className="max-w-2xl">
-                <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#79563F] font-medium">
+                <span className="text-xs font-semibold uppercase tracking-[0.1em] text-[#614432]">
                   Explore Imara SACCO
                 </span>
-                <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-[#292521] mt-2">
+                <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#1F1B18] mt-2">
                   Open any SACCO section directly in its own focused view
                 </h2>
-                <p className="text-sm sm:text-base text-[#746C64] mt-3 leading-relaxed">
+                <p className="text-base text-[#4B433C] mt-3 leading-relaxed">
                   Select a card below or use either navigation bar above to review investments, member
                   benefits, loan rules, branch support, or Kenyan SACCO FAQs without page clutter.
                 </p>
@@ -352,28 +326,28 @@ const LandingPage = () => {
                     <Link
                       key={card.path}
                       to={card.path}
-                      className="landing-glass-ivory rounded-xl p-6 flex flex-col justify-between gap-4 hover:border-[#79563F]/70 transition-all group"
+                      className="landing-glass-ivory rounded-xl p-6 flex flex-col justify-between gap-4 hover:border-[#614432]/70 transition-all group"
                     >
                       <div className="space-y-3">
                         <div className="flex items-center justify-between gap-2">
-                          <span className="font-mono text-[10px] uppercase tracking-wider text-[#79563F]">
+                          <span className="text-xs font-semibold uppercase tracking-wider text-[#614432]">
                             {card.bar}
                           </span>
-                          <span className="w-8 h-8 rounded-md bg-[#FAF7F1] border border-[#E8E1D8] flex items-center justify-center shrink-0">
-                            <Icon size={16} className="text-[#493326]" />
+                          <span className="w-9 h-9 rounded-md bg-[#FAF7F1] border border-[#E8E1D8] flex items-center justify-center shrink-0">
+                            <Icon size={17} className="text-[#493326]" />
                           </span>
                         </div>
-                        <h3 className="font-display text-base sm:text-lg font-semibold text-[#292521]">
+                        <h3 className="font-display text-lg font-semibold text-[#1F1B18]">
                           {card.title}
                         </h3>
-                        <p className="text-xs sm:text-sm text-[#746C64] leading-relaxed">
+                        <p className="text-[15px] text-[#4B433C] leading-relaxed">
                           {card.description}
                         </p>
                       </div>
 
-                      <span className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#493326] group-hover:text-[#79563F] pt-3 border-t border-[#E8E1D8]">
+                      <span className="inline-flex items-center gap-1.5 text-sm font-semibold text-[#493326] group-hover:text-[#614432] pt-3 border-t border-[#E8E1D8]">
                         Open {card.title}
-                        <ArrowRight size={13} />
+                        <ArrowRight size={14} />
                       </span>
                     </Link>
                   );
@@ -387,11 +361,35 @@ const LandingPage = () => {
             statsLoading={statsLoading}
             organizationName={publicStats.organizationName}
           />
+
+          <section
+            aria-label="Live operational dashboard and branch preview"
+            className="py-16 sm:py-20 bg-white border-t border-[#E8E1D8]"
+          >
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
+              <div className="max-w-2xl mb-8">
+                <span className="text-xs uppercase tracking-[0.1em] text-[#614432] font-semibold">
+                  Interactive Operational Preview
+                </span>
+                <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#1F1B18] mt-2">
+                  Explore live loan rules, collection schedules & branch activity
+                </h2>
+                <p className="text-base text-[#4B433C] mt-2 leading-relaxed">
+                  Inspect anonymized operational health metrics, eligibility parameters, and branch coverage powering {publicStats.organizationName || 'Imara SACCO'}.
+                </p>
+              </div>
+              <HeroDashboardPreview
+                compact={false}
+                externalData={{ data: publicStats, loading: statsLoading }}
+              />
+            </div>
+          </section>
+
+          <SaccoChannelsOverviewSection />
         </main>
 
-        <LandingFooter />
-      </div>
-    </MotionConfig>
+      <LandingFooter />
+    </div>
   );
 };
 

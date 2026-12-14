@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom';
+import SavingsComparisonTable from './SavingsComparisonTable';
 import {
   TrendingUp,
   Landmark,
@@ -95,13 +96,13 @@ const InvestWithUsSection = ({
       <div className="relative max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 space-y-12">
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-6">
           <div className="max-w-2xl">
-            <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#79563F] font-medium">
+            <span className="text-xs font-semibold uppercase tracking-[0.1em] text-[#614432]">
               Invest With Us · Wealth &amp; Cooperative Equity
             </span>
-            <h2 className="font-display text-2xl sm:text-3xl font-semibold tracking-tight text-[#292521] mt-2">
+            <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#1F1B18] mt-2">
               Put your shillings to work inside a disciplined, member-owned SACCO.
             </h2>
-            <p className="text-sm sm:text-base text-[#746C64] mt-3 leading-relaxed">
+            <p className="text-base text-[#4B433C] mt-3 leading-relaxed">
               Unlike passive bank accounts, {organizationName} channels member deposits and share
               capital directly into productive credit within Kisii and across Kenya—returning annual
               dividends, deposit rebates, and institutional security to investors.
@@ -111,14 +112,14 @@ const InvestWithUsSection = ({
           <div className="flex flex-wrap items-center gap-3 shrink-0">
             <Link
               to="/join-member"
-              className="inline-flex items-center gap-2 px-5 py-2.5 text-sm font-semibold text-white bg-[#493326] hover:bg-[#3A271C] rounded-md shadow-sm transition-colors"
+              className="inline-flex items-center gap-2 px-5 py-3 text-sm font-semibold text-white bg-[#493326] hover:bg-[#3A271C] rounded-md shadow-sm transition-colors"
             >
               Start Investing Today
               <ArrowRight size={15} />
             </Link>
             <Link
               to="/login"
-              className="inline-flex items-center gap-2 px-4 py-2.5 text-sm font-medium text-[#292521] bg-white border border-[#D7BE9D] hover:bg-[#FAF7F1] rounded-md transition-colors"
+              className="inline-flex items-center gap-2 px-4 py-3 text-sm font-semibold text-[#1F1B18] bg-white border border-[#CBBCAE] hover:bg-[#FAF7F1] rounded-md transition-colors"
             >
               View Products in Portal
             </Link>
@@ -131,32 +132,32 @@ const InvestWithUsSection = ({
             return (
               <div
                 key={item.title}
-                className="landing-glass-ivory rounded-xl p-6 sm:p-7 flex flex-col justify-between gap-5 transition-all hover:border-[#79563F]/60"
+                className="landing-glass-ivory rounded-xl p-6 sm:p-7 flex flex-col justify-between gap-5 transition-all hover:border-[#614432]/60"
               >
                 <div className="space-y-4">
                   <div className="flex items-center justify-between gap-3">
-                    <span className="font-mono text-[11px] uppercase tracking-wider text-[#79563F] font-semibold">
+                    <span className="text-xs uppercase tracking-wider text-[#614432] font-semibold">
                       {item.tag}
                     </span>
                     <span className="w-9 h-9 rounded-md bg-[#FAF7F1] border border-[#E8E1D8] flex items-center justify-center shrink-0">
-                      <Icon size={17} className="text-[#493326]" />
+                      <Icon size={18} className="text-[#493326]" />
                     </span>
                   </div>
 
                   <div>
-                    <h3 className="font-display text-lg font-semibold text-[#292521]">
+                    <h3 className="font-display text-xl font-semibold text-[#1F1B18]">
                       {item.title}
                     </h3>
-                    <p className="text-sm text-[#746C64] leading-relaxed mt-2">
+                    <p className="text-[15px] text-[#4B433C] leading-relaxed mt-2">
                       {item.description}
                     </p>
                   </div>
                 </div>
 
-                <ul className="pt-4 border-t border-[#E8E1D8]/90 space-y-2">
+                <ul className="pt-4 border-t border-[#E8E1D8] space-y-2.5">
                   {item.highlights.map((pt) => (
-                    <li key={pt} className="flex items-start gap-2 text-xs text-[#292521]">
-                      <CheckCircle2 size={14} className="text-[#287A52] shrink-0 mt-0.5" />
+                    <li key={pt} className="flex items-start gap-2.5 text-sm text-[#1F1B18]">
+                      <CheckCircle2 size={16} className="text-[#287A52] shrink-0 mt-0.5" />
                       <span>{pt}</span>
                     </li>
                   ))}
@@ -168,13 +169,13 @@ const InvestWithUsSection = ({
 
         <div className="rounded-xl bg-[#493326] text-[#FAF7F1] p-6 sm:p-8 border border-[#3A271C] grid grid-cols-1 lg:grid-cols-12 gap-6 items-center">
           <div className="lg:col-span-5 space-y-2">
-            <span className="font-mono text-[11px] uppercase tracking-[0.14em] text-[#D7BE9D]">
+            <span className="text-xs font-semibold uppercase tracking-[0.1em] text-[#F3E5D0]">
               Verified Capital Backing
             </span>
-            <h3 className="font-display text-xl font-semibold text-white">
+            <h3 className="font-display text-xl font-bold text-white">
               Live balance-sheet transparency before you commit capital
             </h3>
-            <p className="text-xs sm:text-sm text-[#FAF7F1]/80 leading-relaxed">
+            <p className="text-[15px] text-[#FAF7F1]/95 leading-relaxed">
               Monitor capital adequacy, active savings growth, and portfolio recovery directly from
               core accounting ledgers.
             </p>
@@ -184,18 +185,20 @@ const InvestWithUsSection = ({
             {proofMetrics.map((metric) => (
               <div
                 key={metric.label}
-                className="rounded-lg bg-[#3A271C]/90 border border-[#79563F]/50 px-3.5 py-3"
+                className="rounded-lg bg-[#3A271C] border border-[#79563F]/70 px-4 py-3.5"
               >
-                <p className="font-mono text-[10px] uppercase tracking-wider text-[#D7BE9D]">
+                <p className="text-xs font-semibold uppercase tracking-wide text-[#F3E5D0]">
                   {metric.label}
                 </p>
-                <p className="mt-1.5 font-display text-base sm:text-lg font-semibold text-white tabular-nums">
+                <p className="mt-1.5 font-display text-lg sm:text-xl font-bold text-white tabular-nums">
                   {metric.value}
                 </p>
               </div>
             ))}
           </div>
         </div>
+
+        <SavingsComparisonTable />
       </div>
     </section>
   );
