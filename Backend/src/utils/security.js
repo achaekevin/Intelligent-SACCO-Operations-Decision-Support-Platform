@@ -557,3 +557,29 @@ export function encryptBackupBuffer(plainBuf, keyString = process.env.BACKUP_ENC
   return { encrypted: true, data: Buffer.concat([Buffer.from('SACCOENC1'), iv, tag, encrypted]) };
 }
 
+export function decryptBackupBuffer(cipherBuf, keyString = process.env.BACKUP_ENCRYPTION_KEY) {
+  const header = Buffer.from('SACCOENC1');
+  if (!Buffer.isBuffer(cipherBuf) || cipherBuf.length < header.length + 28 || !cipherBuf.subarray(0, header.length).equals(header)) {
+    return cipherBuf;
+  }
+  if (!keyString || !keyString.trim()) {
+    throw new AppError('BACKUP_ENCRYPTION_KEY is required to decrypt encrypted backup archives.', 500);
+  }
+  const key = crypto.createHash('sha256').update(keyString.trim()).digest();
+  const offset = header.length;
+  const iv = cipherBuf.subarray(offset, offset + 12);
+  const tag = cipherBuf.subarray(offset + 12, offset + 28);
+  const ciphertext = cipherBuf.subarray(offset + 28);
+  const decipher = crypto.createDecipheriv('aes-256-gcm', key, iv);
+  decipher.setAuthTag(tag);
+  return Buffer.concat([decipher.update(ciphertext), decipher.final()]);
+}
+
+export function sanitizeCsvCell(value) {
+  let str = String(value ?? '').replace(/[\r\n]+/g, ' ');
+  if (/^[=+\-@\t\r]/.test(str)) {
+    str = `'${str}`;
+  }
+  return `"${str.replace(/"/g, '""')}"`;
+}
+

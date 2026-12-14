@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
-import { ShieldAlert, ScrollText, Lock, Bug, Search } from 'lucide-react'
+import { ShieldAlert, ScrollText, Lock, Bug, Search, Download } from 'lucide-react'
 import { toast } from 'react-toastify'
 import api from '../../services/api'
 import PageHeader from '../../components/common/PageHeader'
@@ -11,9 +11,24 @@ import InlineErrorAlert from '../../components/errors/InlineErrorAlert'
 import { formatDateTime } from '../../utils/format'
 import { formatErrorMessage, parseApiError } from '../../utils/apiError'
 
+const AUDIT_CATEGORIES = [
+  { key: '', label: 'All Events' },
+  { key: 'financial', label: 'Financial Transactions' },
+  { key: 'loan_decisions', label: 'Loan Decisions' },
+  { key: 'member_changes', label: 'Member Changes' },
+  { key: 'permission_changes', label: 'Permission Changes' },
+  { key: 'staff_deactivations', label: 'Staff Deactivations' },
+  { key: 'security', label: 'Security & Logins' },
+]
+
 const AuditLogs = ({ initialTab = 'audit' }) => {
   const [tab, setTab] = useState(initialTab)
   const [logs, setLogs] = useState([])
+  const [auditSearch, setAuditSearch] = useState('')
+  const [auditCategory, setAuditCategory] = useState('')
+  const [auditStartDate, setAuditStartDate] = useState('')
+  const [auditEndDate, setAuditEndDate] = useState('')
+  const [selectedLog, setSelectedLog] = useState(null)
   const [security, setSecurity] = useState({ metrics: {}, loginHistory: [], securityAlerts: [] })
   const [diagnostics, setDiagnostics] = useState([])
   const [diagSearch, setDiagSearch] = useState('')
@@ -21,14 +36,21 @@ const AuditLogs = ({ initialTab = 'audit' }) => {
   const [diagStatusFilter, setDiagStatusFilter] = useState('')
   const [loading, setLoading] = useState(true)
   const [diagLoading, setDiagLoading] = useState(false)
+  const [exportingCsv, setExportingCsv] = useState(false)
   const [loadError, setLoadError] = useState(null)
 
   const loadAll = useCallback(async () => {
     setLoading(true)
     setLoadError(null)
     try {
+      const aParams = new window.URLSearchParams({ limit: '100' })
+      if (auditSearch.trim()) aParams.set('search', auditSearch.trim())
+      if (auditCategory) aParams.set('category', auditCategory)
+      if (auditStartDate) aParams.set('startDate', auditStartDate)
+      if (auditEndDate) aParams.set('endDate', auditEndDate)
+
       const [aRes, sRes, dRes] = await Promise.all([
-        api.get('/api/v1/audit-logs?limit=100'),
+        api.get(`/api/v1/audit-logs?${aParams.toString()}`),
         api.get('/api/v1/admin/security-summary').catch(() => ({ data: { data: { metrics: {}, loginHistory: [], securityAlerts: [] } } })),
         api.get('/api/v1/admin/error-diagnostics?limit=50').catch(() => ({ data: { data: [] } })),
       ])
@@ -41,11 +63,35 @@ const AuditLogs = ({ initialTab = 'audit' }) => {
     } finally {
       setLoading(false)
     }
-  }, [])
+  }, [auditSearch, auditCategory, auditStartDate, auditEndDate])
 
   useEffect(() => {
     loadAll()
   }, [loadAll])
+
+  const exportAuditCsv = async () => {
+    setExportingCsv(true)
+    try {
+      const aParams = new window.URLSearchParams()
+      if (auditSearch.trim()) aParams.set('search', auditSearch.trim())
+      if (auditCategory) aParams.set('category', auditCategory)
+      if (auditStartDate) aParams.set('startDate', auditStartDate)
+      if (auditEndDate) aParams.set('endDate', auditEndDate)
+      const res = await api.get(`/api/v1/audit-logs/export?${aParams.toString()}`, { responseType: 'blob' })
+      const url = window.URL.createObjectURL(res.data)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `audit-logs-${new Date().toISOString().slice(0, 10)}.csv`
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      window.URL.revokeObjectURL(url)
+    } catch (err) {
+      toast.error(formatErrorMessage(err, 'Unable to export audit logs CSV'))
+    } finally {
+      setExportingCsv(false)
+    }
+  }
 
   const searchDiagnostics = async (e) => {
     if (e) e.preventDefault()
@@ -76,6 +122,19 @@ const AuditLogs = ({ initialTab = 'audit' }) => {
     { key: 'entity', label: 'Entity / Module', render: (r) => r.entity || r.entityName || r.module || '—' },
     { key: 'createdAt', label: 'Date & Time', render: (r) => formatDateTime(r.createdAt || r.date) },
     { key: 'ipAddress', label: 'IP Address', render: (r) => r.ipAddress || r.ip || '—' },
+    {
+      key: 'inspect',
+      label: 'Details',
+      render: (r) => (
+        <button
+          type="button"
+          onClick={() => setSelectedLog((prev) => (prev?.id === r.id ? null : r))}
+          className="text-xs font-bold text-[#493326] hover:underline"
+        >
+          {selectedLog?.id === r.id ? 'Hide' : 'Inspect'}
+        </button>
+      ),
+    },
   ]
 
   const loginColumns = [
@@ -114,7 +173,7 @@ const AuditLogs = ({ initialTab = 'audit' }) => {
 
       {loadError && <InlineErrorAlert error={loadError} onRetry={loadAll} />}
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-4 gap-4">
         <Card title="Failed Logins (24h)">
           <p className="text-3xl font-black text-[#292521] dark:text-ivory">{security.metrics?.failedLogins24h || 0}</p>
         </Card>
@@ -123,6 +182,9 @@ const AuditLogs = ({ initialTab = 'audit' }) => {
         </Card>
         <Card title="Locked / Inactive Users">
           <p className="text-3xl font-black text-[#493326] dark:text-[#D7BE9D]">{security.metrics?.lockedUsers || 0}</p>
+        </Card>
+        <Card title="Active Sessions">
+          <p className="text-3xl font-black text-[#287A52]">{security.metrics?.activeSessions || 0}</p>
         </Card>
       </div>
 
@@ -153,7 +215,82 @@ const AuditLogs = ({ initialTab = 'audit' }) => {
         </button>
       </div>
 
-      {tab === 'audit' && <DataTable columns={columns} data={logs} loading={loading} title="audit-logs" />}
+      {tab === 'audit' && (
+        <div className="space-y-4">
+          <Card>
+            <div className="flex flex-wrap gap-2 mb-3">
+              {AUDIT_CATEGORIES.map((c) => (
+                <button
+                  key={c.key || 'all'}
+                  type="button"
+                  onClick={() => setAuditCategory(c.key)}
+                  className={`px-3 py-1.5 rounded-xl text-xs font-semibold ${
+                    auditCategory === c.key ? 'bg-[#493326] text-white' : 'bg-[#FAF7F1] border border-[#E8E1D8] text-[#292521]'
+                  }`}
+                >
+                  {c.label}
+                </button>
+              ))}
+            </div>
+            <div className="flex flex-wrap gap-3 items-end text-xs">
+              <div className="flex-1 min-w-[200px]">
+                <label htmlFor="audit-search-input" className="block font-semibold text-[#746C64] mb-1">Search actor, action or entity</label>
+                <input
+                  id="audit-search-input"
+                  type="text"
+                  value={auditSearch}
+                  onChange={(e) => setAuditSearch(e.target.value)}
+                  placeholder="Email, LOAN_APPROVED, user ID..."
+                  className="w-full px-3 py-2 border border-[#E8E1D8] rounded-xl bg-white"
+                />
+              </div>
+              <div>
+                <label htmlFor="audit-start-date" className="block font-semibold text-[#746C64] mb-1">From</label>
+                <input
+                  id="audit-start-date"
+                  type="date"
+                  value={auditStartDate}
+                  onChange={(e) => setAuditStartDate(e.target.value)}
+                  className="px-3 py-2 border border-[#E8E1D8] rounded-xl bg-white"
+                />
+              </div>
+              <div>
+                <label htmlFor="audit-end-date" className="block font-semibold text-[#746C64] mb-1">To</label>
+                <input
+                  id="audit-end-date"
+                  type="date"
+                  value={auditEndDate}
+                  onChange={(e) => setAuditEndDate(e.target.value)}
+                  className="px-3 py-2 border border-[#E8E1D8] rounded-xl bg-white"
+                />
+              </div>
+              <Button size="sm" variant="outline" icon={Download} loading={exportingCsv} onClick={exportAuditCsv}>
+                Export CSV
+              </Button>
+            </div>
+          </Card>
+
+          {selectedLog && (
+            <Card title={`Audit Record Details (${selectedLog.action})`}>
+              <div className="text-xs space-y-2">
+                <p><strong>Actor:</strong> {selectedLog.userEmail || 'System'} ({selectedLog.userRole || 'system'}) · <strong>Entity ID:</strong> {selectedLog.entityId || '—'}</p>
+                {selectedLog.oldValues && (
+                  <pre className="p-2.5 rounded-xl bg-[#FAF7F1] border border-[#E8E1D8] overflow-x-auto">
+                    Previous: {typeof selectedLog.oldValues === 'string' ? selectedLog.oldValues : JSON.stringify(selectedLog.oldValues, null, 2)}
+                  </pre>
+                )}
+                {selectedLog.metadata && (
+                  <pre className="p-2.5 rounded-xl bg-[#FAF7F1] border border-[#E8E1D8] overflow-x-auto">
+                    Payload: {typeof selectedLog.metadata === 'string' ? selectedLog.metadata : JSON.stringify(selectedLog.metadata, null, 2)}
+                  </pre>
+                )}
+              </div>
+            </Card>
+          )}
+
+          <DataTable columns={columns} data={logs} loading={loading} title="audit-logs" />
+        </div>
+      )}
       {tab === 'logins' && <DataTable columns={loginColumns} data={security.loginHistory || []} loading={loading} title="login-history" />}
       {tab === 'alerts' && (
         <Card title="Recent Security & Access-Denied Events">
