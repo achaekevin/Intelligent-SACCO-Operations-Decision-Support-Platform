@@ -125,48 +125,30 @@ class NotificationController {
     } catch (err) { next(err); }
   }
 
-  // Get notification statistics
   async getStats(req, res, next) {
     try {
-      const [total, unread, byType, byChannel] = await Promise.all([
-        Notification.count({ 
-          where: { userId: req.user.id, organizationId: req.user.organizationId } 
-        }),
-        Notification.count({ 
-          where: { userId: req.user.id, organizationId: req.user.organizationId, isRead: false } 
-        }),
-        Notification.findAll({
-          where: { userId: req.user.id, organizationId: req.user.organizationId },
-          attributes: [
-            'type',
-            [Notification.sequelize.fn('COUNT', Notification.sequelize.col('id')), 'count']
-          ],
-          group: ['type']
-        }),
-        Notification.findAll({
-          where: { userId: req.user.id, organizationId: req.user.organizationId },
-          attributes: [
-            'channel',
-            [Notification.sequelize.fn('COUNT', Notification.sequelize.col('id')), 'count']
-          ],
-          group: ['channel']
-        })
-      ]);
+      const stats = await notificationService.getStats(req.user.id, req.user.organizationId);
+      return successResponse(res, { data: stats });
+    } catch (err) { next(err); }
+  }
 
-      return successResponse(res, { 
-        data: {
-          total,
-          unread,
-          read: total - unread,
-          byType: byType.reduce((acc, item) => {
-            acc[item.type] = parseInt(item.get('count'));
-            return acc;
-          }, {}),
-          byChannel: byChannel.reduce((acc, item) => {
-            acc[item.channel] = parseInt(item.get('count'));
-            return acc;
-          }, {})
-        }
+  async getDeliveryLogs(req, res, next) {
+    try {
+      const logs = await notificationService.listDeliveryLogs({
+        channel: req.query.channel || 'all',
+        status: req.query.status || '',
+        limit: req.query.limit || 50,
+      });
+      return successResponse(res, { data: logs });
+    } catch (err) { next(err); }
+  }
+
+  async retryDeliveryLog(req, res, next) {
+    try {
+      const result = await notificationService.retryDeliveryLog(req.params.id, req.body?.channel || req.query?.channel || 'email');
+      return successResponse(res, {
+        message: result.status === 'SENT' ? 'Notification delivery succeeded on retry.' : 'Delivery retry recorded failure status.',
+        data: result,
       });
     } catch (err) { next(err); }
   }

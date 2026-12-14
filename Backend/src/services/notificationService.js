@@ -19,54 +19,106 @@ class NotificationService {
    * @param {Array<string>} data.channels - Delivery channels ['in_app', 'email', 'sms']
    * @param {Object} data.metadata - Additional metadata
    */
-  async create(data) {
-    const { 
-      organizationId, 
-      userId, 
-      memberId, 
-      type, 
-      title, 
-      message, 
-      channels = ['in_app'], 
-      metadata = {} 
-    } = data;
+  async _resolveSnakeRecipient(userId, memberId) {
+    let targetUserId = userId || null;
+    let email = null;
+    let phone = null;
 
-    const results = { in_app: null, email: null, sms: null };
-
-    const schema = await getDbSchema();
-
-    // Get recipient details
-    let user = null;
-    let member = null;
-
-    if (!schema.isSnakeCase) {
-      if (userId) {
-        user = await User.findByPk(userId);
-      }
-      if (memberId) {
-        member = await Member.findByPk(memberId);
+    if (memberId) {
+      const [m] = await safeQuery(`SELECT id, user_id FROM members WHERE id = ? LIMIT 1`, [memberId]);
+      if (m?.user_id && !targetUserId) targetUserId = m.user_id;
+      const contacts = await safeQuery(
+        `SELECT contact_type, contact_value FROM member_contacts WHERE member_id = ?`,
+        [memberId]
+      );
+      for (const c of contacts) {
+        if (!phone && c.contact_type === 'PRIMARY_PHONE') phone = c.contact_value;
+        if (!email && c.contact_type === 'EMAIL') email = c.contact_value;
       }
     }
 
-    // In-app notification (always create if in channels)
+    if (targetUserId) {
+      const [u] = await safeQuery(`SELECT id, email, phone FROM users WHERE id = ? LIMIT 1`, [targetUserId]);
+      if (u) {
+        if (!email) email = u.email || null;
+        if (!phone) phone = u.phone || null;
+      }
+    }
+
+    return { userId: targetUserId, email, phone };
+  }
+
+  async create(data) {
+    const {
+      organizationId,
+      userId,
+      memberId,
+      type,
+      title,
+      message,
+      channels = ['in_app'],
+      metadata = {},
+      deduplicateDaily = false,
+      recipientEmail = null,
+      recipientPhone = null,
+    } = data;
+
+    const results = { in_app: null, email: null, sms: null, skippedDuplicate: false };
+    const schema = await getDbSchema();
+
+    let user = null;
+    let member = null;
+    let snakeTarget = { userId: userId || null, email: recipientEmail || null, phone: recipientPhone || null };
+
+    if (schema.isSnakeCase) {
+      const resolved = await this._resolveSnakeRecipient(userId, memberId);
+      snakeTarget = {
+        userId: resolved.userId || userId || null,
+        email: recipientEmail || resolved.email,
+        phone: recipientPhone || resolved.phone,
+      };
+    } else {
+      if (userId) user = await User.findByPk(userId);
+      if (memberId) member = await Member.findByPk(memberId);
+    }
+
+    if (schema.isSnakeCase && deduplicateDaily && snakeTarget.userId && title) {
+      const existingDup = await safeScalar(
+        `SELECT COUNT(*) AS val FROM notifications
+         WHERE user_id = ? AND title = ? AND DATE(created_at) = CURDATE()`,
+        [snakeTarget.userId, title]
+      );
+      if (Number(existingDup) > 0) {
+        results.skippedDuplicate = true;
+        return results;
+      }
+    } else if (!schema.isSnakeCase && deduplicateDaily && userId && title) {
+      const todayStart = new Date();
+      todayStart.setHours(0, 0, 0, 0);
+      const existingCount = await Notification.count({
+        where: { organizationId, userId, title, createdAt: { [Op.gte]: todayStart } },
+      }).catch(() => 0);
+      if (existingCount > 0) {
+        results.skippedDuplicate = true;
+        return results;
+      }
+    }
+
     if (channels.includes('in_app')) {
       try {
         if (schema.isSnakeCase) {
-          let targetUserId = userId;
-          if (!targetUserId && memberId) {
-            const mRows = await safeQuery(`SELECT user_id FROM members WHERE id = ? LIMIT 1`, [memberId]);
-            targetUserId = mRows[0]?.user_id || null;
-          }
-          if (targetUserId) {
+          if (snakeTarget.userId) {
             const notifId = crypto.randomUUID();
             const upperType = ['INFO', 'WARNING', 'ALERT', 'SUCCESS'].includes(String(type).toUpperCase())
               ? String(type).toUpperCase()
               : 'INFO';
             await sequelize.query(
               `INSERT INTO notifications (id, user_id, title, message, type, is_read, created_at) VALUES (?, ?, ?, ?, ?, 0, NOW())`,
-              { replacements: [notifId, targetUserId, title, message, upperType] }
+              { replacements: [notifId, snakeTarget.userId, title, message, upperType] }
             );
-            results.in_app = { success: true, data: { id: notifId, userId: targetUserId, title, message } };
+            results.in_app = { success: true, data: { id: notifId, userId: snakeTarget.userId, title, message } };
+          } else {
+            results.in_app = { success: false, error: 'No target user account linked' };
           }
         } else {
           const notification = await Notification.create({
@@ -88,74 +140,99 @@ class NotificationService {
       }
     }
 
-    // Email notification
     if (channels.includes('email')) {
-      const email = user?.email || member?.email;
+      const email = schema.isSnakeCase ? snakeTarget.email : (recipientEmail || user?.email || member?.email);
       if (email) {
+        const smtpConfigured = Boolean(process.env.SMTP_HOST && process.env.SMTP_USER);
+        const htmlBody = this._formatEmailHtml(title, message, metadata);
         try {
-          await emailService.send({
-            to: email,
-            subject: title,
-            html: this._formatEmailHtml(title, message, metadata),
-          });
-          
-          // Log email notification
-          await Notification.create({
-            organizationId,
-            userId,
-            memberId,
-            type,
-            title,
-            message,
-            channel: 'email',
-            isRead: true, // Email is considered "read" once sent
-            readAt: new Date(),
-            metadata: { ...metadata, email },
-          });
-          
-          results.email = { success: true, email };
-          logger.info(`Email notification sent to: ${email}`);
+          if (!smtpConfigured) {
+            throw new Error('SMTP mail server credentials are not configured');
+          }
+          await emailService.send({ to: email, subject: title, html: htmlBody });
+
+          if (schema.isSnakeCase) {
+            await sequelize.query(
+              `INSERT INTO email_logs (id, recipient, subject, body, status, error_message, created_at)
+               VALUES (UUID(), ?, ?, ?, 'SENT', NULL, NOW())`,
+              { replacements: [email, title, message] }
+            );
+          } else {
+            await Notification.create({
+              organizationId,
+              userId,
+              memberId,
+              type,
+              title,
+              message,
+              channel: 'email',
+              isRead: true,
+              readAt: new Date(),
+              metadata: { ...metadata, email },
+            });
+          }
+
+          results.email = { success: true, status: 'SENT', email };
         } catch (error) {
-          results.email = { success: false, error: error.message };
-          logger.error('Email notification failed:', error);
+          if (schema.isSnakeCase && schema.tables.has('email_logs')) {
+            await safeQuery(
+              `INSERT INTO email_logs (id, recipient, subject, body, status, error_message, created_at)
+               VALUES (UUID(), ?, ?, ?, 'FAILED', ?, NOW())`,
+              [email, title, message, String(error.message || 'Send failed').slice(0, 500)]
+            );
+          }
+          results.email = { success: false, status: 'FAILED', error: error.message };
+          logger.warn(`Email notification failed for ${email}: ${error.message}`);
         }
       } else {
-        results.email = { success: false, error: 'No email address found' };
+        results.email = { success: false, status: 'SKIPPED', error: 'No email address found' };
       }
     }
 
-    // SMS notification
     if (channels.includes('sms')) {
-      const phone = member?.phone || user?.phone;
+      const phone = schema.isSnakeCase ? snakeTarget.phone : (recipientPhone || member?.phone || user?.phone);
       if (phone) {
+        const smsText = `${title}: ${message}`;
         try {
-          await smsService.send({
-            to: phone,
-            message: `${title}: ${message}`,
-          });
-          
-          // Log SMS notification
-          await Notification.create({
-            organizationId,
-            userId,
-            memberId,
-            type,
-            title,
-            message,
-            channel: 'sms',
-            isRead: true, // SMS is considered "read" once sent
-            readAt: new Date(),
-            metadata: { ...metadata, phone },
-          });
-          
-          results.sms = { success: true, phone };
-          logger.info(`SMS notification sent to: ${phone}`);
+          const smsRes = await smsService.send({ to: phone, message: smsText });
+          const delivered = Boolean(smsRes?.success);
+          if (!delivered) {
+            throw new Error(smsRes?.message || 'SMS gateway did not confirm delivery');
+          }
+          if (schema.isSnakeCase && schema.tables.has('sms_logs')) {
+            await safeQuery(
+              `INSERT INTO sms_logs (id, phone_number, message, status, gateway_response, created_at)
+               VALUES (UUID(), ?, ?, 'SENT', ?, NOW())`,
+              [phone, smsText, JSON.stringify(smsRes || {})]
+            );
+          } else {
+            await Notification.create({
+              organizationId,
+              userId,
+              memberId,
+              type,
+              title,
+              message,
+              channel: 'sms',
+              isRead: true,
+              readAt: new Date(),
+              metadata: { ...metadata, phone },
+            });
+          }
+          results.sms = { success: true, status: 'SENT', phone };
         } catch (error) {
-          results.sms = { success: false, error: error.message };
-          logger.error('SMS notification failed:', error);
+          if (schema.isSnakeCase && schema.tables.has('sms_logs')) {
+            await safeQuery(
+              `INSERT INTO sms_logs (id, phone_number, message, status, gateway_response, created_at)
+               VALUES (UUID(), ?, ?, 'FAILED', ?, NOW())`,
+              [phone, smsText, JSON.stringify({ error: error.message })]
+            );
+          }
+          results.sms = { success: false, status: 'FAILED', error: error.message };
+          logger.warn(`SMS notification not delivered for ${phone}: ${error.message}`);
         }
       } else {
-        results.sms = { success: false, error: 'No phone number found' };
+        results.sms = { success: false, status: 'SKIPPED', error: 'No phone number found' };
       }
     }
 
@@ -298,9 +375,14 @@ class NotificationService {
 
   async sendSystemNotification(organizationId, title, message, userIds = [], memberIds = []) {
     if (userIds.length === 0 && memberIds.length === 0) {
-      // Broadcast to all organization users
-      const users = await User.findAll({ where: { organizationId, status: 'active' } });
-      userIds = users.map((u) => u.id);
+      const schema = await getDbSchema();
+      if (schema.isSnakeCase) {
+        const users = await safeQuery(`SELECT id FROM users WHERE organization_id = ? AND status = 'ACTIVE'`, [organizationId]);
+        userIds = users.map((u) => u.id);
+      } else {
+        const users = await User.findAll({ where: { organizationId, status: 'active' } });
+        userIds = users.map((u) => u.id);
+      }
     }
 
     return this.broadcast({
@@ -415,6 +497,108 @@ class NotificationService {
       { isRead: true, readAt: new Date() },
       { where: { userId, organizationId, isRead: false } }
     );
+  }
+
+  async getStats(userId, organizationId) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      const total = Number(await safeScalar(`SELECT COUNT(*) AS val FROM notifications WHERE user_id = ?`, [userId]));
+      const unread = Number(await safeScalar(`SELECT COUNT(*) AS val FROM notifications WHERE user_id = ? AND is_read = 0`, [userId]));
+      const typeRows = await safeQuery(`SELECT type, COUNT(*) AS cnt FROM notifications WHERE user_id = ? GROUP BY type`, [userId]);
+      const byType = {};
+      for (const r of typeRows) byType[String(r.type || 'info').toLowerCase()] = Number(r.cnt || 0);
+      return {
+        total,
+        unread,
+        read: Math.max(0, total - unread),
+        byType,
+        byChannel: { in_app: total },
+      };
+    }
+
+    const [total, unread, byTypeRows, byChannelRows] = await Promise.all([
+      Notification.count({ where: { userId, organizationId } }),
+      Notification.count({ where: { userId, organizationId, isRead: false } }),
+      Notification.findAll({
+        where: { userId, organizationId },
+        attributes: ['type', [Notification.sequelize.fn('COUNT', Notification.sequelize.col('id')), 'count']],
+        group: ['type'],
+      }),
+      Notification.findAll({
+        where: { userId, organizationId },
+        attributes: ['channel', [Notification.sequelize.fn('COUNT', Notification.sequelize.col('id')), 'count']],
+        group: ['channel'],
+      }),
+    ]);
+
+    return {
+      total,
+      unread,
+      read: total - unread,
+      byType: byTypeRows.reduce((acc, item) => {
+        acc[item.type] = parseInt(item.get('count'), 10);
+        return acc;
+      }, {}),
+      byChannel: byChannelRows.reduce((acc, item) => {
+        acc[item.channel] = parseInt(item.get('count'), 10);
+        return acc;
+      }, {}),
+    };
+  }
+
+  async listDeliveryLogs({ channel = 'all', status = '', limit = 50 } = {}) {
+    const schema = await getDbSchema();
+    const maxRows = Math.min(200, Math.max(1, parseInt(limit, 10) || 50));
+    if (!schema.isSnakeCase) return [];
+
+    const items = [];
+    if (channel === 'all' || channel === 'email') {
+      const extra = status ? `WHERE status = ?` : '';
+      const params = status ? [status.toUpperCase(), maxRows] : [maxRows];
+      const rows = await safeQuery(
+        `SELECT id, 'email' AS channel, recipient, subject AS title, error_message AS errorMessage, status, created_at AS createdAt
+         FROM email_logs ${extra} ORDER BY created_at DESC LIMIT ?`,
+        params
+      );
+      items.push(...rows);
+    }
+    if (channel === 'all' || channel === 'sms') {
+      const extra = status ? `WHERE status = ?` : '';
+      const params = status ? [status.toUpperCase(), maxRows] : [maxRows];
+      const rows = await safeQuery(
+        `SELECT id, 'sms' AS channel, phone_number AS recipient, LEFT(message, 120) AS title, gateway_response AS errorMessage, status, created_at AS createdAt
+         FROM sms_logs ${extra} ORDER BY created_at DESC LIMIT ?`,
+        params
+      );
+      items.push(...rows);
+    }
+    return items.sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt)).slice(0, maxRows);
+  }
+
+  async retryDeliveryLog(id, channel = 'email') {
+    const schema = await getDbSchema();
+    if (!schema.isSnakeCase) return { retried: false };
+    if (channel === 'sms') {
+      const [row] = await safeQuery(`SELECT * FROM sms_logs WHERE id = ? LIMIT 1`, [id]);
+      if (!row) throw new Error('SMS log entry not found.');
+      const res = await smsService.send({ to: row.phone_number, message: row.message }).catch((e) => ({ success: false, message: e.message }));
+      const nextStatus = res?.success ? 'SENT' : 'FAILED';
+      await safeQuery(`UPDATE sms_logs SET status = ?, gateway_response = ? WHERE id = ?`, [nextStatus, JSON.stringify(res || {}), id]);
+      return { id, channel: 'sms', status: nextStatus, result: res };
+    }
+    const [row] = await safeQuery(`SELECT * FROM email_logs WHERE id = ? LIMIT 1`, [id]);
+    if (!row) throw new Error('Email log entry not found.');
+    try {
+      if (!process.env.SMTP_HOST || !process.env.SMTP_USER) {
+        throw new Error('SMTP mail server credentials are not configured');
+      }
+      await emailService.send({ to: row.recipient, subject: row.subject, html: this._formatEmailHtml(row.subject, row.body) });
+      await safeQuery(`UPDATE email_logs SET status = 'SENT', error_message = NULL WHERE id = ?`, [id]);
+      return { id, channel: 'email', status: 'SENT' };
+    } catch (err) {
+      await safeQuery(`UPDATE email_logs SET status = 'FAILED', error_message = ? WHERE id = ?`, [String(err.message).slice(0, 500), id]);
+      return { id, channel: 'email', status: 'FAILED', error: err.message };
+    }
   }
 
   /**

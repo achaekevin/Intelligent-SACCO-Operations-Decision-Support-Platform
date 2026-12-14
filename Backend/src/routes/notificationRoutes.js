@@ -30,6 +30,8 @@ router.get('/',             notificationController.list);
 router.get('/unread-count', notificationController.unreadCount);
 router.get('/stats',        notificationController.getStats);
 router.get('/sms-balance',  authorize(ROLES.SACCO_ADMIN), notificationController.getSmsBalance);
+router.get('/delivery-logs', authorize(ROLES.SACCO_ADMIN), notificationController.getDeliveryLogs);
+router.post('/delivery-logs/:id/retry', authorize(ROLES.SACCO_ADMIN), notificationController.retryDeliveryLog);
 
 router.post('/',            authorize(ROLES.SACCO_ADMIN), notificationController.create);
 router.post('/system',      authorize(ROLES.SACCO_ADMIN), notificationController.sendSystemNotification);

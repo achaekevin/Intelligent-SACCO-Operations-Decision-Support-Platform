@@ -5,7 +5,7 @@ import {
 } from '../utils/schemaHelper.js';
 import { formatAmount, generateTransactionRef } from '../utils/helpers.js';
 import accountingSnakeService from './accountingSnakeService.js';
-import emailService from './emailService.js';
+import notificationService from './notificationService.js';
 import smsService from './smsService.js';
 import logger from '../utils/logger.js';
 
@@ -246,8 +246,8 @@ export class ProcessAutomationEngine {
       countNote = `Assessed KES ${totalPenalty.toLocaleString()} overdue penalties across ${recordsAffected} loan(s).`;
     } else if (jobId === 'job_due_reminders') {
       const dueRows = await safeQuery(
-        `SELECT ls.id, ls.due_date, ls.total_due, ls.paid_amount, l.loan_number,
-                m.user_id, m.first_name, u.email,
+        `SELECT ls.id, ls.due_date, ls.total_due, ls.paid_amount, ls.status AS schedule_status, l.loan_number,
+                m.id AS member_id, m.user_id, m.first_name, u.email,
                 COALESCE(mc.contact_value, u.phone) AS phone
          FROM loan_schedules ls
          JOIN loans l ON l.id = ls.loan_id
@@ -255,40 +255,38 @@ export class ProcessAutomationEngine {
          LEFT JOIN users u ON u.id = m.user_id
          LEFT JOIN member_contacts mc ON mc.member_id = m.id AND mc.contact_type = 'PRIMARY_PHONE'
          WHERE m.organization_id = ?
-           AND ls.status IN ('PENDING','PARTIAL')
-           AND ls.due_date BETWEEN CURDATE() AND DATE_ADD(CURDATE(), INTERVAL 7 DAY)`,
+           AND l.status IN ('ACTIVE','RESTRUCTURED','DEFAULTED')
+           AND ls.status IN ('PENDING','PARTIAL','OVERDUE')
+           AND ls.due_date <= DATE_ADD(CURDATE(), INTERVAL 7 DAY)`,
         [orgId]
       );
 
       for (const row of dueRows) {
         const dueAmt = Math.max(0, formatAmount(parseFloat(row.total_due) - parseFloat(row.paid_amount || 0)));
-        const msg = `Reminder: Loan ${row.loan_number} installment of KES ${dueAmt.toLocaleString()} is due on ${String(row.due_date).slice(0, 10)}.`;
+        const dueDateStr = String(row.due_date).slice(0, 10);
+        const isOverdue = String(row.schedule_status).toUpperCase() === 'OVERDUE' || dueDateStr < new Date().toISOString().slice(0, 10);
+        const title = isOverdue
+          ? `Overdue Repayment Alert: ${row.loan_number}`
+          : `Installment Due: ${row.loan_number}`;
+        const msg = isOverdue
+          ? `Overdue notice: Loan ${row.loan_number} balance KES ${dueAmt.toLocaleString()} was due on ${dueDateStr}. Please settle promptly.`
+          : `Reminder: Loan ${row.loan_number} installment of KES ${dueAmt.toLocaleString()} is due on ${dueDateStr}.`;
 
-        if (row.user_id) {
-          await sequelize.query(
-            `INSERT INTO notifications (id, user_id, title, message, type, is_read, created_at)
-             VALUES (UUID(), ?, ?, ?, 'WARNING', 0, NOW())`,
-            { replacements: [row.user_id, `Installment Due: ${row.loan_number}`, msg] }
-          ).catch(() => {});
-        }
-        if (row.phone && smsService.enabled) {
-          const smsRes = await smsService.send({ to: row.phone, message: msg }).catch((e) => ({ success: false, error: e.message }));
-          await sequelize.query(
-            `INSERT INTO sms_logs (id, phone_number, message, status, gateway_response, created_at)
-             VALUES (UUID(), ?, ?, ?, ?, NOW())`,
-            { replacements: [row.phone, msg, smsRes?.success ? 'SENT' : 'FAILED', JSON.stringify(smsRes || {})] }
-          ).catch(() => {});
-        }
-        if (row.email && process.env.SMTP_HOST) {
-          await emailService.send({
-            to: row.email,
-            subject: `Loan Repayment Reminder - ${row.loan_number}`,
-            text: msg,
-          }).catch(() => {});
-        }
-        recordsAffected += 1;
+        const res = await notificationService.create({
+          organizationId: orgId,
+          userId: row.user_id,
+          memberId: row.member_id,
+          type: isOverdue ? 'ALERT' : 'WARNING',
+          title,
+          message: msg,
+          channels: ['in_app', 'email', 'sms'],
+          deduplicateDaily: true,
+          recipientEmail: row.email || null,
+          recipientPhone: row.phone || null,
+        }).catch(() => ({ skippedDuplicate: false }));
+        if (!res?.skippedDuplicate) recordsAffected += 1;
       }
-      countNote = `Dispatched ${recordsAffected} repayment reminder(s) for installments due within 7 days.`;
+      countNote = `Dispatched ${recordsAffected} repayment reminder(s) for upcoming & overdue installments.`;
     } else if (jobId === 'job_dormant_archival') {
       const inactiveMembers = await safeQuery(
         `SELECT m.id, m.status

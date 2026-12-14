@@ -1,7 +1,7 @@
 import { useState, useEffect, useCallback } from 'react'
 import { 
   Bell, Check, CheckCheck, Trash2, Mail, MessageSquare, 
-  CreditCard, Users, TrendingUp, AlertCircle, Filter, X
+  CreditCard, Users, TrendingUp, AlertCircle, Filter, X, RefreshCw
 } from 'lucide-react'
 import PageHeader from '../../components/common/PageHeader'
 import Card from '../../components/common/Card'
@@ -9,11 +9,18 @@ import Button from '../../components/common/Button'
 import Badge from '../../components/common/Badge'
 import { toast } from 'react-toastify'
 import api from '../../services/api'
+import { useAuth } from '../../hooks/useAuth'
 import InlineErrorAlert from '../../components/errors/InlineErrorAlert'
 import { formatErrorMessage, parseApiError } from '../../utils/apiError'
+import { formatDateTime } from '../../utils/format'
 import { formatDistanceToNow } from 'date-fns'
 
 const Notifications = () => {
+  const { user } = useAuth()
+  const isAdmin = String(user?.role || '').toLowerCase() === 'sacco_admin'
+  const [activeView, setActiveView] = useState('inbox')
+  const [deliveryLogs, setDeliveryLogs] = useState([])
+  const [retryingLogId, setRetryingLogId] = useState(null)
   const [notifications, setNotifications] = useState([])
   const [stats, setStats] = useState({
     total: 0,
@@ -73,10 +80,36 @@ const Notifications = () => {
     }
   }, [])
 
+  const fetchDeliveryLogs = useCallback(async () => {
+    if (!isAdmin) return
+    try {
+      const res = await api.get('/api/v1/notifications/delivery-logs?limit=50')
+      setDeliveryLogs(res.data?.data || [])
+    } catch {
+      setDeliveryLogs([])
+    }
+  }, [isAdmin])
+
+  const retryDelivery = async (log) => {
+    if (retryingLogId) return
+    setRetryingLogId(log.id)
+    try {
+      const res = await api.post(`/api/v1/notifications/delivery-logs/${log.id}/retry`, { channel: log.channel })
+      if (res.data?.data?.status === 'SENT') toast.success('Delivery succeeded on retry')
+      else toast.warning(res.data?.data?.error || 'Retry attempted — gateway still unconfigured or failed')
+      fetchDeliveryLogs()
+    } catch (err) {
+      toast.error(formatErrorMessage(err, 'Retry failed'))
+    } finally {
+      setRetryingLogId(null)
+    }
+  }
+
   useEffect(() => {
     fetchNotifications()
     fetchStats()
-  }, [fetchNotifications, fetchStats])
+    fetchDeliveryLogs()
+  }, [fetchNotifications, fetchStats, fetchDeliveryLogs])
 
   const handleMarkAsRead = async (id) => {
     if (busyId) return
@@ -167,6 +200,71 @@ const Notifications = () => {
           )
         }
       />
+
+      {isAdmin && (
+        <div className="flex gap-2 mb-6">
+          <button
+            type="button"
+            onClick={() => setActiveView('inbox')}
+            className={`px-4 py-2 rounded-xl text-xs font-bold ${activeView === 'inbox' ? 'bg-[#493326] text-white' : 'bg-white border border-[#E8E1D8]'}`}
+          >
+            My Inbox ({stats.total})
+          </button>
+          <button
+            type="button"
+            onClick={() => { setActiveView('delivery'); fetchDeliveryLogs() }}
+            className={`px-4 py-2 rounded-xl text-xs font-bold ${activeView === 'delivery' ? 'bg-[#493326] text-white' : 'bg-white border border-[#E8E1D8]'}`}
+          >
+            Email &amp; SMS Delivery Logs ({deliveryLogs.length})
+          </button>
+        </div>
+      )}
+
+      {isAdmin && activeView === 'delivery' && (
+        <Card className="mb-6" title="Email & SMS Gateway Delivery Logs">
+          <div className="overflow-x-auto text-xs">
+            <table className="w-full text-left">
+              <thead>
+                <tr className="border-b bg-[#FAF7F1] uppercase text-[#746C64]">
+                  <th className="p-3">Channel</th>
+                  <th className="p-3">Recipient</th>
+                  <th className="p-3">Subject / Message</th>
+                  <th className="p-3">Status</th>
+                  <th className="p-3">Gateway Details</th>
+                  <th className="p-3">Timestamp</th>
+                  <th className="p-3">Retry</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y">
+                {deliveryLogs.length === 0 ? (
+                  <tr><td colSpan="7" className="p-4 text-center text-[#746C64]">No email or SMS dispatch attempts recorded yet.</td></tr>
+                ) : deliveryLogs.map((dl) => (
+                  <tr key={`${dl.channel}-${dl.id}`}>
+                    <td className="p-3 font-bold uppercase">{dl.channel}</td>
+                    <td className="p-3 font-mono-id">{dl.recipient}</td>
+                    <td className="p-3">{dl.title}</td>
+                    <td className="p-3"><Badge>{dl.status}</Badge></td>
+                    <td className="p-3 text-[#746C64] max-w-xs truncate">{dl.errorMessage || 'Delivered'}</td>
+                    <td className="p-3">{formatDateTime(dl.createdAt)}</td>
+                    <td className="p-3">
+                      {dl.status === 'FAILED' && (
+                        <button
+                          type="button"
+                          disabled={retryingLogId === dl.id}
+                          onClick={() => retryDelivery(dl)}
+                          className="text-xs font-bold text-[#493326] hover:underline flex items-center gap-1 disabled:opacity-50"
+                        >
+                          <RefreshCw size={13} /> Retry
+                        </button>
+                      )}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </Card>
+      )}
 
       {/* Stats Cards */}
       {loadError && <div className="mb-4"><InlineErrorAlert error={loadError} onRetry={fetchNotifications} /></div>}
