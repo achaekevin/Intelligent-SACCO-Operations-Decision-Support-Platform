@@ -15,7 +15,9 @@ import dashboardRoutes from './dashboardRoutes.js';
 import enterpriseRoutes from './enterpriseRoutes.js';
 import adminRoutes from './adminRoutes.js';
 import operationsRoutes from './operationsRoutes.js';
+import shareRoutes from './shareRoutes.js';
 import dashboardController from '../controllers/dashboardController.js';
+import publicRoutes from './publicRoutes.js';
 
 const router = Router();
 
@@ -30,6 +32,7 @@ router.get('/health', (req, res) => {
 });
 
 router.get('/public/stats', dashboardController.getPublicStats);
+router.use('/public', publicRoutes);
 
 router.use('/auth',          authRoutes);
 router.use('/organizations', organizationRoutes);
@@ -47,5 +50,6 @@ router.use('/dashboard',     dashboardRoutes);
 router.use('/enterprise',    enterpriseRoutes);
 router.use('/admin',         adminRoutes);
 router.use('/operations',    operationsRoutes);
+router.use('/shares',        shareRoutes);
 
 export default router;

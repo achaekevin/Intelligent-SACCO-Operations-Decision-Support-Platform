@@ -108,7 +108,7 @@ const ComplaintsDesk = () => {
                   </div>
                   <p className="font-bold text-sm text-[#292521]">{t.subject}</p>
                   <p className="text-xs text-[#746C64] mt-1">{t.description}</p>
-                  <p className="text-[11px] text-[#746C64] mt-2">
+                  <p className="text-xs text-[#5A524B] dark:text-ink-300 mt-2">
                     Member: {t.first_name ? `${t.first_name} ${t.last_name} (${t.member_number})` : 'Staff / Member'} · {formatDateTime(t.created_at)}
                   </p>
                 </div>

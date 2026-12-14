@@ -6,6 +6,7 @@ import {
   getDbSchema, safeQuery, assertMakerChecker, ensureGovernanceTables, resolveOrganizationId,
 } from '../utils/schemaHelper.js';
 import accountingSnakeService from './accountingSnakeService.js';
+import notificationService from './notificationService.js';
 import logger from '../utils/logger.js';
 
 class DividendService {
@@ -15,15 +16,22 @@ class DividendService {
     await ensureGovernanceTables();
     const orgId = await resolveOrganizationId(organizationId);
 
-    const declarations = await safeQuery(
-      `SELECT dd.*, u1.email AS declared_by_email, u2.email AS approved_by_email
-       FROM dividend_declarations dd
-       LEFT JOIN users u1 ON u1.id = dd.declared_by
-       LEFT JOIN users u2 ON u2.id = dd.approved_by
+    const rawDecls = await safeQuery(
+      `SELECT dd.* FROM dividend_declarations dd
        WHERE dd.organization_id = ?
        ORDER BY dd.financial_year DESC, dd.created_at DESC`,
       [orgId]
     );
+    const userIds = Array.from(new Set(rawDecls.flatMap((d) => [d.declared_by, d.approved_by]).filter(Boolean)));
+    const userRows = userIds.length > 0
+      ? await safeQuery(`SELECT id, email FROM users WHERE id IN (${userIds.map(() => '?').join(',')})`, userIds)
+      : [];
+    const emailById = new Map(userRows.map((u) => [u.id, u.email]));
+    const declarations = rawDecls.map((d) => ({
+      ...d,
+      declared_by_email: emailById.get(d.declared_by) || null,
+      approved_by_email: emailById.get(d.approved_by) || null,
+    }));
 
     const memberPayouts = await safeQuery(
       `SELECT d.*, sa.account_number, m.member_number, m.first_name, m.last_name
@@ -134,6 +142,47 @@ class DividendService {
     }
   }
 
+  async approveDeclaration(declarationId, organizationId, checkerUser) {
+    await ensureGovernanceTables();
+    const orgId = await resolveOrganizationId(organizationId);
+    const [decl] = await safeQuery(
+      `SELECT * FROM dividend_declarations WHERE id = ? AND organization_id = ? LIMIT 1`,
+      [declarationId, orgId]
+    );
+    if (!decl) throw new NotFoundError('Dividend declaration not found.');
+    const curStatus = String(decl.status).toUpperCase();
+    if (curStatus === 'PAID') throw new AppError(`Dividends for FY ${decl.financial_year} have already been paid out.`, 400);
+    if (curStatus === 'APPROVED') return { id: decl.id, financialYear: decl.financial_year, status: 'APPROVED' };
+
+    assertMakerChecker(decl.declared_by, checkerUser.id, 'approve dividends you declared');
+
+    const t = await sequelize.transaction();
+    try {
+      await sequelize.query(
+        `UPDATE dividend_declarations SET status = 'APPROVED', approved_by = ? WHERE id = ?`,
+        { replacements: [checkerUser.id, decl.id], transaction: t }
+      );
+      await sequelize.query(
+        `UPDATE dividends SET status = 'APPROVED'
+         WHERE financial_year = ? AND status = 'DECLARED'
+           AND share_account_id IN (
+             SELECT sh.id FROM share_accounts sh JOIN members m ON m.id = sh.member_id WHERE m.organization_id = ?
+           )`,
+        { replacements: [decl.financial_year, orgId], transaction: t }
+      );
+      await sequelize.query(
+        `INSERT INTO audit_logs (id, user_id, action, entity_name, entity_id, new_values, created_at)
+         VALUES (UUID(), ?, 'DIVIDEND_APPROVED', 'dividend_declarations', ?, ?, NOW())`,
+        { replacements: [checkerUser.id, decl.id, JSON.stringify({ financialYear: decl.financial_year, approvedBy: checkerUser.id })], transaction: t }
+      );
+      await t.commit();
+    } catch (err) {
+      await t.rollback();
+      throw err;
+    }
+    return { id: decl.id, financialYear: decl.financial_year, status: 'APPROVED', approvedBy: checkerUser.id };
+  }
+
   async approveAndPayDividends(declarationId, organizationId, checkerUser) {
     await ensureGovernanceTables();
     const orgId = await resolveOrganizationId(organizationId);
@@ -141,6 +190,7 @@ class DividendService {
     let decl;
     let totalCredited = 0;
     let paidCount = 0;
+    const paidMembers = [];
 
     try {
       const [rows] = await sequelize.query(
@@ -160,7 +210,7 @@ class DividendService {
          FROM dividends d
          JOIN share_accounts sh ON sh.id = d.share_account_id
          JOIN members m ON m.id = sh.member_id
-         WHERE m.organization_id = ? AND d.financial_year = ? AND d.status = 'DECLARED'
+         WHERE m.organization_id = ? AND d.financial_year = ? AND d.status IN ('DECLARED', 'APPROVED')
          FOR UPDATE`,
         { replacements: [orgId, decl.financial_year], transaction: t }
       );
@@ -198,10 +248,11 @@ class DividendService {
 
         totalCredited = formatAmount(totalCredited + net);
         paidCount += 1;
+        paidMembers.push({ memberId: div.member_id, net, ref });
       }
 
       await sequelize.query(
-        `UPDATE dividend_declarations SET status = 'PAID', approved_by = ?, paid_at = NOW() WHERE id = ?`,
+        `UPDATE dividend_declarations SET status = 'PAID', approved_by = COALESCE(approved_by, ?), paid_at = NOW() WHERE id = ?`,
         { replacements: [checkerUser.id, decl.id], transaction: t }
       );
 
@@ -236,7 +287,59 @@ class DividendService {
       }
     }
 
+    for (const pm of paidMembers) {
+      void notificationService.create({
+        organizationId: orgId,
+        memberId: pm.memberId,
+        type: 'SUCCESS',
+        title: `FY ${decl.financial_year} Dividend Credited`,
+        message: `Your FY ${decl.financial_year} net dividend of KES ${pm.net.toLocaleString()} (${decl.dividend_rate}%) has been credited to your savings account. Ref: ${pm.ref}.`,
+        channels: ['in_app'],
+      }).catch(() => {});
+    }
+
     return { declarationId: decl.id, financialYear: decl.financial_year, paidCount, totalCredited, status: 'PAID' };
+  }
+
+  async getDeclarationReport(declarationId, organizationId) {
+    await ensureGovernanceTables();
+    const orgId = await resolveOrganizationId(organizationId);
+    const [decl] = await safeQuery(
+      `SELECT dd.* FROM dividend_declarations dd
+       WHERE dd.id = ? AND dd.organization_id = ? LIMIT 1`,
+      [declarationId, orgId]
+    );
+    if (!decl) throw new NotFoundError('Dividend declaration not found.');
+
+    const actorIds = [decl.declared_by, decl.approved_by].filter(Boolean);
+    const actorRows = actorIds.length > 0
+      ? await safeQuery(`SELECT id, email FROM users WHERE id IN (${actorIds.map(() => '?').join(',')})`, actorIds)
+      : [];
+    const actorEmailMap = new Map(actorRows.map((u) => [u.id, u.email]));
+    decl.declared_by_email = actorEmailMap.get(decl.declared_by) || null;
+    decl.approved_by_email = actorEmailMap.get(decl.approved_by) || null;
+
+    const payouts = await safeQuery(
+      `SELECT d.*, sa.account_number, sa.total_amount AS share_capital,
+              m.member_number, m.first_name, m.last_name
+       FROM dividends d
+       JOIN share_accounts sa ON sa.id = d.share_account_id
+       JOIN members m ON m.id = sa.member_id
+       WHERE m.organization_id = ? AND d.financial_year = ?
+       ORDER BY d.net_dividend DESC`,
+      [orgId, decl.financial_year]
+    );
+
+    const auditTrail = await safeQuery(
+      `SELECT al.id, al.action, al.new_values, al.created_at, u.email AS actor_email
+       FROM audit_logs al
+       LEFT JOIN users u ON u.id = al.user_id
+       WHERE al.entity_id = ? AND al.entity_name = 'dividend_declarations'
+       ORDER BY al.created_at ASC`,
+      [decl.id]
+    );
+
+    return { declaration: decl, payouts, auditTrail };
   }
 }
 

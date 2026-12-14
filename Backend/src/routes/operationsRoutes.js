@@ -207,6 +207,30 @@ router.get('/tickets', async (req, res, next) => {
        ORDER BY FIELD(st.status, 'ESCALATED','OPEN','IN_REVIEW','RESOLVED','CLOSED'), st.created_at DESC`,
       params
     );
+
+    if ([ROLES.SACCO_ADMIN, ROLES.MANAGER, ROLES.CLERK].includes(req.user.role)) {
+      const inquiryRows = await safeQuery(
+        `SELECT id,
+                inquiry_number AS ticket_number,
+                category,
+                CONCAT('[Public Inquiry] ', COALESCE(NULLIF(employer_or_chama, ''), category)) AS subject,
+                CONCAT(message, ' (Contact: ', email, COALESCE(CONCAT(' | ', NULLIF(phone, '')), ''), ')') AS description,
+                'MEDIUM' AS priority,
+                status,
+                resolution_notes,
+                full_name AS first_name,
+                '' AS last_name,
+                COALESCE(NULLIF(employer_or_chama, ''), 'Public Visitor') AS member_number,
+                created_at
+         FROM public_inquiries
+         WHERE organization_id = ?
+         ORDER BY created_at DESC
+         LIMIT 50`,
+        [req.user.organizationId]
+      );
+      return successResponse(res, { data: [...rows, ...inquiryRows] });
+    }
+
     return successResponse(res, { data: rows });
   } catch (err) { next(err); }
 });
@@ -252,7 +276,38 @@ router.patch('/tickets/:id', authorize(...managersAndAdmin, ROLES.LOAN_OFFICER),
       `SELECT * FROM support_tickets WHERE id = ? AND organization_id = ? LIMIT 1`,
       [req.params.id, req.user.organizationId]
     );
-    if (!ticket) throw new NotFoundError('Ticket not found.');
+    if (!ticket) {
+      const [inquiry] = await safeQuery(
+        `SELECT * FROM public_inquiries WHERE id = ? AND organization_id = ? LIMIT 1`,
+        [req.params.id, req.user.organizationId]
+      );
+      if (!inquiry) throw new NotFoundError('Ticket not found.');
+      const nextRaw = req.body.status ? String(req.body.status).toUpperCase() : inquiry.status;
+      const mappedStatus = ['RESOLVED', 'CLOSED'].includes(nextRaw)
+        ? 'CLOSED'
+        : nextRaw === 'ESCALATED' || nextRaw === 'IN_REVIEW'
+          ? 'CONTACTED'
+          : inquiry.status;
+      if (mappedStatus === 'CLOSED' && ![ROLES.MANAGER, ROLES.SACCO_ADMIN].includes(req.user.role)) {
+        throw new ForbiddenError('Only a Manager or Administrator can close public inquiries.');
+      }
+      const inqResolvedSql = mappedStatus === 'CLOSED' ? 'NOW()' : 'NULL';
+      await sequelize.query(
+        `UPDATE public_inquiries SET status = ?, resolution_notes = ?, resolved_by = ?, resolved_at = ${inqResolvedSql}, updated_at = NOW() WHERE id = ?`,
+        {
+          replacements: [
+            mappedStatus,
+            req.body.resolutionNotes ?? inquiry.resolution_notes,
+            mappedStatus === 'CLOSED' ? req.user.id : inquiry.resolved_by,
+            inquiry.id,
+          ],
+        }
+      );
+      return successResponse(res, {
+        message: 'Public inquiry updated.',
+        data: { id: inquiry.id, status: mappedStatus, resolution_notes: req.body.resolutionNotes ?? inquiry.resolution_notes },
+      });
+    }
     const nextStatus = req.body.status ? String(req.body.status).toUpperCase() : ticket.status;
     if (['RESOLVED', 'CLOSED'].includes(nextStatus) && ![ROLES.MANAGER, ROLES.SACCO_ADMIN].includes(req.user.role)) {
       throw new ForbiddenError('Only a Manager or Administrator can close resolved complaints.');
@@ -374,6 +429,18 @@ router.post(
 );
 
 router.post(
+  '/dividends/:id/approve',
+  authorize(...managersAndAdmin),
+  auditLog('approve_declaration', 'dividend_declaration'),
+  async (req, res, next) => {
+    try {
+      const data = await dividendService.approveDeclaration(req.params.id, req.user.organizationId, req.user);
+      return successResponse(res, { message: `FY ${data.financialYear} dividend declaration approved for disbursement.`, data });
+    } catch (err) { next(err); }
+  }
+);
+
+router.post(
   '/dividends/:id/approve-payout',
   authorize(...managersAndAdmin),
   auditLog('approve', 'dividend_declaration'),
@@ -384,6 +451,33 @@ router.post(
     } catch (err) { next(err); }
   }
 );
+
+router.get('/dividends/:id/report', authorize(...managersAndAdmin, ROLES.ACCOUNTANT), async (req, res, next) => {
+  try {
+    const report = await dividendService.getDeclarationReport(req.params.id, req.user.organizationId);
+    if (String(req.query.format || '').toLowerCase() === 'csv') {
+      const { sanitizeCsvCell } = await import('../utils/security.js');
+      const headers = ['Member No', 'Member Name', 'Share Account', 'Rate (%)', 'Gross (KES)', 'WHT (KES)', 'Net Payout (KES)', 'Status'];
+      const lines = [headers.map(sanitizeCsvCell).join(',')];
+      for (const p of report.payouts) {
+        lines.push([
+          p.member_number,
+          `${p.first_name || ''} ${p.last_name || ''}`.trim(),
+          p.account_number,
+          p.dividend_rate,
+          p.gross_dividend,
+          p.withholding_tax,
+          p.net_dividend,
+          p.status,
+        ].map(sanitizeCsvCell).join(','));
+      }
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="dividend-report-FY${report.declaration.financial_year}.csv"`);
+      return res.status(200).send(lines.join('\n'));
+    }
+    return successResponse(res, { data: report });
+  } catch (err) { next(err); }
+});
 
 // ─── Employer Check-Off Payroll Deduction Batches ─────────────────────────────
 router.get('/checkoff/batches', authorize(...managersAndAdmin, ROLES.ACCOUNTANT), async (req, res, next) => {

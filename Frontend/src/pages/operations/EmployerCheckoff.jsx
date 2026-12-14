@@ -479,8 +479,8 @@ const EmployerCheckoff = () => {
                 {parsedInspectRows.map((row, idx) => (
                   <tr key={idx}>
                     <td className="px-3 py-2">
-                      <span className="font-semibold">{row.memberNumber}</span>
-                      <span className="block text-[11px] text-[#746C64]">{row.memberName || '—'}</span>
+                      <span className="font-mono-id font-semibold">{row.memberNumber}</span>
+                      <span className="block text-xs text-[#5A524B] dark:text-ink-300">{row.memberName || '—'}</span>
                     </td>
                     <td className="px-3 py-2 text-right">{formatKES(row.savingsAmount)}</td>
                     <td className="px-3 py-2 text-right">{formatKES(row.loanRepaymentAmount)}</td>
@@ -488,7 +488,7 @@ const EmployerCheckoff = () => {
                       <Badge variant={row.status === 'POSTED' ? 'success' : row.status === 'FAILED' ? 'danger' : 'info'}>
                         {row.status}
                       </Badge>
-                      {row.error && <p className="text-[11px] text-[#B42318] mt-0.5">{row.error}</p>}
+                      {row.error && <p className="text-xs text-[#B42318] mt-0.5">{row.error}</p>}
                     </td>
                   </tr>
                 ))}

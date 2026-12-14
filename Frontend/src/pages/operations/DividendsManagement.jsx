@@ -1,7 +1,7 @@
 import { useState, useEffect, useMemo } from 'react'
 import { useSelector } from 'react-redux'
 import { toast } from 'react-toastify'
-import { Coins, CheckCircle2, Plus, Percent, Users, ShieldCheck } from 'lucide-react'
+import { Coins, CheckCircle2, Plus, Percent, Users, ShieldCheck, Download } from 'lucide-react'
 import api from '../../services/api'
 import PageHeader from '../../components/common/PageHeader'
 import Card from '../../components/common/Card'
@@ -17,6 +17,7 @@ import { createIdempotencyKey, formatErrorMessage } from '../../utils/apiError'
 
 const STATUS_VARIANT = {
   DECLARED: 'warning',
+  APPROVED: 'info',
   PAID: 'success',
   FAILED: 'danger',
   PENDING: 'info',
@@ -93,6 +94,36 @@ const DividendsManagement = () => {
     }
   }
 
+  const handleApproveOnly = async (decl) => {
+    if (approvingId) return
+    setApprovingId(decl.id)
+    try {
+      const res = await api.post(`/api/v1/operations/dividends/${decl.id}/approve`, {})
+      toast.success(res.data?.message || `FY ${decl.financial_year} declaration approved`)
+      loadDividends()
+    } catch (err) {
+      toast.error(formatErrorMessage(err, 'Approval failed'))
+    } finally {
+      setApprovingId(null)
+    }
+  }
+
+  const downloadDividendCsv = async (decl) => {
+    try {
+      const res = await api.get(`/api/v1/operations/dividends/${decl.id}/report?format=csv`, { responseType: 'blob' })
+      const url = window.URL.createObjectURL(res.data)
+      const a = document.createElement('a')
+      a.href = url
+      a.download = `dividend-report-FY${decl.financial_year}.csv`
+      document.body.appendChild(a)
+      a.click()
+      a.remove()
+      window.URL.revokeObjectURL(url)
+    } catch (err) {
+      toast.error(formatErrorMessage(err, 'Failed to download dividend report'))
+    }
+  }
+
   const handleApprovePayout = async (decl) => {
     if (approvingId) return
     setApprovingId(decl.id)
@@ -164,9 +195,20 @@ const DividendsManagement = () => {
       key: 'actions',
       label: 'Maker-Checker Action',
       render: (r) => {
-        const isDeclared = String(r.status).toUpperCase() === 'DECLARED'
-        if (!isDeclared) {
-          return <span className="text-xs text-[#746C64]">Paid {r.paid_at ? formatDateTime(r.paid_at) : ''}</span>
+        const st = String(r.status).toUpperCase()
+        if (st === 'PAID') {
+          return (
+            <div className="flex items-center gap-2">
+              <span className="text-xs text-[#746C64]">Paid {r.paid_at ? formatDateTime(r.paid_at) : ''}</span>
+              <button
+                type="button"
+                onClick={() => downloadDividendCsv(r)}
+                className="text-xs font-bold text-[#493326] hover:underline flex items-center gap-1"
+              >
+                <Download size={12} /> CSV
+              </button>
+            </div>
+          )
         }
         const sameUser = user?.id && r.declared_by && String(user.id) === String(r.declared_by)
         if (!canApprove) {
@@ -180,15 +222,27 @@ const DividendsManagement = () => {
           )
         }
         return (
-          <Button
-            variant="primary"
-            className="px-3 py-1.5 text-xs"
-            icon={CheckCircle2}
-            loading={approvingId === r.id}
-            onClick={() => handleApprovePayout(r)}
-          >
-            Approve & Pay
-          </Button>
+          <div className="flex flex-wrap gap-1.5">
+            {st === 'DECLARED' && (
+              <Button
+                variant="outline"
+                className="px-2.5 py-1 text-xs"
+                loading={approvingId === r.id}
+                onClick={() => handleApproveOnly(r)}
+              >
+                Approve
+              </Button>
+            )}
+            <Button
+              variant="primary"
+              className="px-2.5 py-1 text-xs"
+              icon={CheckCircle2}
+              loading={approvingId === r.id}
+              onClick={() => handleApprovePayout(r)}
+            >
+              {st === 'APPROVED' ? 'Disburse Payout' : 'Approve & Pay'}
+            </Button>
+          </div>
         )
       },
     },

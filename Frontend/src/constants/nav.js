@@ -22,6 +22,7 @@ export const NAV_ITEMS = [
 
   // Savings & Cash Operations
   { label: 'Savings Accounts', path: '/savings', icon: Banknote, key: 'savings' },
+  { label: 'Share Capital', path: '/savings/share-capital', icon: Coins, key: 'savings' },
   { label: 'Deposits', path: '/savings/deposits', icon: Banknote, key: 'savingsCounter' },
   { label: 'Withdrawals', path: '/savings/withdrawals', icon: Receipt, key: 'savingsCounter' },
   { label: 'Transactions', path: '/transactions', icon: ArrowLeftRight, key: 'transactions' },

@@ -94,7 +94,7 @@ export default function ProcessAutomationPage() {
             ) : (
               logs.map((l) => (
                 <div key={l.id} className="p-3 rounded bg-[#1E1B18] border border-[#79563F]/30 space-y-1">
-                  <div className="flex justify-between text-[#D7BE9D] text-[10px]">
+                  <div className="flex justify-between text-[#D7BE9D] text-xs">
                     <span>{l.timestamp}</span>
                     <span className="text-[#6EE7B7] font-bold">{l.status}</span>
                   </div>
