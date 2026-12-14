@@ -229,27 +229,23 @@ const Dashboard = () => {
   }
 
   const txColumns = [
-    { key: 'reference', label: 'Ref' },
-    { 
-      key: 'member', 
+    {
+      key: 'reference',
+      label: 'Ref',
+      render: (r) => <span className="font-mono-id text-xs font-medium">{r.reference}</span>,
+    },
+    {
+      key: 'member',
       label: 'Member',
-      render: (r) => r.member ? r.member.name : 'N/A'
+      render: (r) => (r.member ? r.member.name : 'N/A'),
     },
     { key: 'type', label: 'Type' },
-    { key: 'amount', label: 'Amount', render: (r) => formatKES(r.amount) },
+    { key: 'amount', label: 'Amount', align: 'right', render: (r) => formatKES(r.amount) },
     { key: 'date', label: 'Date', render: (r) => formatDate(r.date) },
-    { 
-      key: 'status', 
-      label: 'Status', 
-      render: (r) => (
-        <span className={`px-2 py-1 rounded text-xs font-semibold ${
-          r.status === 'completed' ? 'bg-success-light text-success' :
-          r.status === 'pending' ? 'bg-warning-light text-warning' :
-          'bg-danger-light text-danger'
-        }`}>
-          {r.status}
-        </span>
-      )
+    {
+      key: 'status',
+      label: 'Status',
+      render: (r) => <Badge>{r.status}</Badge>,
     },
   ]
 
@@ -535,9 +531,9 @@ const Dashboard = () => {
                     const hasVerifiedDocs = Boolean(loan.detailsVerified) || uploadedDocs.some((d) => d.status === 'COMPLETE')
                     return (
                       <tr key={loan.id} className="hover:bg-[#FAF7F1]/70 dark:hover:bg-ink-700/30">
-                        <td className="p-3 font-mono font-bold text-xs">
+                        <td className="p-3 font-mono-id font-bold text-xs">
                           {loan.loanNumber}
-                          <div className="text-[10px] font-sans font-semibold text-[#746C64]">
+                          <div className="text-xs font-sans font-medium text-[#5A524B] dark:text-ink-300 mt-0.5">
                             {loan.intakeChannel === 'MEMBER_PORTAL' ? 'Member Portal' : 'Staff Assisted'}
                           </div>
                         </td>
@@ -545,9 +541,9 @@ const Dashboard = () => {
                           <p className="font-semibold text-[#292521] dark:text-ivory">
                             {loan.member ? `${loan.member.firstName} ${loan.member.lastName}` : '—'}
                           </p>
-                          <p className="text-[11px] text-[#746C64]">{loan.member?.memberNumber}</p>
+                          <p className="text-xs font-mono-id text-[#5A524B] dark:text-ink-300">{loan.member?.memberNumber}</p>
                           {(loan.nationalId || loan.kraPin) && (
-                            <p className="text-[10px] font-mono text-[#79563F] dark:text-[#D7BE9D] mt-0.5">
+                            <p className="text-xs font-mono-id text-[#79563F] dark:text-[#D7BE9D] mt-0.5">
                               {loan.nationalId ? `ID: ${loan.nationalId}` : ''}
                               {loan.nationalId && loan.kraPin ? ' · ' : ''}
                               {loan.kraPin ? `KRA: ${loan.kraPin}` : ''}
@@ -556,17 +552,15 @@ const Dashboard = () => {
                         </td>
                         <td className="p-3 text-xs max-w-[200px]">
                           <p className="font-semibold text-[#292521] dark:text-ivory">{loan.product?.name || loan.type}</p>
-                          {loan.purpose && <p className="text-[11px] text-[#746C64] truncate" title={loan.purpose}>{loan.purpose}</p>}
+                          {loan.purpose && <p className="text-xs text-[#5A524B] dark:text-ink-300 truncate" title={loan.purpose}>{loan.purpose}</p>}
                         </td>
                         <td className="p-3 text-right tabular-nums">
                           <p className="font-bold">{formatKES(loan.principalAmount)}</p>
-                          <p className="text-[11px] text-[#746C64]">Total: {formatKES(loan.totalRepayable)}</p>
+                          <p className="text-xs text-[#5A524B] dark:text-ink-300">Total: {formatKES(loan.totalRepayable)}</p>
                         </td>
                         <td className="p-3 text-xs space-y-1.5">
                           {uploadedDocs.length === 0 ? (
-                            <span className="inline-block px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#FEF6EB] text-[#9A5B13]">
-                              No ID / KRA uploaded yet
-                            </span>
+                            <Badge variant="warning">No ID / KRA uploaded</Badge>
                           ) : (
                             <div className="flex flex-col gap-1">
                               {uploadedDocs.map((doc) => (
@@ -575,17 +569,17 @@ const Dashboard = () => {
                                   type="button"
                                   onClick={() => handleDownloadLoanDoc(loan, doc)}
                                   title={`Download ${doc.fileName}`}
-                                  className="inline-flex items-center justify-between gap-2 px-2 py-1 rounded-lg border border-[#E8E1D8] bg-[#FAF7F1] hover:border-[#79563F] text-left text-[11px] font-medium text-[#292521]"
+                                  className="inline-flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg border border-[#E8E1D8] dark:border-ink-600 bg-[#FAF7F1] dark:bg-ink-900 hover:border-[#79563F] text-left text-xs font-medium text-[#292521] dark:text-ivory transition-colors"
                                 >
-                                  <span className="flex items-center gap-1 truncate max-w-[180px]">
-                                    <FileText size={12} className="text-[#493326] shrink-0" />
+                                  <span className="flex items-center gap-1.5 truncate max-w-[180px]">
+                                    <FileText size={13} className="text-[#493326] dark:text-[#D7BE9D] shrink-0" />
                                     <span className="truncate">{doc.documentLabel}</span>
                                   </span>
-                                  <span className="flex items-center gap-1 shrink-0 font-bold text-[#493326]">
-                                    <span className={doc.status === 'COMPLETE' ? 'text-[#287A52]' : 'text-[#355070]'}>
+                                  <span className="flex items-center gap-1 shrink-0 font-bold text-[#493326] dark:text-[#D7BE9D]">
+                                    <span className={doc.status === 'COMPLETE' ? 'text-[#287A52] dark:text-[#A7F3D0]' : 'text-[#52677A] dark:text-[#BFDBFE]'}>
                                       {doc.status === 'COMPLETE' ? 'Verified' : 'Uploaded'}
                                     </span>
-                                    <Download size={11} />
+                                    <Download size={12} />
                                   </span>
                                 </button>
                               ))}
@@ -676,12 +670,12 @@ const Dashboard = () => {
                   </linearGradient>
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E8E1D8" />
-                <XAxis dataKey="month" tick={{ fontSize: 10, fill: '#746C64' }} axisLine={false} tickLine={false} />
-                <YAxis tick={{ fontSize: 10, fill: '#746C64' }} axisLine={false} tickLine={false} />
+                <XAxis dataKey="month" tick={{ fontSize: 12, fill: '#5A524B' }} axisLine={false} tickLine={false} />
+                <YAxis tick={{ fontSize: 12, fill: '#5A524B' }} axisLine={false} tickLine={false} />
                 <Tooltip contentStyle={{ fontSize: 12, borderColor: '#E8E1D8', backgroundColor: '#FFFFFF', color: '#292521' }} />
                 <Area type="monotone" dataKey="savings" name="Savings" stroke="#493326" strokeWidth={2} fill="url(#savingsGrad)" />
                 <Line type="monotone" dataKey="shareCapital" name="Share Capital" stroke="#79563F" strokeWidth={2} dot={false} />
-                <Legend wrapperStyle={{ fontSize: 11 }} />
+                <Legend wrapperStyle={{ fontSize: 12 }} />
               </AreaChart>
             </ResponsiveContainer>
           </ChartCard>
@@ -696,8 +690,8 @@ const Dashboard = () => {
                   </linearGradient>
                 </defs>
                 <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E8E1D8" />
-                <XAxis dataKey="month" tick={{ fontSize: 10, fill: '#746C64' }} axisLine={false} tickLine={false} />
-                <YAxis tick={{ fontSize: 10, fill: '#746C64' }} axisLine={false} tickLine={false} />
+                <XAxis dataKey="month" tick={{ fontSize: 12, fill: '#5A524B' }} axisLine={false} tickLine={false} />
+                <YAxis tick={{ fontSize: 12, fill: '#5A524B' }} axisLine={false} tickLine={false} />
                 <Tooltip contentStyle={{ fontSize: 12, borderColor: '#E8E1D8', backgroundColor: '#FFFFFF', color: '#292521' }} />
                 <Area type="monotone" dataKey="members" stroke="#79563F" strokeWidth={2} fill="url(#memberGrad)" />
               </AreaChart>
@@ -752,37 +746,37 @@ const Dashboard = () => {
       >
         {reviewLoan && (
           <div className="space-y-4 text-xs">
-            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-3 rounded-xl bg-[#FAF7F1] border border-[#E8E1D8]">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 p-3.5 rounded-xl bg-[#FAF7F1] dark:bg-ink-900 border border-[#E8E1D8] dark:border-ink-700">
               <div>
-                <p className="text-[#746C64]">Applicant</p>
-                <p className="font-bold text-[#292521]">{reviewLoan.member?.firstName} {reviewLoan.member?.lastName}</p>
+                <p className="text-[#5A524B] dark:text-ink-300">Applicant</p>
+                <p className="font-bold text-[#292521] dark:text-ivory">{reviewLoan.member?.firstName} {reviewLoan.member?.lastName}</p>
               </div>
               <div>
-                <p className="text-[#746C64]">Principal / Interest</p>
-                <p className="font-bold text-[#292521]">{formatKES(reviewLoan.principalAmount)} (+{formatKES(reviewLoan.totalInterest)})</p>
+                <p className="text-[#5A524B] dark:text-ink-300">Principal / Interest</p>
+                <p className="font-bold text-[#292521] dark:text-ivory tabular-nums">{formatKES(reviewLoan.principalAmount)} (+{formatKES(reviewLoan.totalInterest)})</p>
               </div>
               <div>
-                <p className="text-[#746C64]">Total Repayable</p>
-                <p className="font-bold text-[#292521]">{formatKES(reviewLoan.totalRepayable)} ({reviewLoan.termMonths}m)</p>
+                <p className="text-[#5A524B] dark:text-ink-300">Total Repayable</p>
+                <p className="font-bold text-[#292521] dark:text-ivory tabular-nums">{formatKES(reviewLoan.totalRepayable)} ({reviewLoan.termMonths}m)</p>
               </div>
               <div>
-                <p className="text-[#746C64]">Status</p>
+                <p className="text-[#5A524B] dark:text-ink-300">Status</p>
                 <Badge>{reviewLoan.status}</Badge>
               </div>
             </div>
 
-            <div className="p-3 rounded-xl border border-[#E8E1D8] bg-white space-y-1">
-              <p className="text-[#746C64]"><span className="font-semibold text-[#292521]">Purpose:</span> {reviewLoan.purpose}</p>
+            <div className="p-3.5 rounded-xl border border-[#E8E1D8] dark:border-ink-700 bg-white dark:bg-ink-800 space-y-1.5">
+              <p className="text-[#5A524B] dark:text-ink-300"><span className="font-semibold text-[#292521] dark:text-ivory">Purpose:</span> {reviewLoan.purpose}</p>
               {(reviewLoan.nationalId || reviewLoan.kraPin) && (
-                <p className="text-[#746C64] font-mono">
-                  <span className="font-sans font-semibold text-[#292521]">Declared Identity:</span>{' '}
+                <p className="text-[#5A524B] dark:text-ink-300 font-mono-id">
+                  <span className="font-sans font-semibold text-[#292521] dark:text-ivory">Declared Identity:</span>{' '}
                   {reviewLoan.nationalId ? `National ID ${reviewLoan.nationalId}` : ''}
                   {reviewLoan.nationalId && reviewLoan.kraPin ? ' · ' : ''}
                   {reviewLoan.kraPin ? `KRA PIN ${reviewLoan.kraPin}` : ''}
                 </p>
               )}
-              <p className="text-[#746C64]">
-                <span className="font-semibold text-[#292521]">Verification Status:</span>{' '}
+              <p className="text-[#5A524B] dark:text-ink-300">
+                <span className="font-semibold text-[#292521] dark:text-ivory">Verification Status:</span>{' '}
                 {reviewLoan.detailsVerified ? 'Verified by Administration' : 'Pending Document Verification'}
               </p>
             </div>
@@ -803,21 +797,22 @@ const Dashboard = () => {
         title={`Disapprove Application ${rejectModalLoan?.loanNumber || ''}`}
       >
         <form onSubmit={handleRejectLoan} className="space-y-4 text-sm">
-          <p className="text-xs text-[#746C64]">
+          <label htmlFor="admin-reject-reason" className="block text-xs text-[#5A524B] dark:text-ink-300">
             Provide a clear reason for declining this loan request (minimum 10 characters). The member will see this explanation on their portal.
-          </p>
+          </label>
           <textarea
+            id="admin-reject-reason"
             required
             minLength={10}
             rows={3}
             value={rejectReason}
             onChange={(e) => setRejectReason(e.target.value)}
             placeholder="e.g. Incomplete income evidence or missing business permit..."
-            className="w-full px-3 py-2 border border-[#E8E1D8] rounded-xl text-xs"
+            className="w-full px-3 py-2 border border-[#E8E1D8] dark:border-ink-600 bg-white dark:bg-ink-900 text-[#292521] dark:text-ivory rounded-xl text-sm focus:ring-2 focus:ring-[#79563F] focus:outline-none"
           />
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" onClick={() => setRejectModalLoan(null)}>Cancel</Button>
-            <Button type="submit" loading={loanBusyId === rejectModalLoan?.id}>Confirm Decline</Button>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button type="button" variant="outline" size="sm" onClick={() => setRejectModalLoan(null)}>Cancel</Button>
+            <Button type="submit" size="sm" variant="danger" loading={loanBusyId === rejectModalLoan?.id}>Confirm Decline</Button>
           </div>
         </form>
       </Modal>
@@ -828,20 +823,22 @@ const Dashboard = () => {
         title={`Disburse Approved Loan ${disburseModalLoan?.loanNumber || ''}`}
       >
         <form onSubmit={handleDisburseLoan} className="space-y-4 text-sm">
-          <div className="p-3 rounded-xl bg-[#FAF7F1] border border-[#E8E1D8] text-xs space-y-1">
-            <p className="font-bold text-[#292521]">
-              {disburseModalLoan?.member?.firstName} {disburseModalLoan?.member?.lastName} ({disburseModalLoan?.member?.memberNumber})
+          <div className="p-3 rounded-xl bg-[#FAF7F1] dark:bg-ink-900 border border-[#E8E1D8] dark:border-ink-700 text-xs space-y-1">
+            <p className="font-bold text-[#292521] dark:text-ivory">
+              {disburseModalLoan?.member?.firstName} {disburseModalLoan?.member?.lastName}{' '}
+              <span className="font-mono-id font-medium">({disburseModalLoan?.member?.memberNumber})</span>
             </p>
-            <p className="text-[#746C64]">
+            <p className="text-[#5A524B] dark:text-ink-300 tabular-nums">
               Amount: <strong>{formatKES(disburseModalLoan?.principalAmount || 0)}</strong> · Term: {disburseModalLoan?.termMonths} months
             </p>
           </div>
           <div>
-            <label className="text-xs font-bold text-[#746C64]">Disbursement Method</label>
+            <label htmlFor="admin-disburse-method" className="block text-xs font-bold text-[#5A524B] dark:text-ink-300">Disbursement Method</label>
             <select
+              id="admin-disburse-method"
               value={disburseForm.disbursementMethod}
               onChange={(e) => setDisburseForm((f) => ({ ...f, disbursementMethod: e.target.value }))}
-              className="w-full px-3 py-2 border border-[#E8E1D8] rounded-xl text-xs mt-1 bg-white"
+              className="w-full px-3 py-2 border border-[#E8E1D8] dark:border-ink-600 rounded-xl text-sm mt-1 bg-white dark:bg-ink-900 text-[#292521] dark:text-ivory"
             >
               <option value="account_credit">Member Savings Account Credit</option>
               <option value="mpesa">M-Pesa B2C Payout</option>
@@ -850,28 +847,30 @@ const Dashboard = () => {
             </select>
           </div>
           <div>
-            <label className="text-xs font-bold text-[#746C64]">Disbursement Reference</label>
+            <label htmlFor="admin-disburse-ref" className="block text-xs font-bold text-[#5A524B] dark:text-ink-300">Disbursement Reference</label>
             <input
+              id="admin-disburse-ref"
               type="text"
               value={disburseForm.disbursementReference}
               onChange={(e) => setDisburseForm((f) => ({ ...f, disbursementReference: e.target.value }))}
               placeholder="e.g. DISB-20261211"
-              className="w-full px-3 py-2 border border-[#E8E1D8] rounded-xl text-xs mt-1 font-mono"
+              className="w-full px-3 py-2 border border-[#E8E1D8] dark:border-ink-600 rounded-xl text-sm mt-1 font-mono-id bg-white dark:bg-ink-900 text-[#292521] dark:text-ivory"
             />
           </div>
           <div>
-            <label className="text-xs font-bold text-[#746C64]">Optional Notes</label>
+            <label htmlFor="admin-disburse-notes" className="block text-xs font-bold text-[#5A524B] dark:text-ink-300">Optional Notes</label>
             <textarea
+              id="admin-disburse-notes"
               rows={2}
               value={disburseForm.notes}
               onChange={(e) => setDisburseForm((f) => ({ ...f, notes: e.target.value }))}
               placeholder="Optional disbursement remarks..."
-              className="w-full px-3 py-2 border border-[#E8E1D8] rounded-xl text-xs mt-1"
+              className="w-full px-3 py-2 border border-[#E8E1D8] dark:border-ink-600 rounded-xl text-sm mt-1 bg-white dark:bg-ink-900 text-[#292521] dark:text-ivory"
             />
           </div>
-          <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" onClick={() => setDisburseModalLoan(null)}>Cancel</Button>
-            <Button type="submit" icon={Banknote} loading={loanBusyId === disburseModalLoan?.id}>Confirm Disbursement</Button>
+          <div className="flex flex-wrap justify-end gap-2">
+            <Button type="button" variant="outline" size="sm" onClick={() => setDisburseModalLoan(null)}>Cancel</Button>
+            <Button type="submit" size="sm" icon={Banknote} loading={loanBusyId === disburseModalLoan?.id}>Confirm Disbursement</Button>
           </div>
         </form>
       </Modal>

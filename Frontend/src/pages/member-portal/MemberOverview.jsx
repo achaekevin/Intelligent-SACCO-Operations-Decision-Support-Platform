@@ -136,38 +136,46 @@ const MemberOverview = () => {
   }, [fetchMemberDashboard])
 
   const txCols = [
-    { key: 'reference', label: 'Ref' },
+    {
+      key: 'reference',
+      label: 'Ref',
+      render: (r) => <span className="font-mono-id text-xs font-medium">{r.reference}</span>,
+    },
     { key: 'type', label: 'Type' },
-    { key: 'amount', label: 'Amount', render: (r) => formatKES(r.amount) },
+    { key: 'amount', label: 'Amount', align: 'right', render: (r) => formatKES(r.amount) },
     { key: 'date', label: 'Date', render: (r) => formatDate(r.date) },
-    { 
-      key: 'status', 
-      label: 'Status', 
-      render: (r) => (
-        <span className={`px-2 py-1 rounded text-xs font-semibold ${
-          r.status === 'completed' ? 'bg-success-light text-success dark:bg-green-900 dark:text-green-200' :
-          r.status === 'pending' ? 'bg-warning-light text-warning dark:bg-yellow-900 dark:text-yellow-200' :
-          'bg-danger-light text-danger dark:bg-red-900 dark:text-red-200'
-        }`}>
-          {r.status}
-        </span>
-      )
+    {
+      key: 'status',
+      label: 'Status',
+      render: (r) => <Badge>{r.status}</Badge>,
     },
   ]
 
   const repaymentCols = [
-    { key: 'reference', label: 'Receipt' },
-    { key: 'loanNumber', label: 'Loan' },
-    { key: 'amountPaid', label: 'Amount Paid', render: (r) => formatKES(r.amountPaid) },
+    {
+      key: 'reference',
+      label: 'Receipt',
+      render: (r) => <span className="font-mono-id text-xs font-medium">{r.reference}</span>,
+    },
+    {
+      key: 'loanNumber',
+      label: 'Loan',
+      render: (r) => <span className="font-mono-id text-xs font-medium">{r.loanNumber}</span>,
+    },
+    { key: 'amountPaid', label: 'Amount Paid', align: 'right', render: (r) => formatKES(r.amountPaid) },
     { key: 'paymentDate', label: 'Payment Date', render: (r) => formatDate(r.paymentDate) },
     { key: 'paymentMethod', label: 'Method' },
     { key: 'status', label: 'Status', render: (r) => <Badge>{r.status}</Badge> },
   ]
 
   const debtCols = [
-    { key: 'loanNumber', label: 'Loan' },
-    { key: 'principal', label: 'Original Amount', render: (r) => formatKES(r.principal) },
-    { key: 'outstanding', label: 'Outstanding', render: (r) => formatKES(r.outstanding) },
+    {
+      key: 'loanNumber',
+      label: 'Loan',
+      render: (r) => <span className="font-mono-id text-xs font-medium">{r.loanNumber}</span>,
+    },
+    { key: 'principal', label: 'Original Amount', align: 'right', render: (r) => formatKES(r.principal) },
+    { key: 'outstanding', label: 'Outstanding', align: 'right', render: (r) => formatKES(r.outstanding) },
     { key: 'status', label: 'Status', render: (r) => <Badge>{r.status}</Badge> },
   ]
 
@@ -346,7 +354,7 @@ const MemberOverview = () => {
                 >
                   <div className="space-y-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="font-mono font-bold">{loan.loanNumber}</span>
+                      <span className="font-mono-id font-bold">{loan.loanNumber}</span>
                       <span className="font-semibold">{loan.product?.name || loan.type}</span>
                       <Badge>{loan.status}</Badge>
                     </div>

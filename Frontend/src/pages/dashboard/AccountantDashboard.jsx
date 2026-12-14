@@ -174,8 +174,8 @@ export default function AccountantDashboard() {
               {recentJournals.map((j) => (
                 <div key={j.id} className="p-3 rounded-xl bg-[#FAF7F1] dark:bg-ink-900/60 border border-[#E8E1D8] dark:border-ink-700 space-y-1">
                   <div className="flex justify-between items-center text-xs">
-                    <span className="font-mono text-[#746C64] dark:text-ink-300">{j.reference || j.id}</span>
-                    <span className="text-[11px] text-[#746C64] dark:text-ink-300">{formatDate(j.date)}</span>
+                    <span className="font-mono-id text-[#5A524B] dark:text-ink-300">{j.reference || j.id}</span>
+                    <span className="text-xs text-[#5A524B] dark:text-ink-300 tabular-nums">{formatDate(j.date)}</span>
                   </div>
                   <p className="text-xs font-semibold text-[#292521] dark:text-ivory">{j.description}</p>
                 </div>

@@ -82,38 +82,39 @@ const MemberSearch = () => {
 
   const getStatusBadge = (status) => {
     const styles = {
-      active: 'bg-success-light text-success dark:bg-green-900/30 dark:text-green-300',
-      inactive: 'bg-[#F1ECE4] text-[#746C64] dark:bg-ink-900/30 dark:text-ink-300',
-      suspended: 'bg-red-100 text-red-800 dark:bg-red-900/30 dark:text-red-300',
-      pending: 'bg-warning-light text-warning dark:bg-yellow-900/30 dark:text-yellow-300',
+      active: 'bg-success-light text-success dark:bg-[#1E4631] dark:text-[#A7F3D0]',
+      inactive: 'bg-[#F1ECE4] text-[#5A524B] dark:bg-ink-700 dark:text-ink-200',
+      suspended: 'bg-danger-light text-danger dark:bg-[#5E1A14] dark:text-[#FECACA]',
+      pending: 'bg-warning-light text-warning dark:bg-[#4E3410] dark:text-[#FDE68A]',
     };
 
     return (
-      <span className={`px-2 py-1 rounded-full text-xs font-semibold ${styles[status] || styles.inactive}`}>
+      <span className={`px-2.5 py-1 rounded-full text-xs font-semibold capitalize ${styles[status] || styles.inactive}`}>
         {status}
       </span>
     );
   };
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8">
+    <div className="space-y-6">
       <PageHeader
         title="Member Search"
         subtitle="Search by member number, national ID, phone, name, or account number"
       />
 
       {/* Search Form */}
-      <Card className="mb-6">
-        <form onSubmit={handleSearch} className="p-4 sm:p-6">
+      <Card>
+        <form onSubmit={handleSearch} className="space-y-4">
           <div className="flex flex-col sm:flex-row gap-3">
             <div className="flex-1 relative">
-              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-ink-400" size={20} />
+              <Search className="absolute left-3 top-1/2 -translate-y-1/2 text-[#5A524B] dark:text-ink-300" size={20} />
               <input
                 type="text"
+                aria-label="Search by member number, national ID, phone, name, or account number"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 placeholder="Enter member number, ID, phone, name, or account number..."
-                className="w-full pl-10 pr-4 py-3 border border-ink-300 dark:border-ink-600 rounded-lg bg-white dark:bg-ink-900 text-ink-900 dark:text-ink-100 placeholder-ink-400 focus:ring-2 focus:ring-[#79563F] focus:border-transparent"
+                className="w-full pl-10 pr-4 py-2.5 border border-[#E8E1D8] dark:border-ink-600 rounded-lg bg-white dark:bg-ink-900 text-ink-900 dark:text-ink-100 placeholder:text-[#746C64] dark:placeholder:text-ink-300 focus:ring-2 focus:ring-[#79563F] focus:border-[#79563F] outline-none"
               />
             </div>
             <Button
@@ -142,7 +143,7 @@ const MemberSearch = () => {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Search Results */}
         <div className="lg:col-span-1">
-          <Card>
+          <Card className="p-0 overflow-hidden">
             <div className="p-4 border-b border-ink-200 dark:border-ink-700">
               <h3 className="font-semibold text-ink-900 dark:text-ink-100">
                 Search Results
@@ -237,7 +238,7 @@ const MemberSearch = () => {
           ) : memberProfile ? (
             <div className="space-y-6">
               {/* Profile Header */}
-              <Card>
+              <Card className="p-0 overflow-hidden">
                 <div className="p-6">
                   <div className="flex flex-col sm:flex-row items-start gap-4">
                     {/* Profile Picture */}
@@ -253,7 +254,7 @@ const MemberSearch = () => {
                             {memberProfile.member.fullName}
                           </h2>
                           <div className="flex items-center gap-2 mt-1">
-                            <span className="text-sm text-ink-600 dark:text-ink-400 font-mono">
+                            <span className="text-sm text-[#5A524B] dark:text-ink-300 font-mono-id">
                               {memberProfile.member.memberNumber}
                             </span>
                             {getStatusBadge(memberProfile.member.status)}
@@ -372,7 +373,7 @@ const MemberSearch = () => {
 
               {/* Accounts */}
               {memberProfile.accounts.length > 0 && (
-                <Card>
+                <Card className="p-0 overflow-hidden">
                   <div className="p-4 border-b border-ink-200 dark:border-ink-700">
                     <h3 className="font-semibold text-ink-900 dark:text-ink-100">
                       Savings Accounts
@@ -389,15 +390,15 @@ const MemberSearch = () => {
                             <div className="font-medium text-ink-900 dark:text-ink-100">
                               {account.accountType.replace(/_/g, ' ').toUpperCase()}
                             </div>
-                            <div className="text-xs text-ink-500 dark:text-ink-400 font-mono">
+                            <div className="text-xs text-[#5A524B] dark:text-ink-300 font-mono-id">
                               {account.accountNumber}
                             </div>
                           </div>
-                          <div className="text-right">
+                          <div className="text-right tabular-nums">
                             <div className="font-bold text-ink-900 dark:text-ink-100">
                               {formatKES(account.balance)}
                             </div>
-                            <div className="text-xs text-ink-500 dark:text-ink-400">
+                            <div className="text-xs text-[#5A524B] dark:text-ink-300">
                               {account.status}
                             </div>
                           </div>
@@ -410,7 +411,7 @@ const MemberSearch = () => {
 
               {/* Active Loans */}
               {memberProfile.loans.length > 0 && (
-                <Card>
+                <Card className="p-0 overflow-hidden">
                   <div className="p-4 border-b border-ink-200 dark:border-ink-700">
                     <h3 className="font-semibold text-ink-900 dark:text-ink-100">
                       Loans ({memberProfile.loans.length})
@@ -475,7 +476,7 @@ const MemberSearch = () => {
 
               {/* Recent Transactions */}
               {memberProfile.recentTransactions.length > 0 && (
-                <Card>
+                <Card className="p-0 overflow-hidden">
                   <div className="p-4 border-b border-ink-200 dark:border-ink-700">
                     <h3 className="font-semibold text-ink-900 dark:text-ink-100">
                       Recent Transactions

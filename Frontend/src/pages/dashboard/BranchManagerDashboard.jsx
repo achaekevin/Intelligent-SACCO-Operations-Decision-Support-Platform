@@ -142,7 +142,7 @@ export default function BranchManagerDashboard() {
               key={card.label}
               type="button"
               onClick={() => navigate(card.to)}
-              className="group bg-white dark:bg-ink-800 p-5 rounded-2xl border border-[#E8E1D8] dark:border-ink-700 hover:border-[#79563F] dark:hover:border-[#D7BE9D] hover:shadow-card-hover focus:outline-none focus:ring-2 focus:ring-[#79563F] shadow-card space-y-1 text-left transition-all cursor-pointer"
+              className="group bg-white dark:bg-ink-800 p-5 rounded-2xl border border-[#E8E1D8] dark:border-ink-700 hover:border-[#79563F] dark:hover:border-[#D7BE9D] hover:shadow-card-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#79563F] shadow-card space-y-1 text-left transition-all cursor-pointer"
             >
               <div className="flex justify-between items-center text-xs text-[#746C64] dark:text-ink-300 font-semibold uppercase tracking-wide">
                 <span>{card.label}</span>
@@ -177,7 +177,7 @@ export default function BranchManagerDashboard() {
                 key={item.label}
                 type="button"
                 onClick={() => navigate(item.to)}
-                className="p-3 text-left rounded-xl bg-[#FAF7F1] dark:bg-ink-900/60 border border-[#E8E1D8] dark:border-ink-700 hover:border-[#79563F] dark:hover:border-[#D7BE9D] focus:outline-none focus:ring-2 focus:ring-[#79563F] transition-colors cursor-pointer"
+                className="p-3 text-left rounded-xl bg-[#FAF7F1] dark:bg-ink-900/60 border border-[#E8E1D8] dark:border-ink-700 hover:border-[#79563F] dark:hover:border-[#D7BE9D] focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#79563F] transition-colors cursor-pointer"
               >
                 <p className="text-xs text-[#746C64] dark:text-ink-300 font-semibold">{item.label}</p>
                 <p className="text-base font-display font-bold text-[#292521] dark:text-ivory mt-1 tabular-nums">{item.value}</p>
@@ -238,7 +238,7 @@ export default function BranchManagerDashboard() {
                 <tr><td colSpan="6" className="p-4 text-center text-[#746C64] dark:text-ink-300">No branch performance data available.</td></tr>
               ) : overview.branchPerformance.map((b) => (
                 <tr key={b.id} className="hover:bg-[#FAF7F1] dark:hover:bg-ink-700/40">
-                  <td className="p-3 font-semibold">{b.name} <span className="text-xs font-mono text-[#746C64] dark:text-ink-300">({b.code})</span></td>
+                  <td className="p-3 font-semibold">{b.name} <span className="text-xs font-mono-id text-[#5A524B] dark:text-ink-300">({b.code})</span></td>
                   <td className="p-3 text-xs text-[#746C64] dark:text-ink-300">{b.manager_name || 'Assigned Manager'}</td>
                   <td className="p-3 font-semibold">{b.totalMembers}</td>
                   <td className="p-3 font-semibold">{formatKES(b.totalSavings)}</td>

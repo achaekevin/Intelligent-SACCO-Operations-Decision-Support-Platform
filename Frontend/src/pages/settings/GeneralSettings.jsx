@@ -112,14 +112,14 @@ const GeneralSettings = () => {
                   {s.setting_key.includes('mpesa') ? <Smartphone size={13} /> : <Sliders size={13} />}
                   {s.setting_key.replace(/_/g, ' ')}
                 </label>
-                <span className="text-[11px] font-mono text-[#746C64]">{s.data_type}</span>
+                <span className="text-xs font-mono text-[#5A524B] dark:text-ink-300">{s.data_type}</span>
               </div>
               <input
                 value={s.setting_value}
                 onChange={(e) => updateField(s.setting_key, e.target.value)}
-                className="w-full px-3 py-1.5 border bg-white rounded-lg text-sm"
+                className="w-full px-3 py-2 border border-[#E8E1D8] dark:border-ink-600 bg-white dark:bg-ink-900 text-[#292521] dark:text-ivory rounded-lg text-sm"
               />
-              {s.description && <p className="text-[11px] text-[#746C64]">{s.description}</p>}
+              {s.description && <p className="text-xs text-[#5A524B] dark:text-ink-300">{s.description}</p>}
             </div>
           ))}
         </div>

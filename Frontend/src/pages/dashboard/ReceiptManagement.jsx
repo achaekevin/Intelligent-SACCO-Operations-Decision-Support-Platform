@@ -198,7 +198,11 @@ const ReceiptManagement = ({ onClose }) => {
 
   return (
     <div className="fixed inset-0 bg-[#292521]/50 z-50 flex items-center justify-center p-4 overflow-y-auto">
-      <div className="bg-white dark:bg-ink-800 rounded-2xl max-w-6xl w-full max-h-[90vh] overflow-hidden flex flex-col">
+      <div
+        role="dialog"
+        aria-modal="true"
+        className="bg-white dark:bg-ink-800 rounded-2xl max-w-6xl w-full max-h-[90dvh] overflow-hidden flex flex-col"
+      >
         {/* Header */}
         <div className="p-6 border-b border-ink-200 dark:border-ink-700 flex items-center justify-between">
           <div>
@@ -223,18 +227,19 @@ const ReceiptManagement = ({ onClose }) => {
             {/* Left - Search & Results */}
             <div className="space-y-4">
               {/* Search */}
-              <Card>
-                <div className="p-4">
+              <Card className="p-5">
+                <div>
                   <h3 className="font-semibold text-ink-900 dark:text-ink-100 mb-3 flex items-center gap-2">
                     <Search size={18} />
                     Search Receipt
                   </h3>
                   <form onSubmit={handleSearch} className="space-y-3">
                     <div>
-                      <label className="block text-sm font-medium text-ink-700 dark:text-ink-300 mb-2">
+                      <label htmlFor="receipt-search-query" className="block text-sm font-medium text-ink-700 dark:text-ink-300 mb-2">
                         Reference Number
                       </label>
                       <input
+                        id="receipt-search-query"
                         type="text"
                         value={searchQuery}
                         onChange={(e) => setSearchQuery(e.target.value)}
@@ -256,8 +261,8 @@ const ReceiptManagement = ({ onClose }) => {
 
               {/* Search Results */}
               {receipts.length > 0 && (
-                <Card>
-                  <div className="p-4">
+                <Card className="p-5">
+                  <div>
                     <h3 className="font-semibold text-ink-900 dark:text-ink-100 mb-3">
                       Search Results ({receipts.length})
                     </h3>
@@ -353,7 +358,7 @@ const ReceiptManagement = ({ onClose }) => {
                   </div>
 
                   {/* Receipt Preview */}
-                  <Card>
+                  <Card className="p-0 overflow-hidden">
                     <div className="p-6 bg-ink-50 dark:bg-ink-900/50">
                       <div ref={receiptRef} className="bg-white dark:bg-ink-800 p-8 rounded-lg max-w-md mx-auto">
                         {/* Receipt Header */}

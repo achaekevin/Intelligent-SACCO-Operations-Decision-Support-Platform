@@ -142,7 +142,7 @@ const BranchDetails = () => {
               <span className="text-sm text-[#746C64] dark:text-ink-400">Status:</span>
               <span className={`ml-2 px-2 py-1 rounded text-xs font-semibold ${
                 currentBranch.status === 'active' 
-                  ? 'bg-success-light text-success dark:bg-green-900 dark:text-green-200'
+                  ? 'bg-success-light text-success dark:bg-[#1E4631] dark:text-[#A7F3D0]'
                   : 'bg-[#F1ECE4] text-[#746C64] dark:bg-ink-700 dark:text-ink-200'
               }`}>
                 {currentBranch.status}
@@ -218,8 +218,8 @@ const BranchDetails = () => {
               title="Active Members"
               value={formatNumber(currentStats.activeMembers || 0)}
               icon={Users}
-              iconBg="bg-success-light dark:bg-green-900/30"
-              iconColor="text-success dark:text-green-400"
+              iconBg="bg-success-light dark:bg-[#1E4631]"
+              iconColor="text-success dark:text-[#A7F3D0]"
             />
             <StatCard
               title="Total Savings"
@@ -232,8 +232,8 @@ const BranchDetails = () => {
               title="Active Loans"
               value={formatNumber(currentStats.activeLoans || 0)}
               icon={TrendingUp}
-              iconBg="bg-warning-light dark:bg-orange-900/30"
-              iconColor="text-warning dark:text-orange-400"
+              iconBg="bg-warning-light dark:bg-[#4E3410]"
+              iconColor="text-warning dark:text-[#FDE68A]"
             />
           </div>
         </div>
@@ -266,7 +266,7 @@ const BranchDetails = () => {
                     <td className="py-2 px-4 text-sm">
                       <span className={`px-2 py-1 rounded text-xs font-semibold ${
                         user.isActive 
-                          ? 'bg-success-light text-success dark:bg-green-900 dark:text-green-200'
+                          ? 'bg-success-light text-success dark:bg-[#1E4631] dark:text-[#A7F3D0]'
                           : 'bg-[#F1ECE4] text-[#746C64] dark:bg-ink-700 dark:text-ink-200'
                       }`}>
                         {user.isActive ? 'Active' : 'Inactive'}

@@ -15,6 +15,7 @@ import PageHeader from '../../components/common/PageHeader'
 import StatCard from '../../components/cards/StatCard'
 import ChartCard from '../../components/charts/ChartCard'
 import { SkeletonCard } from '../../components/loaders/Skeleton'
+import Badge from '../../components/common/Badge'
 import DataTable from '../../components/tables/DataTable'
 import Button from '../../components/common/Button'
 import Card from '../../components/common/Card'
@@ -78,39 +79,40 @@ const LoanOfficerDashboard = () => {
   }
 
   const pendingColumns = [
-    { key: 'applicationNumber', label: 'App No' },
+    {
+      key: 'applicationNumber',
+      label: 'App No',
+      render: (r) => <span className="font-mono-id font-semibold text-xs">{r.applicationNumber}</span>,
+    },
     { key: 'memberName', label: 'Member Name' },
     { key: 'productName', label: 'Product' },
-    { key: 'amount', label: 'Requested Amount', render: (r) => formatKES(r.amount) },
+    { key: 'amount', label: 'Requested Amount', align: 'right', render: (r) => formatKES(r.amount) },
     { key: 'durationMonths', label: 'Term', render: (r) => `${r.durationMonths} Mos` },
-    { 
-      key: 'guarantorsStatus', 
+    {
+      key: 'guarantorsStatus',
       label: 'Guarantors',
       render: (r) => (
-        <span className={`px-2 py-0.5 rounded text-xs font-medium ${
-          r.guarantorsStatus === 'VERIFIED' ? 'bg-success-light text-success' :
-          'bg-warning-light text-warning'
-        }`}>
+        <Badge variant={r.guarantorsStatus === 'VERIFIED' ? 'success' : 'warning'}>
           {r.guarantorsStatus}
-        </span>
-      )
+        </Badge>
+      ),
     },
     {
       key: 'actions',
       label: 'Review Action',
+      sortable: false,
       render: (r) => (
         <div className="flex gap-2">
-          <Button 
-            size="sm" 
+          <Button
+            size="sm"
             variant="outline"
-            className="text-xs py-1 px-2.5"
             onClick={() => navigate(`/loans/${r.id}`)}
           >
             Assess
           </Button>
         </div>
-      )
-    }
+      ),
+    },
   ]
 
   return (
@@ -238,13 +240,13 @@ const LoanOfficerDashboard = () => {
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* Pending Loan Applications Table */}
         <div className="lg:col-span-2 space-y-4">
-          <Card className="p-4 sm:p-6">
-            <div className="flex items-center justify-between mb-4">
+          <Card>
+            <div className="flex items-center justify-between gap-2 mb-4">
               <div>
                 <h2 className="text-lg font-bold text-[#292521] dark:text-ivory">
                   Loan Applications Awaiting Review
                 </h2>
-                <p className="text-xs text-[#746C64] dark:text-ink-300">Requires credit assessment and guarantor verification</p>
+                <p className="text-xs text-[#5A524B] dark:text-ink-300">Requires credit assessment and guarantor verification</p>
               </div>
               <Button variant="ghost" size="sm" onClick={() => navigate('/loans?status=pending')}>
                 View All
@@ -254,33 +256,33 @@ const LoanOfficerDashboard = () => {
               columns={pendingColumns}
               data={pendingLoans}
               loading={loading}
-              emptyMessage="No pending loan applications requiring review."
+              title="pending-loans"
             />
           </Card>
         </div>
 
         {/* Portfolio Risk & Overdue Alerts Sidebar */}
         <div className="space-y-6">
-          <Card className="p-4 sm:p-6">
+          <Card>
             <h3 className="text-md font-bold text-[#292521] dark:text-ivory mb-2 flex items-center gap-2">
               <AlertTriangle className="w-4 h-4 text-warning" />
-              Overdue & Arrears Watchlist
+              Overdue &amp; Arrears Watchlist
             </h3>
-            <p className="text-xs text-[#746C64] dark:text-ink-300 mb-4">Loans requiring immediate collection follow-up</p>
+            <p className="text-xs text-[#5A524B] dark:text-ink-300 mb-4">Loans requiring immediate collection follow-up</p>
             <div className="space-y-3">
               {overdueLoans.length === 0 ? (
-                <p className="text-xs text-[#746C64] dark:text-ink-300 py-4 text-center">No overdue loans in the system.</p>
+                <p className="text-xs text-[#5A524B] dark:text-ink-300 py-4 text-center">No overdue loans in the system.</p>
               ) : (
                 overdueLoans.map((item) => (
                   <div key={item.id} className="p-3 rounded-lg bg-[#FAF7F1] dark:bg-ink-900/60 border border-[#E8E1D8] dark:border-ink-700 flex justify-between items-center gap-3">
                     <div className="min-w-0">
                       <div className="flex items-center gap-2">
                         <p className="text-sm font-semibold text-[#292521] dark:text-ivory truncate">{item.memberName}</p>
-                        <span className="px-2 py-0.5 rounded text-[10px] font-semibold bg-danger-light text-danger shrink-0">
+                        <span className="px-2 py-0.5 rounded text-xs font-semibold bg-danger-light text-danger dark:bg-[#5E1A14] dark:text-[#FECACA] shrink-0 tabular-nums">
                           {item.daysOverdue}d overdue
                         </span>
                       </div>
-                      <p className="text-xs text-[#746C64] dark:text-ink-300 font-mono mt-0.5">{item.loanNumber}</p>
+                      <p className="text-xs text-[#5A524B] dark:text-ink-300 font-mono-id mt-0.5">{item.loanNumber}</p>
                     </div>
                     <div className="text-right shrink-0">
                       <p className="text-sm font-bold text-danger tabular-nums">{formatKES(item.amountOverdue)}</p>
@@ -304,8 +306,8 @@ const LoanOfficerDashboard = () => {
             <ResponsiveContainer width="100%" height={220}>
               <AreaChart data={portfolioTrend}>
                 <CartesianGrid strokeDasharray="3 3" stroke="#E8E1D8" />
-                <XAxis dataKey="month" tick={{ fontSize: 11, fill: '#746C64' }} />
-                <YAxis tick={{ fontSize: 11, fill: '#746C64' }} />
+                <XAxis dataKey="month" tick={{ fontSize: 12, fill: '#5A524B' }} />
+                <YAxis tick={{ fontSize: 12, fill: '#5A524B' }} />
                 <Tooltip formatter={(value) => `${value}M KES`} contentStyle={{ borderColor: '#E8E1D8', backgroundColor: '#FFFFFF', color: '#292521' }} />
                 <Area type="monotone" dataKey="Disbursed" stroke="#493326" fill="#D7BE9D" fillOpacity={0.35} />
                 <Area type="monotone" dataKey="Repaid" stroke="#287A52" fill="#EAF5EF" fillOpacity={0.5} />
