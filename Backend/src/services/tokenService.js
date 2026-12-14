@@ -19,6 +19,7 @@ class TokenService {
         organizationId: user.organizationId,
         branchId: user.branchId,
         memberId: user.memberId || null,
+        ...(user.sid ? { sid: user.sid } : {}),
         permissions,
       },
       secret,

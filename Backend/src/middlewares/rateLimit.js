@@ -139,6 +139,26 @@ export const createRegistrationRateLimiter = () =>
     },
   });
 
+export const createPublicInquiryRateLimiter = () =>
+  rateLimit({
+    windowMs: AUTH_RATE_LIMIT_WINDOW_MS,
+    limit: 8,
+    standardHeaders: 'draft-7',
+    legacyHeaders: false,
+    skipSuccessfulRequests: false,
+    skipFailedRequests: false,
+    skip: () => process.env.NODE_ENV === 'test',
+    validate: { xForwardedForHeader: false, trustProxy: false },
+    keyGenerator: (req) => `pubinq:${getClientIp(req)}`,
+    handler: (req, res) =>
+      errorResponse(res, {
+        statusCode: 429,
+        code: 'TOO_MANY_REQUESTS',
+        message: 'Too many inquiry submissions from this IP. Please try again later.',
+      }),
+  });
+
 export const authRateLimiter = createAuthRateLimiter();
 export const registrationRateLimiter = createRegistrationRateLimiter();
+export const publicInquiryRateLimiter = createPublicInquiryRateLimiter();
 export default authRateLimiter;

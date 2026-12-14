@@ -1,12 +1,13 @@
 import crypto from 'crypto';
 import bcrypt from 'bcryptjs';
+import jwt from 'jsonwebtoken';
 import { sequelize, User, Organization, Role, Permission } from '../models/index.js';
 import authRepository from '../repositories/authRepository.js';
 import tokenService from './tokenService.js';
 import emailService from './emailService.js';
 import { AppError, UnauthorizedError, ConflictError, NotFoundError } from '../utils/errors.js';
 import { generateSecureToken } from '../utils/helpers.js';
-import { getDbSchema, safeQuery, safeScalar, resolveMemberIdForUser } from '../utils/schemaHelper.js';
+import { getDbSchema, safeQuery, safeScalar, resolveMemberIdForUser, ensureGovernanceTables } from '../utils/schemaHelper.js';
 import { generateTotpSecret, buildOtpAuthUri, verifyTotpCode } from '../utils/security.js';
 import { redisGet, redisSet, redisDel } from '../config/redis.js';
 import logger from '../utils/logger.js';
@@ -29,10 +30,15 @@ const recordLoginEvent = async ({ userId, email, status, ipAddress, reason = nul
         );
       }
       if (schema.tables.has('audit_logs')) {
+        let orgId = null;
+        if (resolvedUserId) {
+          const orgRows = await safeQuery(`SELECT organization_id FROM users WHERE id = ? LIMIT 1`, [resolvedUserId]);
+          orgId = orgRows[0]?.organization_id || null;
+        }
         await safeQuery(
           `INSERT INTO audit_logs (id, user_id, action, entity_name, new_values, ip_address, created_at)
            VALUES (?, ?, ?, 'auth', ?, ?, NOW())`,
-          [uuidv4(), resolvedUserId, status === 'SUCCESS' ? 'login' : 'login_failed', JSON.stringify({ email, reason }), ipAddress || '']
+          [uuidv4(), resolvedUserId, status === 'SUCCESS' ? 'login' : 'login_failed', JSON.stringify({ email, reason, organizationId: orgId }), ipAddress || '']
         );
       }
     }
@@ -106,7 +112,7 @@ class AuthService {
   /**
    * Authenticate a user and issue access + refresh tokens
    */
-  async login({ email, password, otpCode, ipAddress }) {
+  async login({ email, password, otpCode, ipAddress, userAgent = '' }) {
     let user = null;
     const lowerEmail = (email || '').toLowerCase().trim();
 
@@ -217,7 +223,16 @@ class AuthService {
           mustChangePassword: false,
         };
 
-        const accessToken = tokenService.generateAccessToken(authUser, ['all']);
+        const sessionId = crypto.randomUUID();
+        if (schema.tables.has('user_sessions')) {
+          await safeQuery(
+            `INSERT INTO user_sessions (id, user_id, ip_address, user_agent, is_active, expires_at, created_at)
+             VALUES (?, ?, ?, ?, 1, DATE_ADD(NOW(), INTERVAL 7 DAY), NOW())`,
+            [sessionId, dbU.id, ipAddress || '', String(userAgent || '').slice(0, 500)]
+          );
+        }
+
+        const accessToken = tokenService.generateAccessToken({ ...authUser, sid: sessionId }, ['all']);
         const refreshToken = generateSecureToken(40);
         const refreshHash = crypto.createHash('sha256').update(refreshToken).digest('hex');
 
@@ -319,18 +334,57 @@ class AuthService {
    * Logout — blacklist access token and revoke refresh token
    */
   async logout(userId, accessToken, refreshToken) {
+    await ensureGovernanceTables().catch(() => {});
     const schema = await getDbSchema();
     const ops = [
-      tokenService.blacklistAccessToken(accessToken),
+      accessToken ? tokenService.blacklistAccessToken(accessToken) : Promise.resolve(),
       refreshToken ? tokenService.revokeRefreshToken(userId, refreshToken) : Promise.resolve(),
       tokenService.clearCachedPermissions(userId),
     ];
-    if (schema.isSnakeCase && schema.tables.has('refresh_tokens') && refreshToken) {
-      const hash = crypto.createHash('sha256').update(String(refreshToken)).digest('hex');
-      ops.push(
-        safeQuery(`UPDATE refresh_tokens SET is_revoked = 1 WHERE user_id = ? AND (token = ? OR token = ?)`, [userId, hash, refreshToken])
-      );
+
+    if (schema.isSnakeCase) {
+      if (accessToken && schema.tables.has('revoked_tokens')) {
+        const tokenHash = crypto.createHash('sha256').update(String(accessToken)).digest('hex');
+        const decoded = jwt.decode(accessToken);
+        const expEpoch = decoded?.exp && Number(decoded.exp) > Math.floor(Date.now() / 1000)
+          ? Number(decoded.exp)
+          : Math.floor(Date.now() / 1000) + 7 * 24 * 60 * 60;
+        ops.push(
+          safeQuery(
+            `INSERT IGNORE INTO revoked_tokens (token_hash, user_id, expires_at)
+             VALUES (?, ?, FROM_UNIXTIME(?))`,
+            [tokenHash, userId, expEpoch]
+          )
+        );
+      }
+
+      if (schema.tables.has('user_sessions')) {
+        const decoded = accessToken ? jwt.decode(accessToken) : null;
+        if (decoded?.sid) {
+          ops.push(
+            safeQuery(`UPDATE user_sessions SET is_active = 0 WHERE id = ? AND user_id = ?`, [decoded.sid, userId])
+          );
+        } else {
+          ops.push(
+            safeQuery(`UPDATE user_sessions SET is_active = 0 WHERE user_id = ? AND is_active = 1`, [userId])
+          );
+        }
+      }
+
+      if (schema.tables.has('refresh_tokens')) {
+        if (refreshToken) {
+          const hash = crypto.createHash('sha256').update(String(refreshToken)).digest('hex');
+          ops.push(
+            safeQuery(`UPDATE refresh_tokens SET is_revoked = 1 WHERE user_id = ? AND (token = ? OR token = ?)`, [userId, hash, refreshToken])
+          );
+        } else {
+          ops.push(
+            safeQuery(`UPDATE refresh_tokens SET is_revoked = 1 WHERE user_id = ? AND is_revoked = 0`, [userId])
+          );
+        }
+      }
     }
+
     await Promise.all(ops);
   }
 
@@ -355,6 +409,15 @@ class AuthService {
         throw new UnauthorizedError('User account is not active.');
       }
 
+      const sessionId = crypto.randomUUID();
+      if (schema.tables.has('user_sessions')) {
+        await safeQuery(
+          `INSERT INTO user_sessions (id, user_id, ip_address, user_agent, is_active, expires_at, created_at)
+           VALUES (?, ?, ?, '', 1, DATE_ADD(NOW(), INTERVAL 7 DAY), NOW())`,
+          [sessionId, dbU.id, ipAddress || '']
+        );
+      }
+
       const authUser = {
         id: dbU.id,
         email: dbU.email,
@@ -363,6 +426,7 @@ class AuthService {
         role: dbU.role,
         organizationId: dbU.organization_id,
         branchId: dbU.branch_id,
+        sid: sessionId,
       };
       const newAccessToken = tokenService.generateAccessToken(authUser, ['all']);
       const newRefreshToken = generateSecureToken(40);
@@ -606,6 +670,63 @@ class AuthService {
       emailVerificationExpires: new Date(Date.now() + 48 * 60 * 60 * 1000),
     });
     await emailService.sendVerificationEmail(user, token);
+  }
+
+  async listSessions(userId, currentSid = null) {
+    const schema = await getDbSchema();
+    if (!schema.isSnakeCase || !schema.tables.has('user_sessions')) {
+      return [];
+    }
+    const rows = await safeQuery(
+      `SELECT id, user_id AS userId, ip_address AS ipAddress, user_agent AS userAgent,
+              is_active AS isActive, expires_at AS expiresAt, created_at AS createdAt
+       FROM user_sessions
+       WHERE user_id = ? AND is_active = 1 AND expires_at > NOW()
+       ORDER BY created_at DESC
+       LIMIT 30`,
+      [userId]
+    );
+    return rows.map((r) => ({
+      ...r,
+      isActive: Boolean(Number(r.isActive)),
+      isCurrent: Boolean(currentSid && String(r.id) === String(currentSid)),
+    }));
+  }
+
+  async revokeSession(userId, sessionId) {
+    const schema = await getDbSchema();
+    if (!schema.isSnakeCase || !schema.tables.has('user_sessions')) {
+      return { revoked: false };
+    }
+    const [existing] = await safeQuery(
+      `SELECT id FROM user_sessions WHERE id = ? AND user_id = ? LIMIT 1`,
+      [sessionId, userId]
+    );
+    if (!existing) throw new NotFoundError('Session not found.');
+    await safeQuery(
+      `UPDATE user_sessions SET is_active = 0 WHERE id = ? AND user_id = ?`,
+      [sessionId, userId]
+    );
+    return { id: sessionId, revoked: true };
+  }
+
+  async revokeOtherSessions(userId, currentSid) {
+    const schema = await getDbSchema();
+    if (!schema.isSnakeCase || !schema.tables.has('user_sessions')) {
+      return { revokedCount: 0 };
+    }
+    if (currentSid) {
+      const [res] = await sequelize.query(
+        `UPDATE user_sessions SET is_active = 0 WHERE user_id = ? AND id != ? AND is_active = 1`,
+        { replacements: [userId, currentSid] }
+      );
+      return { revokedCount: Number(res?.affectedRows || 0) };
+    }
+    const [res] = await sequelize.query(
+      `UPDATE user_sessions SET is_active = 0 WHERE user_id = ? AND is_active = 1`,
+      { replacements: [userId] }
+    );
+    return { revokedCount: Number(res?.affectedRows || 0) };
   }
 }
 

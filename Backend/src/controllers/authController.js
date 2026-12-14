@@ -25,7 +25,8 @@ class AuthController {
   async login(req, res, next) {
     try {
       const ipAddress = req.ip || req.connection?.remoteAddress;
-      const result = await authService.login({ ...req.body, ipAddress });
+      const userAgent = req.headers['user-agent'] || '';
+      const result = await authService.login({ ...req.body, ipAddress, userAgent });
 
       if (result.mfaRequired) {
         return successResponse(res, {
@@ -56,7 +57,11 @@ class AuthController {
       const accessToken = req.headers.authorization?.split(' ')[1];
       const refreshToken = req.cookies?.refreshToken || req.body?.refreshToken;
       await authService.logout(req.user.id, accessToken, refreshToken);
-      res.clearCookie('refreshToken');
+      res.clearCookie('refreshToken', {
+        httpOnly: true,
+        secure: process.env.NODE_ENV === 'production',
+        sameSite: 'strict',
+      });
       return successResponse(res, { message: 'Logged out successfully.' });
     } catch (err) {
       next(err);
@@ -199,6 +204,27 @@ class AuthController {
     try {
       const data = await authService.disableMfa(req.user.id, req.body.currentPassword, req.body.code);
       return successResponse(res, { message: 'Two-factor authentication disabled.', data });
+    } catch (err) { next(err); }
+  }
+
+  async listSessions(req, res, next) {
+    try {
+      const sessions = await authService.listSessions(req.user.id, req.user.sid || null);
+      return successResponse(res, { data: sessions });
+    } catch (err) { next(err); }
+  }
+
+  async revokeSession(req, res, next) {
+    try {
+      const result = await authService.revokeSession(req.user.id, req.params.sessionId);
+      return successResponse(res, { message: 'Session terminated.', data: result });
+    } catch (err) { next(err); }
+  }
+
+  async revokeOtherSessions(req, res, next) {
+    try {
+      const result = await authService.revokeOtherSessions(req.user.id, req.user.sid || null);
+      return successResponse(res, { message: `Revoked ${result.revokedCount} other session(s).`, data: result });
     } catch (err) { next(err); }
   }
 }

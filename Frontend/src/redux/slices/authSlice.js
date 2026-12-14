@@ -78,7 +78,7 @@ export const loginUser = ({ email, password, otpCode, companyWebsite, rememberMe
       ...(otpCode ? { otpCode } : {}),
       ...(companyWebsite ? { companyWebsite } : {}),
     }
-    const response = await axios.post(`${API_URL}/auth/login`, payload)
+    const response = await axios.post(`${API_URL}/auth/login`, payload, { withCredentials: true })
     const data = response.data?.data || {}
 
     if (data.mfaRequired) {
@@ -117,6 +117,24 @@ export const loginUser = ({ email, password, otpCode, companyWebsite, rememberMe
     authError.referenceId = parsed.referenceId
     authError.isNetworkError = parsed.isNetworkError
     throw authError
+  }
+}
+
+export const logoutUser = () => (dispatch, getState) => {
+  const accessToken = getState()?.auth?.token || localStorage.getItem('accessToken')
+  dispatch(logout())
+
+  if (accessToken && typeof window !== 'undefined' && typeof window.fetch === 'function') {
+    window.fetch(`${API_URL}/auth/logout`, {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({}),
+      credentials: 'include',
+      keepalive: true,
+    }).catch(() => {})
   }
 }
 

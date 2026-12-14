@@ -1,3 +1,4 @@
+import crypto from 'crypto';
 import jwt from 'jsonwebtoken';
 import { UnauthorizedError, ForbiddenError } from '../utils/errors.js';
 import { redisGet } from '../config/redis.js';
@@ -34,6 +35,29 @@ export const authenticate = async (req, res, next) => {
       }
       const schema = await getDbSchema();
       if (schema.isSnakeCase) {
+        if (schema.tables.has('revoked_tokens')) {
+          const tokenHash = crypto.createHash('sha256').update(String(token)).digest('hex');
+          const revTok = await safeQuery(
+            `SELECT token_hash FROM revoked_tokens WHERE token_hash = ? LIMIT 1`,
+            [tokenHash]
+          );
+          if (revTok.length > 0) {
+            throw new UnauthorizedError('Your session has expired. Please log in again.');
+          }
+        }
+        if (decoded.sid && schema.tables.has('user_sessions')) {
+          const sessionRows = await safeQuery(
+            `SELECT is_active, expires_at FROM user_sessions WHERE id = ? LIMIT 1`,
+            [decoded.sid]
+          );
+          if (
+            sessionRows.length > 0 &&
+            (Number(sessionRows[0].is_active) === 0 ||
+              (sessionRows[0].expires_at && new Date(sessionRows[0].expires_at) <= new Date()))
+          ) {
+            throw new UnauthorizedError('Your session has expired. Please log in again.');
+          }
+        }
         if (schema.tables.has('revoked_users')) {
           const revoked = await safeQuery(`SELECT user_id FROM revoked_users WHERE user_id = ? LIMIT 1`, [decoded.id]);
           if (revoked.length > 0) {

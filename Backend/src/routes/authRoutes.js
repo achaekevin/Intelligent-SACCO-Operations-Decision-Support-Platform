@@ -149,4 +149,8 @@ router.post('/mfa/setup', authenticate, authController.setupMfa);
 router.post('/mfa/enable', authenticate, validate(mfaCodeSchema), auditLog('mfa_enable', 'auth'), authController.enableMfa);
 router.post('/mfa/disable', authenticate, validate(mfaDisableSchema), auditLog('mfa_disable', 'auth'), authController.disableMfa);
 
+router.get('/sessions', authenticate, authController.listSessions);
+router.post('/sessions/revoke-others', authenticate, auditLog('session_revoke', 'auth'), authController.revokeOtherSessions);
+router.delete('/sessions/:sessionId', authenticate, auditLog('session_revoke', 'auth'), authController.revokeSession);
+
 export default router;
