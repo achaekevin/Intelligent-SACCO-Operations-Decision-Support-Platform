@@ -2,14 +2,13 @@ import { useState, useEffect, useMemo } from 'react'
 import { toast } from 'react-toastify'
 import {
   Plus, Eye, Check, X, ShieldCheck, CheckCircle2, Clock,
-  AlertCircle, FileCheck2,
+  AlertCircle, FileText,
 } from 'lucide-react'
 import api from '../../services/api'
 import PageHeader from '../../components/common/PageHeader'
 import Card from '../../components/common/Card'
 import Badge from '../../components/common/Badge'
 import Button from '../../components/common/Button'
-import LoanDocumentChecklist from '../../components/loans/LoanDocumentChecklist'
 import UnifiedLoanApplicationForm from '../../components/loans/UnifiedLoanApplicationForm'
 import InlineErrorAlert from '../../components/errors/InlineErrorAlert'
 import { formatKES, formatDate } from '../../utils/format'
@@ -26,9 +25,16 @@ const buildMemberMilestones = (loan) => {
   const docSummary = m.documentSummary || {}
   const uploadedCount = (loan?.uploadedDocuments?.length || 0) || ((docSummary.uploaded || 0) + (docSummary.complete || 0))
   const docsVerified = Boolean(loan?.detailsVerified) || (docSummary.complete || 0) > 0
+  const loanGuarantors = loan?.guarantors || []
+  const acceptedGuarantors = loan?.guarantorSummary?.accepted
+    ?? loanGuarantors.filter((g) => String(g.status).toLowerCase() === 'accepted').length
+  const declinedGuarantors = loanGuarantors.filter((g) => String(g.status).toLowerCase() === 'declined').length
+  const pendingGuarantors = Math.max(0, loanGuarantors.length - acceptedGuarantors - declinedGuarantors)
 
-  let stageHolder = 'Waiting for Your ID / KRA Upload'
-  let nextAction = 'Upload your National ID card or KRA PIN form below so the Administrator can process your loan.'
+  let stageHolder = 'Under Review'
+  let nextAction = pendingGuarantors > 0
+    ? 'Waiting for guarantor acceptance and Administrator review.'
+    : 'Your application and supporting documents are under review by the SACCO team.'
 
   if (isRejected) {
     stageHolder = 'Application Rejected'
@@ -42,50 +48,54 @@ const buildMemberMilestones = (loan) => {
     stageHolder = 'Loan Disbursed (Active)'
     nextAction = 'Your loan has been released. Check your repayment schedule below.'
   } else if (isReturned) {
-    stageHolder = 'Document Returned — Action Required'
-    nextAction = 'Please re-upload the returned ID card or KRA document below so processing can continue.'
+    stageHolder = 'Clarification Needed'
+    nextAction = 'An officer left notes on your submitted documents. Review the Officer / Decision Notes below.'
   } else if (isApproved && docsVerified) {
     stageHolder = 'Approved & Verified — Ready for Release'
     nextAction = 'Your documents are verified and your loan is approved for disbursement.'
-  } else if (isApproved && uploadedCount > 0) {
-    stageHolder = 'Approved — Document Processing'
-    nextAction = 'Your uploaded document is being processed by the Administrator before loan release.'
   } else if (isApproved) {
-    stageHolder = 'Approved — Upload ID Card or KRA Form'
-    nextAction = 'Your loan is approved! Upload your National ID card or KRA PIN form below before receiving your loan.'
-  } else if (uploadedCount > 0) {
-    stageHolder = 'Document Processing & Admin Review'
-    nextAction = 'Your ID/KRA document has been uploaded. Wait for Administrator review and approval.'
+    stageHolder = 'Approved — Finalizing Release'
+    nextAction = 'Your loan is approved and awaiting final verification before disbursement.'
   }
 
   const steps = [
     {
       label: 'Application Submitted',
-      detail: `Received via ${loan?.intakeChannel === 'MEMBER_PORTAL' ? 'Member Portal' : 'Staff Desk'}`,
+      detail: `Received via ${loan?.intakeChannel === 'MEMBER_PORTAL' ? 'Member Portal' : 'Staff Desk'}${uploadedCount > 0 ? ` · ${uploadedCount} document(s) attached` : ''}`,
       timestamp: m.appliedAt || loan?.applicationDate,
       state: 'done',
     },
     {
-      label: 'Upload ID or KRA Form',
-      detail: isReturned
-        ? 'Document returned — please re-upload below'
-        : uploadedCount > 0
-          ? `${uploadedCount} verification document(s) uploaded`
-          : 'Attach National ID card or KRA PIN certificate',
+      label: 'Guarantor Confirmation',
+      detail: loanGuarantors.length === 0
+        ? 'No guarantors linked'
+        : declinedGuarantors > 0
+          ? 'One or more guarantors declined'
+          : acceptedGuarantors === loanGuarantors.length
+            ? `All ${loanGuarantors.length} guarantor(s) accepted`
+            : `Accepted ${acceptedGuarantors} of ${loanGuarantors.length} guarantor(s)`,
       timestamp: null,
-      state: isReturned ? 'attention' : uploadedCount > 0 ? 'done' : 'current',
+      state: loanGuarantors.length === 0
+        ? 'done'
+        : declinedGuarantors > 0
+          ? 'attention'
+          : acceptedGuarantors === loanGuarantors.length
+            ? 'done'
+            : 'current',
     },
     {
-      label: isRejected ? 'Application Rejected' : 'Document Processing & Approval',
+      label: isRejected ? 'Application Rejected' : 'Administrator & Officer Review',
       detail: isRejected
         ? (m.decisionNotes || 'Declined during Administrator review')
-        : isApproved && docsVerified
-          ? 'Approved & ID/KRA verified'
-          : isApproved
-            ? 'Approved — waiting for ID/KRA processing'
-            : 'Under Administrator review',
+        : isReturned
+          ? 'Officer review note recorded'
+          : isApproved && docsVerified
+            ? 'Approved & documents verified'
+            : isApproved
+              ? 'Approved — finalizing verification'
+              : 'Under Administrator / Loan Officer review',
       timestamp: isRejected ? (m.decidedAt || m.approvedAt) : (loan?.detailsVerifiedAt || m.approvedAt),
-      state: isRejected ? 'rejected' : isApproved && docsVerified ? 'done' : uploadedCount > 0 || isApproved ? 'current' : 'upcoming',
+      state: isRejected ? 'rejected' : isReturned ? 'attention' : isApproved ? 'done' : 'current',
     },
     {
       label: 'Receive Loan / Disbursement',
@@ -95,9 +105,9 @@ const buildMemberMilestones = (loan) => {
           ? 'Funds released — repayment schedule active'
           : isRejected
             ? 'Application closed'
-            : 'Released after approval & document verification',
+            : 'Released after approval & verification',
       timestamp: m.disbursedAt || null,
-      state: isDisbursed ? 'done' : isRejected ? 'rejected' : isApproved && docsVerified ? 'current' : 'upcoming',
+      state: isDisbursed ? 'done' : isRejected ? 'rejected' : isApproved ? 'current' : 'upcoming',
     },
   ]
 
@@ -117,7 +127,7 @@ const MemberLoans = () => {
   const [products, setProducts] = useState([])
   const [guarantors, setGuarantors] = useState([])
   const [loading, setLoading] = useState(true)
-  const [showApply, setShowApply] = useState(false)
+  const [showApply, setShowApply] = useState(true)
   const [selectedLoanId, setSelectedLoanId] = useState(null)
   const [scheduleData, setScheduleData] = useState(null)
   const [scheduleError, setScheduleError] = useState(null)
@@ -138,9 +148,6 @@ const MemberLoans = () => {
       ])
       const loadedLoans = lRes.data?.data || []
       setMyLoans(loadedLoans)
-      if (loadedLoans.length > 0) {
-        setSelectedLoanId((prev) => prev || loadedLoans[0].id)
-      }
       setProducts(pRes.data?.data || [])
       setMemberContext(ctxRes.data?.data || null)
       setGuarantors(gRes.data?.data || [])
@@ -196,13 +203,13 @@ const MemberLoans = () => {
     <div className="space-y-6">
       <PageHeader
         title="My Loans &amp; Guarantor Commitments"
-        subtitle="Apply for affordable smallholder &amp; personal loans, calculate interest immediately, and upload your ID or KRA form"
-        actions={<Button icon={Plus} onClick={() => setShowApply((s) => !s)}>{showApply ? 'Cancel Application' : 'Apply for a Loan'}</Button>}
+        subtitle="Apply for a loan in 4 steps, track guarantor confirmations, and view repayment schedules"
+        actions={<Button icon={Plus} onClick={() => setShowApply((s) => !s)}>{showApply ? 'Hide Application Form' : 'Apply for a Loan'}</Button>}
       />
       {loadError && <InlineErrorAlert error={loadError} onRetry={loadAll} />}
 
       {showApply && (
-        <Card title="Loan Application &amp; Instant Interest Calculator">
+        <Card>
           <UnifiedLoanApplicationForm
             staffMode={false}
             products={products}
@@ -218,7 +225,10 @@ const MemberLoans = () => {
         </Card>
       )}
 
-      <Card title="My Loan Applications &amp; Active Facilities">
+      <Card>
+        <h3 className="text-base font-bold text-[#292521] dark:text-ivory mb-4">
+          My Loan Applications &amp; Active Facilities
+        </h3>
         {loading ? (
           <p className="text-sm text-[#746C64] py-4">Loading your loans...</p>
         ) : myLoans.length === 0 ? (
@@ -235,7 +245,7 @@ const MemberLoans = () => {
                   <th className="p-3">Term</th>
                   <th className="p-3">Applied</th>
                   <th className="p-3">Status</th>
-                  <th className="p-3">Docs &amp; Schedule</th>
+                  <th className="p-3">Actions</th>
                 </tr>
               </thead>
               <tbody className="divide-y">
@@ -250,8 +260,11 @@ const MemberLoans = () => {
                     <td className="p-3"><Badge>{l.status}</Badge></td>
                     <td className="p-3">
                       <div className="flex items-center gap-3">
-                        <button onClick={() => setSelectedLoanId(l.id)} className="text-xs font-bold text-[#493326] hover:underline flex items-center gap-1">
-                          <FileCheck2 size={13} /> Upload ID / KRA
+                        <button
+                          onClick={() => setSelectedLoanId((prev) => (prev === l.id ? null : l.id))}
+                          className="text-xs font-bold text-[#493326] hover:underline flex items-center gap-1"
+                        >
+                          <FileText size={13} /> {selectedLoanId === l.id ? 'Hide Details' : 'Details'}
                         </button>
                         <button
                           onClick={() => openSchedule(l)}
@@ -272,11 +285,17 @@ const MemberLoans = () => {
 
       {trackedLoan && (() => {
         const tracker = buildMemberMilestones(trackedLoan)
-        const canUploadDocs = !['disbursed', 'completed', 'rejected'].includes(trackedLoan.status)
         return (
-          <div className="space-y-4">
-            <Card title={`Application Progress: ${trackedLoan.loanNumber} (${trackedLoan.product?.name || trackedLoan.type})`}>
-              <div
+          <Card>
+            <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+              <h3 className="text-base font-bold text-[#292521] dark:text-ivory">
+                Application Progress: {trackedLoan.loanNumber} ({trackedLoan.product?.name || trackedLoan.type})
+              </h3>
+              <button onClick={() => setSelectedLoanId(null)} className="text-xs font-bold text-[#746C64] hover:underline">
+                Close Details
+              </button>
+            </div>
+            <div
                 className={`p-3 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4 text-xs ${
                   trackedLoan.status === 'rejected'
                     ? 'bg-[#FDECEC] border-[#F7C5C5] text-[#B42318]'
@@ -373,15 +392,7 @@ const MemberLoans = () => {
                   </div>
                 ))}
               </div>
-            </Card>
-
-            <LoanDocumentChecklist
-              loanId={trackedLoan.applicationId || trackedLoan.id}
-              canReview={false}
-              canUpload={canUploadDocs}
-              onUpdated={loadAll}
-            />
-          </div>
+          </Card>
         )
       })()}
 
@@ -390,8 +401,11 @@ const MemberLoans = () => {
       )}
 
       {scheduleData && (
-        <Card title={`Repayment Schedule: ${scheduleData.loan?.loanNumber}`}>
-          <div className="flex justify-end mb-2">
+        <Card>
+          <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
+            <h3 className="text-base font-bold text-[#292521] dark:text-ivory">
+              Repayment Schedule: {scheduleData.loan?.loanNumber}
+            </h3>
             <button onClick={() => setScheduleData(null)} className="text-xs font-bold text-[#746C64] hover:underline">Close Schedule</button>
           </div>
           <div className="overflow-x-auto max-h-80">
@@ -423,7 +437,10 @@ const MemberLoans = () => {
         </Card>
       )}
 
-      <Card title="My Guarantor Commitments">
+      <Card>
+        <h3 className="text-base font-bold text-[#292521] dark:text-ivory mb-3">
+          My Guarantor Commitments
+        </h3>
         {guarantors.length === 0 ? (
           <p className="text-xs text-[#746C64] py-3 flex items-center gap-2">
             <ShieldCheck size={15} className="text-[#79563F]" /> You currently have no guarantor requests or commitments.

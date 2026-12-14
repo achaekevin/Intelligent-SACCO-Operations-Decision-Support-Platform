@@ -82,7 +82,7 @@ const LoanApplication = () => {
         subtitle="Submit a borrower loan application with profile verification, guarantors, document uploads, and borrower declaration"
       />
       {loadError && <InlineErrorAlert error={loadError} onRetry={loadInitialData} />}
-      <Card title="Loan Application &amp; Instant Interest Calculator">
+      <Card>
         {loadingInitial ? (
           <p className="text-sm text-[#746C64] py-4">Loading active SACCO members and loan products...</p>
         ) : (

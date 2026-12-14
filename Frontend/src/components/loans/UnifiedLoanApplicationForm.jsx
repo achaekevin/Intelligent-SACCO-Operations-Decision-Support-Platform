@@ -1,7 +1,8 @@
 import { useState, useEffect, useRef, useMemo } from 'react'
 import { toast } from 'react-toastify'
 import {
-  Plus, ShieldCheck, Calculator, UploadCloud, UserCheck, FileText, Trash2, Info, Users,
+  Plus, ShieldCheck, Calculator, UploadCloud, UserCheck, FileText, Trash2, Info,
+  Users, User, CreditCard, Receipt, ArrowLeft, ArrowRight, Check,
 } from 'lucide-react'
 import api from '../../services/api'
 import Badge from '../common/Badge'
@@ -28,6 +29,37 @@ import {
   uploadLoanDocumentQueue,
 } from '../../utils/loanApplicationHelpers'
 
+const WIZARD_STEPS = [
+  {
+    id: 1,
+    pillLabel: 'Loan Details',
+    heading: 'Loan Details & Borrower Identity',
+    subtitle: 'Verified member details, loan product, requested amount, and identity verification.',
+    icon: User,
+  },
+  {
+    id: 2,
+    pillLabel: 'Guarantors',
+    heading: 'Guarantors & Deposit Cover',
+    subtitle: 'Nominate active SACCO guarantors and verify eligibility before approval.',
+    icon: Users,
+  },
+  {
+    id: 3,
+    pillLabel: 'Documents',
+    heading: 'Supporting Documents',
+    subtitle: 'Attach identification, tax, and income evidence in PDF, JPG, or PNG format.',
+    icon: FileText,
+  },
+  {
+    id: 4,
+    pillLabel: 'Review & Submit',
+    heading: 'Policy Review, Declaration & Submit',
+    subtitle: 'Confirm loan summary, SACCO policy notice, and applicant declaration.',
+    icon: Receipt,
+  },
+]
+
 const resolveDefaultProductId = (products, initialProductId) => {
   if (!products.length) return ''
   if (initialProductId && products.some((p) => String(p.id) === String(initialProductId))) {
@@ -35,6 +67,24 @@ const resolveDefaultProductId = (products, initialProductId) => {
   }
   const preferred = products.find((p) => String(p.code || '').toUpperCase() === 'LN-SHB') || products[0]
   return String(preferred.id)
+}
+
+const INPUT_CLS =
+  'w-full bg-white dark:bg-ink-900 border border-[#E2DDD6] dark:border-ink-700 rounded-xl px-3.5 py-2.5 text-sm text-[#292521] dark:text-ivory focus:outline-none focus:ring-2 focus:ring-[#5B1D24]/25 focus:border-[#5B1D24] transition'
+const READONLY_INPUT_CLS =
+  'w-full bg-[#FAF7F1] dark:bg-ink-800 border border-[#E2DDD6] dark:border-ink-700 rounded-xl px-3.5 py-2.5 text-sm text-[#493326] dark:text-[#D7BE9D]'
+const ERR_INPUT_CLS =
+  'w-full bg-[#FEF3F2] border border-[#B42318] rounded-xl px-3.5 py-2.5 text-sm text-[#292521] focus:outline-none focus:ring-2 focus:ring-[#B42318]/25'
+
+const INITIAL_ERRORS = {
+  memberId: '',
+  loanProductId: '',
+  principalAmount: '',
+  termMonths: '',
+  purpose: '',
+  nationalId: '',
+  kraPin: '',
+  declaration: '',
 }
 
 const UnifiedLoanApplicationForm = ({
@@ -49,6 +99,10 @@ const UnifiedLoanApplicationForm = ({
   initialPrincipalAmount = '',
   onSubmitted,
 }) => {
+  const [currentStep, setCurrentStep] = useState(1)
+  const [maxVisitedStep, setMaxVisitedStep] = useState(1)
+  const [advancingStep, setAdvancingStep] = useState(false)
+
   const [form, setForm] = useState({
     loanProductId: resolveDefaultProductId(products, initialProductId),
     principalAmount: initialPrincipalAmount ? String(initialPrincipalAmount) : '',
@@ -57,7 +111,7 @@ const UnifiedLoanApplicationForm = ({
     nationalId: '',
     kraPin: '',
   })
-  const [fieldErrors, setFieldErrors] = useState({ nationalId: '', kraPin: '', declaration: '', memberId: '' })
+  const [fieldErrors, setFieldErrors] = useState(INITIAL_ERRORS)
   const [guarantor1, setGuarantor1] = useState(EMPTY_GUARANTOR_SLOT)
   const [guarantor2, setGuarantor2] = useState(EMPTY_GUARANTOR_SLOT)
   const [docCategory, setDocCategory] = useState('IDENTITY_DOC')
@@ -212,6 +266,138 @@ const UnifiedLoanApplicationForm = ({
     }
   }
 
+  const validateStepOne = () => {
+    const nextErrs = {
+      memberId: '',
+      loanProductId: '',
+      principalAmount: '',
+      termMonths: '',
+      purpose: '',
+      nationalId: '',
+      kraPin: '',
+    }
+
+    if (staffMode && !selectedMemberId) {
+      nextErrs.memberId = 'Select an active SACCO borrower for this loan application.'
+    }
+
+    const prod = selectedProduct
+    if (!prod?.id) {
+      nextErrs.loanProductId = 'Select a loan product.'
+    }
+
+    const amountNum = Number(form.principalAmount)
+    if (!Number.isFinite(amountNum) || amountNum <= 0) {
+      nextErrs.principalAmount = 'Enter a valid requested loan amount.'
+    } else if (
+      prod &&
+      (amountNum < Number(prod.minAmount || 0) || amountNum > Number(prod.maxAmount || Number.MAX_SAFE_INTEGER))
+    ) {
+      nextErrs.principalAmount = `Amount for ${prod.name} must be between ${formatKES(prod.minAmount)} and ${formatKES(prod.maxAmount)}.`
+    }
+
+    const termNum = parseInt(form.termMonths, 10)
+    const minT = prod?.minTermMonths || 1
+    const maxT = prod?.maxTermMonths || 60
+    if (!Number.isFinite(termNum) || termNum < minT || termNum > maxT) {
+      nextErrs.termMonths = `Repayment period must be between ${minT} and ${maxT} months.`
+    }
+
+    if (String(form.purpose || '').trim().length < 10) {
+      nextErrs.purpose = 'Describe the loan purpose (minimum 10 characters).'
+    }
+
+    const idRes = validateKenyanNationalId(form.nationalId)
+    const kraRes = validateKenyanKraPin(form.kraPin)
+    nextErrs.nationalId = idRes.valid ? '' : idRes.message
+    nextErrs.kraPin = kraRes.valid ? '' : kraRes.message
+    if (idRes.valid && kraRes.valid) {
+      const pairRes = validateIdentityPair(idRes.normalized, kraRes.normalized)
+      if (!pairRes.valid) nextErrs.kraPin = pairRes.message
+    }
+
+    setFieldErrors((prev) => ({ ...prev, ...nextErrs }))
+    const hasError = Object.values(nextErrs).some(Boolean)
+    if (hasError) {
+      const firstErr = Object.values(nextErrs).find(Boolean)
+      toast.error(firstErr)
+      return false
+    }
+    return true
+  }
+
+  const resolveAndValidateGuarantors = async () => {
+    const amountNum = Number(form.principalAmount) || 0
+    const rawSlots = [
+      { idx: 1, slot: guarantor1 },
+      { idx: 2, slot: guarantor2 },
+    ].filter((entry) => String(entry.slot.memberNumber || '').trim() !== '')
+
+    if (rawSlots.length === 2) {
+      const n1 = rawSlots[0].slot.memberNumber.trim().toUpperCase()
+      const n2 = rawSlots[1].slot.memberNumber.trim().toUpperCase()
+      if (n1 === n2) {
+        setGuarantor2((prev) => ({ ...prev, error: 'Duplicate guarantor: select two different SACCO members.' }))
+        toast.error('First and second guarantors must be two different SACCO members.')
+        return { ok: false, payload: [] }
+      }
+    }
+
+    const payload = []
+    if (rawSlots.length > 0) {
+      const splitDefault = Math.round(amountNum / rawSlots.length)
+      for (const { idx, slot } of rawSlots) {
+        let verifiedResult = slot.verified
+        if (
+          !verifiedResult ||
+          String(verifiedResult.memberNumber || '').toUpperCase() !== slot.memberNumber.trim().toUpperCase()
+        ) {
+          verifiedResult = await verifyGuarantorSlot(idx)
+        }
+        if (!verifiedResult?.found || !verifiedResult?.eligible) {
+          toast.error(verifiedResult?.reason || `Guarantor ${idx} must be an active eligible member before continuing.`)
+          return { ok: false, payload: [] }
+        }
+        const proposedAmt = Number(slot.amountGuaranteed) > 0 ? Number(slot.amountGuaranteed) : splitDefault
+        payload.push({
+          memberId: verifiedResult.id,
+          memberNumber: verifiedResult.memberNumber,
+          amountGuaranteed: proposedAmt,
+        })
+      }
+    }
+
+    return { ok: true, payload }
+  }
+
+  const goToStep = (stepNumber) => {
+    if (stepNumber <= maxVisitedStep) {
+      setCurrentStep(stepNumber)
+    }
+  }
+
+  const handleNext = async () => {
+    if (advancingStep || submitting) return
+    if (currentStep === 1) {
+      if (!validateStepOne()) return
+    } else if (currentStep === 2) {
+      setAdvancingStep(true)
+      try {
+        const res = await resolveAndValidateGuarantors()
+        if (!res.ok) return
+      } finally {
+        setAdvancingStep(false)
+      }
+    }
+    const nextStep = Math.min(4, currentStep + 1)
+    setCurrentStep(nextStep)
+    setMaxVisitedStep((prev) => Math.max(prev, nextStep))
+  }
+
+  const handlePrevious = () => {
+    setCurrentStep((prev) => Math.max(1, prev - 1))
+  }
+
   const handleQueueFiles = (fileList) => {
     const { items, errorMessage } = validateAndBuildDocQueueItems({
       fileList,
@@ -232,77 +418,24 @@ const UnifiedLoanApplicationForm = ({
 
   const handleSubmit = async (e) => {
     e.preventDefault()
-    if (submitting) return
+    if (submitting || advancingStep) return
     setSubmitError(null)
 
-    if (staffMode && !selectedMemberId) {
-      const msg = 'Select an active SACCO borrower for this loan application.'
-      setFieldErrors((prev) => ({ ...prev, memberId: msg }))
-      toast.error(msg)
-      return
-    }
-
-    const prod = selectedProduct
-    const amountNum = Number(form.principalAmount)
-    const termNum = parseInt(form.termMonths, 10)
-
-    if (!prod?.id) {
-      toast.error('Please select a loan product.')
-      return
-    }
-    if (!Number.isFinite(amountNum) || amountNum <= 0) {
-      toast.error('Please enter a valid requested loan amount.')
-      return
-    }
-    if (amountNum < Number(prod.minAmount || 0) || amountNum > Number(prod.maxAmount || Number.MAX_SAFE_INTEGER)) {
-      toast.error(`Loan amount for ${prod.name} must be between ${formatKES(prod.minAmount)} and ${formatKES(prod.maxAmount)}.`)
-      return
-    }
-    if (!Number.isFinite(termNum) || termNum < (prod.minTermMonths || 1) || termNum > (prod.maxTermMonths || 60)) {
-      toast.error(`Repayment period for ${prod.name} must be between ${prod.minTermMonths || 1} and ${prod.maxTermMonths || 60} months.`)
+    if (!validateStepOne()) {
+      setCurrentStep(1)
       return
     }
 
     const identityCheck = validateIdentityInputs(form.nationalId, form.kraPin)
     if (!identityCheck.valid) {
-      toast.error('Please provide a valid Kenyan National ID number and Kenyan KRA PIN before submitting.')
+      setCurrentStep(1)
       return
     }
 
-    const rawSlots = [
-      { idx: 1, slot: guarantor1 },
-      { idx: 2, slot: guarantor2 },
-    ].filter((entry) => String(entry.slot.memberNumber || '').trim() !== '')
-
-    if (rawSlots.length === 2) {
-      const n1 = rawSlots[0].slot.memberNumber.trim().toUpperCase()
-      const n2 = rawSlots[1].slot.memberNumber.trim().toUpperCase()
-      if (n1 === n2) {
-        setGuarantor2((prev) => ({ ...prev, error: 'Duplicate guarantor: select two different SACCO members.' }))
-        toast.error('First and second guarantors must be two different SACCO members.')
-        return
-      }
-    }
-
-    const guarantorsPayload = []
-    if (rawSlots.length > 0) {
-      const splitDefault = Math.round(amountNum / rawSlots.length)
-      for (const { idx, slot } of rawSlots) {
-        let verifiedResult = slot.verified
-        if (!verifiedResult || String(verifiedResult.memberNumber || '').toUpperCase() !== slot.memberNumber.trim().toUpperCase()) {
-          verifiedResult = await verifyGuarantorSlot(idx)
-        }
-        if (!verifiedResult?.found || !verifiedResult?.eligible) {
-          toast.error(verifiedResult?.reason || `Guarantor ${idx} must be an active eligible member before submitting.`)
-          return
-        }
-        const proposedAmt = Number(slot.amountGuaranteed) > 0 ? Number(slot.amountGuaranteed) : splitDefault
-        guarantorsPayload.push({
-          memberId: verifiedResult.id,
-          memberNumber: verifiedResult.memberNumber,
-          amountGuaranteed: proposedAmt,
-        })
-      }
+    const guarCheck = await resolveAndValidateGuarantors()
+    if (!guarCheck.ok) {
+      setCurrentStep(2)
+      return
     }
 
     if (!declarationAccepted) {
@@ -313,6 +446,10 @@ const UnifiedLoanApplicationForm = ({
       toast.error('Please read and accept the Applicant Declaration before submitting your loan application.')
       return
     }
+
+    const prod = selectedProduct
+    const amountNum = Number(form.principalAmount)
+    const termNum = parseInt(form.termMonths, 10)
 
     setSubmitting(true)
     setUploadProgress(null)
@@ -335,7 +472,7 @@ const UnifiedLoanApplicationForm = ({
           intakeChannel: staffMode ? 'STAFF_ASSISTED' : 'MEMBER_PORTAL',
           declarationAccepted: true,
           declarationVersion: DECLARATION_VERSION,
-          ...(guarantorsPayload.length > 0 ? { guarantors: guarantorsPayload } : {}),
+          ...(guarCheck.payload.length > 0 ? { guarantors: guarCheck.payload } : {}),
         },
         {
           headers: {
@@ -368,7 +505,9 @@ const UnifiedLoanApplicationForm = ({
       setDeclarationAccepted(false)
       setGuarantor1(EMPTY_GUARANTOR_SLOT())
       setGuarantor2(EMPTY_GUARANTOR_SLOT())
-      setFieldErrors({ nationalId: '', kraPin: '', declaration: '', memberId: '' })
+      setFieldErrors(INITIAL_ERRORS)
+      setCurrentStep(1)
+      setMaxVisitedStep(1)
       setForm((prev) => ({
         ...prev,
         principalAmount: '',
@@ -387,12 +526,17 @@ const UnifiedLoanApplicationForm = ({
       const msg = formatErrorMessage(parsed, 'Could not submit loan application')
       if (/kra\s*pin/i.test(msg)) {
         setFieldErrors((prev) => ({ ...prev, kraPin: msg }))
+        setCurrentStep(1)
       } else if (/national\s*id/i.test(msg)) {
         setFieldErrors((prev) => ({ ...prev, nationalId: msg }))
+        setCurrentStep(1)
+      } else if (/guarantor/i.test(msg)) {
+        setCurrentStep(2)
       } else if (/declaration/i.test(msg)) {
         setFieldErrors((prev) => ({ ...prev, declaration: msg }))
       } else if (/member/i.test(msg) && staffMode) {
         setFieldErrors((prev) => ({ ...prev, memberId: msg }))
+        setCurrentStep(1)
       }
       toast.error(msg)
     } finally {
@@ -416,485 +560,719 @@ const UnifiedLoanApplicationForm = ({
     existingMonthlyObligations: 0,
   } : null)
 
+  const activeStepMeta = WIZARD_STEPS.find((s) => s.id === currentStep) || WIZARD_STEPS[0]
+  const nominatedGuarantors = [guarantor1, guarantor2].filter((g) => String(g.memberNumber || '').trim() !== '')
+
   return (
-    <form onSubmit={handleSubmit} className="space-y-5 text-sm">
+    <form onSubmit={handleSubmit} className="space-y-6 text-sm">
+      <div className="space-y-4">
+        <div>
+          <h2 className="text-xl font-bold text-[#292521] dark:text-ivory">
+            {staffMode ? 'New Member Loan Application' : 'New Loan Application'}
+          </h2>
+          <p className="text-xs sm:text-sm text-[#746C64] mt-0.5">
+            {staffMode
+              ? 'Complete all 4 steps below to submit a SACCO member loan application.'
+              : 'Complete all 4 steps below to submit your SACCO loan application.'}
+          </p>
+        </div>
+
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+          {WIZARD_STEPS.map((stepItem) => {
+            const StepIcon = stepItem.icon
+            const isActive = stepItem.id === currentStep
+            const isDone = stepItem.id < currentStep
+            const canClick = stepItem.id <= maxVisitedStep
+            return (
+              <button
+                key={stepItem.id}
+                type="button"
+                disabled={!canClick}
+                onClick={() => goToStep(stepItem.id)}
+                className={`flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl border text-left transition ${
+                  isActive
+                    ? 'bg-[#5B1D24] border-[#5B1D24] text-white shadow-sm'
+                    : isDone
+                      ? 'bg-[#F7F4EE] dark:bg-ink-800 border-[#CBBCAE] dark:border-ink-600 text-[#292521] dark:text-ivory hover:border-[#79563F]'
+                      : 'bg-[#F7F4EE] dark:bg-ink-900 border-[#E6DFD6] dark:border-ink-700 text-[#574E47] dark:text-ink-300'
+                } ${canClick ? 'cursor-pointer' : 'cursor-default opacity-80'}`}
+              >
+                <span className="flex items-center gap-2.5 min-w-0">
+                  <span
+                    className={`w-7 h-7 rounded-full text-xs font-bold flex items-center justify-center shrink-0 ${
+                      isActive
+                        ? 'bg-[#8D7B57] text-white'
+                        : isDone
+                          ? 'bg-[#287A52] text-white'
+                          : 'bg-white dark:bg-ink-800 border border-[#DED6CB] dark:border-ink-600 text-[#493326] dark:text-ivory'
+                    }`}
+                  >
+                    {isDone ? <Check size={13} /> : stepItem.id}
+                  </span>
+                  <span className="text-xs font-semibold truncate">{stepItem.pillLabel}</span>
+                </span>
+                <StepIcon
+                  size={15}
+                  className={isActive ? 'text-white/80 shrink-0' : 'text-[#746C64] dark:text-ink-400 shrink-0'}
+                />
+              </button>
+            )
+          })}
+        </div>
+      </div>
+
       {submitError && <InlineErrorAlert error={submitError} />}
 
-      {staffMode && (
-        <div className="p-4 rounded-xl bg-white dark:bg-ink-900/60 border border-[#D7BE9D] dark:border-ink-700 space-y-2">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <label className="text-xs font-bold text-[#493326] dark:text-[#D7BE9D] flex items-center gap-1.5 uppercase">
-              <Users size={14} /> Borrower Selection (Apply on Behalf of Active Member) *
-            </label>
-            {loadingMemberContext && (
-              <span className="text-[11px] text-[#746C64]">Refreshing member financial profile...</span>
-            )}
-          </div>
-          <select
-            required
-            value={selectedMemberId}
-            onChange={(e) => {
-              setFieldErrors((prev) => ({ ...prev, memberId: '' }))
-              if (onSelectMember) onSelectMember(e.target.value)
-            }}
-            className={`w-full px-3 py-2 border rounded-xl bg-white text-sm ${
-              fieldErrors.memberId ? 'border-[#B42318] bg-[#FEF3F2]' : 'border-[#E8E1D8]'
-            }`}
-          >
-            <option value="">Select active SACCO member...</option>
-            {members.map((m) => (
-              <option key={m.id} value={m.id}>
-                {m.firstName} {m.lastName} ({m.memberNumber})
-              </option>
-            ))}
-          </select>
-          {fieldErrors.memberId && <p className="text-[11px] font-medium text-[#B42318]">{fieldErrors.memberId}</p>}
-        </div>
-      )}
-
-      {displayedContext && (
-        <div className="p-4 rounded-xl bg-[#FAF7F1] dark:bg-ink-900/60 border border-[#E8E1D8] dark:border-ink-700 space-y-3">
-          <div className="flex flex-wrap items-center justify-between gap-2">
-            <span className="text-xs font-bold text-[#493326] dark:text-[#D7BE9D] flex items-center gap-1.5 uppercase">
-              <UserCheck size={14} /> Verified Member Profile &amp; Financial Standing (Read-Only)
-            </span>
-            <Badge>{displayedContext.status || 'ACTIVE'}</Badge>
-          </div>
-          <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
-            <div>
-              <p className="text-[#746C64]">Member Name</p>
-              <p className="font-bold text-[#292521] dark:text-ivory">{displayedContext.fullName || '—'}</p>
-            </div>
-            <div>
-              <p className="text-[#746C64]">Member Number</p>
-              <p className="font-mono font-bold text-[#493326] dark:text-[#D7BE9D]">{displayedContext.memberNumber || '—'}</p>
-            </div>
-            <div>
-              <p className="text-[#746C64]">Registered Phone</p>
-              <p className="font-mono font-semibold text-[#292521] dark:text-ivory">{displayedContext.phone || 'Not set'}</p>
-            </div>
-            <div>
-              <p className="text-[#746C64]">National ID</p>
-              <p className="font-mono font-semibold text-[#292521] dark:text-ivory">{displayedContext.nationalId || 'Enter below'}</p>
-            </div>
-            <div>
-              <p className="text-[#746C64]">Savings Balance</p>
-              <p className="font-bold text-[#287A52] tabular-nums">{formatKES(displayedContext.savingsBalance || 0)}</p>
-            </div>
-            <div>
-              <p className="text-[#746C64]">Share Capital</p>
-              <p className="font-bold text-[#493326] dark:text-[#D7BE9D] tabular-nums">{formatKES(displayedContext.shareCapitalBalance || 0)}</p>
-            </div>
-            <div>
-              <p className="text-[#746C64]">Outstanding Loans ({displayedContext.activeLoansCount || 0})</p>
-              <p className="font-bold text-[#B42318] tabular-nums">{formatKES(displayedContext.outstandingLoanBalance || 0)}</p>
-            </div>
-            <div>
-              <p className="text-[#746C64]">Total Repaid / Monthly Est.</p>
-              <p className="font-bold text-[#292521] dark:text-ivory tabular-nums">
-                {formatKES(displayedContext.totalRepaid || 0)}
-                {displayedContext.existingMonthlyObligations > 0 ? ` · ${formatKES(displayedContext.existingMonthlyObligations)}/mo` : ''}
-              </p>
-            </div>
-          </div>
-        </div>
-      )}
-
-      <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+      <div className="flex flex-wrap items-start justify-between gap-3 pb-4 border-b border-[#EAE3DA] dark:border-ink-700">
         <div>
-          <label className="text-xs font-bold text-[#746C64]">Loan Product</label>
-          <select
-            required
-            value={form.loanProductId}
-            onChange={(e) => setForm({ ...form, loanProductId: e.target.value })}
-            className="w-full px-3 py-2 border border-[#E8E1D8] rounded-xl mt-1 bg-white"
-          >
-            {products.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name} ({p.interestRate}% p.a. · {formatKES(p.minAmount)} – {formatKES(p.maxAmount)})
-              </option>
-            ))}
-          </select>
-          {selectedProduct && (
-            <p className="text-[11px] text-[#746C64] mt-1">
-              {Number(selectedProduct.multiplierOfSavings || 0) <= 0
-                ? 'Open access smallholder tier (no fixed savings multiplier requirement).'
-                : `Savings multiplier cap: ${selectedProduct.multiplierOfSavings}x active savings.`}{' '}
-              Term: {selectedProduct.minTermMonths || 1}–{selectedProduct.maxTermMonths || 60} months.
-            </p>
-          )}
+          <h3 className="text-base sm:text-lg font-bold text-[#292521] dark:text-ivory">
+            Step {currentStep}: {activeStepMeta.heading}
+          </h3>
+          <p className="text-xs text-[#746C64] mt-0.5">{activeStepMeta.subtitle}</p>
         </div>
+        <span className="inline-flex items-center px-3 py-1 rounded-md border border-[#E6C7C7] bg-[#FDF8F8] text-[#5B1D24] font-mono text-xs font-semibold">
+          Step {currentStep} of 4
+        </span>
+      </div>
 
-        <div>
-          <label className="text-xs font-bold text-[#746C64]">Amount Requested (KES — Manual Entry)</label>
-          <input
-            required
-            type="number"
-            step="any"
-            min={selectedProduct?.minAmount ?? 100}
-            max={selectedProduct?.maxAmount || undefined}
-            value={form.principalAmount}
-            onChange={(e) => setForm({ ...form, principalAmount: e.target.value })}
-            className="w-full px-3 py-2 border border-[#E8E1D8] rounded-xl mt-1 font-semibold tabular-nums"
-          />
-          {quickAmounts.length > 0 && (
-            <div className="flex flex-wrap gap-1.5 mt-1.5">
-              {quickAmounts.map((amt) => (
-                <button
-                  key={amt}
-                  type="button"
-                  onClick={() => setForm({ ...form, principalAmount: String(amt) })}
-                  className="px-2 py-0.5 rounded-lg text-[11px] font-semibold bg-[#FAF7F1] border border-[#E8E1D8] hover:border-[#79563F] text-[#493326]"
-                >
-                  {formatKES(amt)}
-                </button>
-              ))}
+      {currentStep === 1 && (
+        <div className="space-y-5">
+          {staffMode && (
+            <div className="grid grid-cols-1 gap-2">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <label className="text-xs font-semibold text-[#292521] dark:text-ivory">
+                  Borrower Member <span className="text-[#B42318]">*</span>
+                </label>
+                {loadingMemberContext && (
+                  <span className="text-[11px] text-[#746C64]">Refreshing member financial profile...</span>
+                )}
+              </div>
+              <select
+                required
+                value={selectedMemberId}
+                onChange={(e) => {
+                  setFieldErrors((prev) => ({ ...prev, memberId: '' }))
+                  if (onSelectMember) onSelectMember(e.target.value)
+                }}
+                className={fieldErrors.memberId ? ERR_INPUT_CLS : INPUT_CLS}
+              >
+                <option value="">Select active SACCO member...</option>
+                {members.map((m) => (
+                  <option key={m.id} value={m.id}>
+                    {m.firstName} {m.lastName} ({m.memberNumber})
+                  </option>
+                ))}
+              </select>
+              {fieldErrors.memberId && <p className="text-xs font-medium text-[#B42318]">{fieldErrors.memberId}</p>}
             </div>
           )}
-        </div>
 
-        <div>
-          <label className="text-xs font-bold text-[#746C64]">Repayment Period (Months — Manual Entry)</label>
-          <input
-            required
-            type="number"
-            min={selectedProduct?.minTermMonths || 1}
-            max={selectedProduct?.maxTermMonths || 60}
-            value={form.termMonths}
-            onChange={(e) => setForm({ ...form, termMonths: e.target.value })}
-            className="w-full px-3 py-2 border border-[#E8E1D8] rounded-xl mt-1 tabular-nums"
-          />
-        </div>
-
-        <div>
-          <label className="text-xs font-bold text-[#746C64]">Loan Purpose</label>
-          <input
-            required
-            minLength={10}
-            value={form.purpose}
-            onChange={(e) => setForm({ ...form, purpose: e.target.value })}
-            className="w-full px-3 py-2 border border-[#E8E1D8] rounded-xl mt-1"
-          />
-        </div>
-      </div>
-
-      <div className="p-4 rounded-xl bg-white dark:bg-ink-900/60 border border-[#E8E1D8] dark:border-ink-700 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-xs font-bold text-[#493326] dark:text-[#D7BE9D] uppercase">
-            Kenyan Identity &amp; KRA Tax Verification
-          </p>
-          <span className="text-[11px] text-[#746C64]">
-            {hasVerifiedProfileKra
-              ? 'Verified on member profile'
-              : 'Required on first loan application'}
-          </span>
-        </div>
-        {profileNationalId && !hasVerifiedProfileId && (
-          <p className="text-[11px] text-[#9A5B13] bg-[#FEF6EB] border border-[#F5D0A9] rounded-lg px-3 py-1.5">
-            Saved ID ({profileNationalId}) does not meet Kenyan National ID format rules. Enter the authentic 7 to 9 digit National ID below to update the profile.
-          </p>
-        )}
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          <div>
-            <label className="text-xs font-bold text-[#746C64]">Kenyan National ID Card Number *</label>
-            <input
-              required
-              type="text"
-              inputMode="numeric"
-              maxLength={9}
-              readOnly={hasVerifiedProfileId}
-              value={form.nationalId}
-              onChange={(e) => {
-                const val = e.target.value.replace(/\s+/g, '')
-                setForm((prev) => ({ ...prev, nationalId: val }))
-                if (fieldErrors.nationalId || val.length >= 7) {
-                  const res = validateKenyanNationalId(val)
-                  setFieldErrors((prev) => ({ ...prev, nationalId: res.valid ? '' : res.message }))
-                }
-              }}
-              onBlur={() => {
-                const res = validateKenyanNationalId(form.nationalId)
-                setFieldErrors((prev) => ({ ...prev, nationalId: res.valid ? '' : res.message }))
-              }}
-              className={`w-full px-3 py-2 border rounded-xl mt-1 font-mono tabular-nums ${
-                hasVerifiedProfileId
-                  ? 'bg-[#FAF7F1] text-[#493326] border-[#E8E1D8]'
-                  : fieldErrors.nationalId
-                    ? 'border-[#B42318] bg-[#FEF3F2]'
-                    : 'border-[#E8E1D8] bg-white'
-              }`}
-            />
-            {fieldErrors.nationalId ? (
-              <p className="text-[11px] text-[#B42318] mt-1 font-medium">{fieldErrors.nationalId}</p>
-            ) : (
-              <p className="text-[11px] text-[#746C64] mt-1">
-                Numeric Kenyan ID only, minimum 7 digits (7 to 9 digits).
-              </p>
-            )}
-          </div>
-
-          <div>
-            <label className="text-xs font-bold text-[#746C64]">Kenyan KRA PIN Number *</label>
-            <input
-              required
-              type="text"
-              maxLength={11}
-              readOnly={hasVerifiedProfileKra}
-              value={form.kraPin}
-              onChange={(e) => {
-                const val = normalizeKenyanKraPin(e.target.value)
-                setForm((prev) => ({ ...prev, kraPin: val }))
-                if (fieldErrors.kraPin || val.length >= 11) {
-                  const res = validateKenyanKraPin(val)
-                  let msg = res.valid ? '' : res.message
-                  if (res.valid && form.nationalId) {
-                    const pair = validateIdentityPair(form.nationalId, val)
-                    if (!pair.valid) msg = pair.message
-                  }
-                  setFieldErrors((prev) => ({ ...prev, kraPin: msg }))
-                }
-              }}
-              onBlur={() => {
-                const res = validateKenyanKraPin(form.kraPin)
-                let msg = res.valid ? '' : res.message
-                if (res.valid && form.nationalId) {
-                  const pair = validateIdentityPair(form.nationalId, res.normalized)
-                  if (!pair.valid) msg = pair.message
-                }
-                setFieldErrors((prev) => ({ ...prev, kraPin: msg }))
-              }}
-              className={`w-full px-3 py-2 border rounded-xl mt-1 font-mono uppercase tabular-nums ${
-                hasVerifiedProfileKra
-                  ? 'bg-[#FAF7F1] text-[#493326] border-[#E8E1D8]'
-                  : fieldErrors.kraPin
-                    ? 'border-[#B42318] bg-[#FEF3F2]'
-                    : 'border-[#E8E1D8] bg-white'
-              }`}
-            />
-            {fieldErrors.kraPin ? (
-              <p className="text-[11px] text-[#B42318] mt-1 font-medium">{fieldErrors.kraPin}</p>
-            ) : (
-              <p className="text-[11px] text-[#746C64] mt-1">
-                Must be 11 characters: starts with A, 9 digits, ends with a letter (A-Z).
-              </p>
-            )}
-          </div>
-        </div>
-      </div>
-
-      <div className="p-4 rounded-xl bg-[#FAF7F1] dark:bg-ink-900/60 border border-[#D7BE9D] space-y-2">
-        <div className="flex items-center justify-between flex-wrap gap-2">
-          <span className="text-xs font-bold text-[#493326] dark:text-[#D7BE9D] flex items-center gap-1.5 uppercase">
-            <Calculator size={14} /> Instant Loan Interest &amp; Repayment Breakdown
-          </span>
-          <span className="text-xs font-semibold text-[#746C64] dark:text-ink-300">
-            {liveQuote.annualRate}% p.a. ({liveQuote.interestMethod === 'flat' ? 'Flat Rate' : 'Reducing Balance'})
-          </span>
-        </div>
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 pt-1">
-          <div className="p-2.5 rounded-lg bg-white dark:bg-ink-800 border border-[#E8E1D8] dark:border-ink-700">
-            <p className="text-[11px] text-[#746C64]">Principal</p>
-            <p className="font-bold text-[#292521] dark:text-ivory tabular-nums">{formatKES(liveQuote.principal)}</p>
-          </div>
-          <div className="p-2.5 rounded-lg bg-white dark:bg-ink-800 border border-[#E8E1D8] dark:border-ink-700">
-            <p className="text-[11px] text-[#746C64]">Calculated Interest</p>
-            <p className="font-bold text-[#79563F] dark:text-[#D7BE9D] tabular-nums">{formatKES(liveQuote.totalInterest)}</p>
-          </div>
-          <div className="p-2.5 rounded-lg bg-white dark:bg-ink-800 border border-[#E8E1D8] dark:border-ink-700">
-            <p className="text-[11px] text-[#746C64]">Total Repayable</p>
-            <p className="font-bold text-[#292521] dark:text-ivory tabular-nums">{formatKES(liveQuote.totalRepayable)}</p>
-          </div>
-          <div className="p-2.5 rounded-lg bg-white dark:bg-ink-800 border border-[#E8E1D8] dark:border-ink-700">
-            <p className="text-[11px] text-[#746C64]">Est. Monthly Installment</p>
-            <p className="font-bold text-[#287A52] dark:text-[#4ADE80] tabular-nums">{formatKES(liveQuote.monthlyInstallment)}</p>
-          </div>
-        </div>
-      </div>
-
-      <div className="p-4 rounded-xl bg-white dark:bg-ink-900/60 border border-[#E8E1D8] dark:border-ink-700 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-xs font-bold text-[#493326] dark:text-[#D7BE9D] uppercase flex items-center gap-1.5">
-            <ShieldCheck size={14} /> Guarantors (Optional Member Number Lookup &amp; Consent)
-          </p>
-          <span className="text-[11px] text-[#746C64]">
-            Guarantors must accept via their Member Dashboard before approval
-          </span>
-        </div>
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {[
-            { idx: 1, title: 'First Guarantor Member Number', slot: guarantor1, setSlot: setGuarantor1 },
-            { idx: 2, title: 'Second Guarantor Member Number', slot: guarantor2, setSlot: setGuarantor2 },
-          ].map(({ idx, title, slot, setSlot }) => (
-            <div key={idx} className="p-3 rounded-xl bg-[#FAF7F1] dark:bg-ink-800/50 border border-[#E8E1D8] dark:border-ink-700 space-y-2">
-              <label className="text-xs font-bold text-[#746C64]">{title}</label>
-              <div className="flex gap-2">
-                <input
-                  type="text"
-                  name={`guarantor${idx}MemberNumber`}
-                  value={slot.memberNumber}
-                  onChange={(e) => {
-                    const val = e.target.value.toUpperCase()
-                    setSlot((prev) => ({ ...prev, memberNumber: val, verified: null, error: '' }))
-                  }}
-                  className="flex-1 px-3 py-2 border border-[#E8E1D8] rounded-xl bg-white text-xs font-mono uppercase"
-                />
-                <Button
-                  type="button"
-                  size="sm"
-                  variant="outline"
-                  loading={slot.verifying}
-                  onClick={() => verifyGuarantorSlot(idx)}
-                >
-                  Verify
-                </Button>
+          {displayedContext && (
+            <div className="p-4 rounded-xl bg-[#FAF7F1] dark:bg-ink-900/60 border border-[#E6DFD6] dark:border-ink-700 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-xs font-bold text-[#493326] dark:text-[#D7BE9D] flex items-center gap-1.5 uppercase">
+                  <UserCheck size={14} /> Verified Member Profile &amp; Financial Standing
+                </span>
+                <Badge>{displayedContext.status || 'ACTIVE'}</Badge>
               </div>
-              <div>
-                <label className="text-[11px] text-[#746C64]">Proposed Guaranteed Amount (KES — Optional Split)</label>
-                <input
-                  type="number"
-                  min="1"
-                  step="any"
-                  value={slot.amountGuaranteed}
-                  onChange={(e) => setSlot((prev) => ({ ...prev, amountGuaranteed: e.target.value, verified: null, error: '' }))}
-                  className="w-full px-3 py-1.5 border border-[#E8E1D8] rounded-lg bg-white text-xs mt-1 tabular-nums"
-                />
-              </div>
-              {slot.error && <p className="text-[11px] font-medium text-[#B42318]">{slot.error}</p>}
-              {!slot.error && slot.verified?.found && (
-                <div className="p-2 rounded-lg bg-white border border-[#E8E1D8] text-[11px] space-y-0.5">
-                  <div className="flex items-center justify-between gap-2">
-                    <span className="font-bold text-[#292521]">{slot.verified.fullName}</span>
-                    <Badge>{slot.verified.status}</Badge>
-                  </div>
-                  <p className={slot.verified.eligible ? 'text-[#287A52] font-medium' : 'text-[#B42318] font-medium'}>
-                    {slot.verified.reason}
+              <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
+                <div>
+                  <p className="text-[#746C64]">Member Name</p>
+                  <p className="font-bold text-[#292521] dark:text-ivory">{displayedContext.fullName || '—'}</p>
+                </div>
+                <div>
+                  <p className="text-[#746C64]">Member Number</p>
+                  <p className="font-mono font-bold text-[#493326] dark:text-[#D7BE9D]">{displayedContext.memberNumber || '—'}</p>
+                </div>
+                <div>
+                  <p className="text-[#746C64]">Registered Phone</p>
+                  <p className="font-mono font-semibold text-[#292521] dark:text-ivory">{displayedContext.phone || 'Not set'}</p>
+                </div>
+                <div>
+                  <p className="text-[#746C64]">National ID</p>
+                  <p className="font-mono font-semibold text-[#292521] dark:text-ivory">{displayedContext.nationalId || 'Enter below'}</p>
+                </div>
+                <div>
+                  <p className="text-[#746C64]">Savings Balance</p>
+                  <p className="font-bold text-[#287A52] tabular-nums">{formatKES(displayedContext.savingsBalance || 0)}</p>
+                </div>
+                <div>
+                  <p className="text-[#746C64]">Share Capital</p>
+                  <p className="font-bold text-[#493326] dark:text-[#D7BE9D] tabular-nums">{formatKES(displayedContext.shareCapitalBalance || 0)}</p>
+                </div>
+                <div>
+                  <p className="text-[#746C64]">Outstanding Loans ({displayedContext.activeLoansCount || 0})</p>
+                  <p className="font-bold text-[#B42318] tabular-nums">{formatKES(displayedContext.outstandingLoanBalance || 0)}</p>
+                </div>
+                <div>
+                  <p className="text-[#746C64]">Total Repaid / Monthly Est.</p>
+                  <p className="font-bold text-[#292521] dark:text-ivory tabular-nums">
+                    {formatKES(displayedContext.totalRepaid || 0)}
+                    {displayedContext.existingMonthlyObligations > 0 ? ` · ${formatKES(displayedContext.existingMonthlyObligations)}/mo` : ''}
                   </p>
+                </div>
+              </div>
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 items-start">
+            <div>
+              <label className="block text-xs font-semibold text-[#292521] dark:text-ivory mb-1.5">
+                Loan Product <span className="text-[#B42318]">*</span>
+              </label>
+              <select
+                required
+                name="loanProductId"
+                value={form.loanProductId}
+                onChange={(e) => {
+                  setFieldErrors((prev) => ({ ...prev, loanProductId: '' }))
+                  setForm((prev) => ({ ...prev, loanProductId: e.target.value }))
+                }}
+                className={fieldErrors.loanProductId ? ERR_INPUT_CLS : INPUT_CLS}
+              >
+                {products.map((p) => (
+                  <option key={p.id} value={p.id}>
+                    {p.name} ({p.interestRate}% p.a.)
+                  </option>
+                ))}
+              </select>
+              {selectedProduct && (
+                <p className="text-[11px] text-[#746C64] mt-1">
+                  Range: {formatKES(selectedProduct.minAmount)} – {formatKES(selectedProduct.maxAmount)}
+                  {Number(selectedProduct.multiplierOfSavings || 0) > 0
+                    ? ` · ${selectedProduct.multiplierOfSavings}x savings`
+                    : ' · Open access'}
+                </p>
+              )}
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-[#292521] dark:text-ivory mb-1.5">
+                Requested Loan Amount (KSh) <span className="text-[#B42318]">*</span>
+              </label>
+              <div
+                className={`flex rounded-xl border overflow-hidden focus-within:ring-2 focus-within:ring-[#5B1D24]/25 focus-within:border-[#5B1D24] ${
+                  fieldErrors.principalAmount
+                    ? 'border-[#B42318] bg-[#FEF3F2]'
+                    : 'border-[#E2DDD6] dark:border-ink-700 bg-white dark:bg-ink-900'
+                }`}
+              >
+                <span className="px-3 py-2.5 bg-[#FAF7F1] dark:bg-ink-800 border-r border-[#E2DDD6] dark:border-ink-700 text-xs font-semibold text-[#746C64] flex items-center shrink-0">
+                  KSh
+                </span>
+                <input
+                  required
+                  name="principalAmount"
+                  type="number"
+                  step="any"
+                  min={selectedProduct?.minAmount ?? 100}
+                  max={selectedProduct?.maxAmount || undefined}
+                  value={form.principalAmount}
+                  onChange={(e) => {
+                    setFieldErrors((prev) => ({ ...prev, principalAmount: '' }))
+                    setForm((prev) => ({ ...prev, principalAmount: e.target.value }))
+                  }}
+                  className="w-full px-3 py-2.5 text-sm font-semibold tabular-nums bg-transparent text-[#292521] dark:text-ivory focus:outline-none"
+                />
+              </div>
+              {fieldErrors.principalAmount && (
+                <p className="text-[11px] text-[#B42318] mt-1 font-medium">{fieldErrors.principalAmount}</p>
+              )}
+              {quickAmounts.length > 0 && (
+                <div className="flex flex-wrap gap-1 mt-1.5">
+                  {quickAmounts.map((amt) => (
+                    <button
+                      key={amt}
+                      type="button"
+                      onClick={() => {
+                        setFieldErrors((prev) => ({ ...prev, principalAmount: '' }))
+                        setForm((prev) => ({ ...prev, principalAmount: String(amt) }))
+                      }}
+                      className="px-2 py-0.5 rounded-md text-[11px] font-medium bg-[#FAF7F1] border border-[#E6DFD6] hover:border-[#5B1D24] text-[#493326]"
+                    >
+                      {formatKES(amt)}
+                    </button>
+                  ))}
                 </div>
               )}
             </div>
-          ))}
-        </div>
-      </div>
 
-      <div className="p-4 rounded-xl bg-white dark:bg-ink-900/60 border border-[#E8E1D8] dark:border-ink-700 space-y-3">
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <p className="text-xs font-bold text-[#493326] dark:text-[#D7BE9D] uppercase flex items-center gap-1.5">
-            <UploadCloud size={14} /> Supporting Documents (Attach Before Submitting — Max 5MB, PDF/JPG/PNG)
-          </p>
-          <span className="text-[11px] text-[#746C64]">
-            Salaried: optional payslip · Self-employed: Business Income / M-Pesa statement
-          </span>
-        </div>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-2.5 items-center">
-          <select
-            value={docCategory}
-            onChange={(e) => setDocCategory(e.target.value)}
-            className="px-3 py-2 border border-[#E8E1D8] rounded-xl bg-white text-xs"
-          >
-            {DOC_UPLOAD_CATEGORIES.map((c) => (
-              <option key={c.type} value={c.type}>{c.label}</option>
-            ))}
-          </select>
-          {docCategory === 'SUPPORTING_DOC' && (
-            <input
-              type="text"
-              value={docCustomLabel}
-              onChange={(e) => setDocCustomLabel(e.target.value)}
-              className="px-3 py-2 border border-[#E8E1D8] rounded-xl bg-white text-xs"
-            />
-          )}
-          <label className="inline-flex items-center justify-center gap-1.5 px-3 py-2 rounded-xl border border-dashed border-[#79563F] bg-[#FAF7F1] text-[#493326] text-xs font-semibold cursor-pointer hover:bg-[#F1ECE4]">
-            <Plus size={14} /> Select File(s)
-            <input
-              type="file"
-              multiple
-              accept=".pdf,.jpg,.jpeg,.png"
-              className="hidden"
-              onChange={(e) => {
-                handleQueueFiles(e.target.files)
-                e.target.value = ''
-              }}
-            />
-          </label>
-        </div>
-        {docQueueError && <p className="text-xs font-medium text-[#B42318]">{docQueueError}</p>}
-        {queuedDocs.length > 0 && (
-          <div className="space-y-1.5">
-            {queuedDocs.map((qd) => (
-              <div key={qd.localId} className="flex items-center justify-between gap-2 px-3 py-2 rounded-lg bg-[#FAF7F1] border border-[#E8E1D8] text-xs">
-                <div className="flex items-center gap-2 min-w-0">
-                  <FileText size={14} className="text-[#79563F] shrink-0" />
-                  <span className="font-semibold text-[#493326] shrink-0">{qd.documentLabel}:</span>
-                  <span className="truncate text-[#292521]">{qd.file.name}</span>
-                  <span className="text-[11px] text-[#746C64] shrink-0">({formatFileSize(qd.file.size)})</span>
-                </div>
-                <button
-                  type="button"
-                  onClick={() => removeQueuedDoc(qd.localId)}
-                  className="text-[#B42318] hover:underline flex items-center gap-1 shrink-0"
-                  aria-label={`Remove ${qd.file.name}`}
-                >
-                  <Trash2 size={13} /> Remove
-                </button>
+            <div>
+              <label className="block text-xs font-semibold text-[#292521] dark:text-ivory mb-1.5">
+                Repayment Period (Months) <span className="text-[#B42318]">*</span>
+              </label>
+              <input
+                required
+                name="termMonths"
+                type="number"
+                min={selectedProduct?.minTermMonths || 1}
+                max={selectedProduct?.maxTermMonths || 60}
+                value={form.termMonths}
+                onChange={(e) => {
+                  setFieldErrors((prev) => ({ ...prev, termMonths: '' }))
+                  setForm((prev) => ({ ...prev, termMonths: e.target.value }))
+                }}
+                className={`${fieldErrors.termMonths ? ERR_INPUT_CLS : INPUT_CLS} tabular-nums`}
+              />
+              {fieldErrors.termMonths ? (
+                <p className="text-[11px] text-[#B42318] mt-1 font-medium">{fieldErrors.termMonths}</p>
+              ) : (
+                <p className="text-[11px] text-[#746C64] mt-1">
+                  Allowed: {selectedProduct?.minTermMonths || 1}–{selectedProduct?.maxTermMonths || 60} months
+                </p>
+              )}
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-[#292521] dark:text-ivory mb-1.5">
+                Kenyan National ID Number <span className="text-[#B42318]">*</span>
+              </label>
+              <div className="relative">
+                <CreditCard size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#746C64]" />
+                <input
+                  required
+                  name="nationalId"
+                  type="text"
+                  inputMode="numeric"
+                  maxLength={9}
+                  readOnly={hasVerifiedProfileId}
+                  value={form.nationalId}
+                  onChange={(e) => {
+                    const val = e.target.value.replace(/\s+/g, '')
+                    setForm((prev) => ({ ...prev, nationalId: val }))
+                    if (fieldErrors.nationalId || val.length >= 7) {
+                      const res = validateKenyanNationalId(val)
+                      setFieldErrors((prev) => ({ ...prev, nationalId: res.valid ? '' : res.message }))
+                    }
+                  }}
+                  onBlur={() => {
+                    const res = validateKenyanNationalId(form.nationalId)
+                    setFieldErrors((prev) => ({ ...prev, nationalId: res.valid ? '' : res.message }))
+                  }}
+                  className={`${
+                    hasVerifiedProfileId
+                      ? READONLY_INPUT_CLS
+                      : fieldErrors.nationalId
+                        ? ERR_INPUT_CLS
+                        : INPUT_CLS
+                  } pl-9 font-mono tabular-nums`}
+                />
               </div>
-            ))}
-          </div>
-        )}
-        {uploadProgress && (
-          <div className="p-2.5 rounded-lg bg-[#EEF2F6] border border-[#CBD5E1] text-xs space-y-1">
-            <div className="flex justify-between font-semibold text-[#292521]">
-              <span>Uploading {uploadProgress.current} of {uploadProgress.total}: {uploadProgress.fileName}</span>
-              <span>{uploadProgress.percent}%</span>
+              {fieldErrors.nationalId ? (
+                <p className="text-[11px] text-[#B42318] mt-1 font-medium">{fieldErrors.nationalId}</p>
+              ) : (
+                <p className="text-[11px] text-[#746C64] mt-1">Numeric 7 to 9 digit National ID.</p>
+              )}
             </div>
-            <div className="w-full h-1.5 bg-white rounded-full overflow-hidden">
-              <div className="h-full bg-[#493326] transition-all" style={{ width: `${uploadProgress.percent}%` }} />
-            </div>
-          </div>
-        )}
-      </div>
 
-      {selectedProduct && (
-        <div className="p-3.5 rounded-xl bg-[#FAF7F1] border border-[#E8E1D8] text-xs space-y-1">
-          <p className="font-bold text-[#493326] flex items-center gap-1.5">
-            <Info size={14} /> SACCO Loan Policy Reminder ({selectedProduct.name})
-          </p>
-          <p className="text-[#574E47]">
-            {Number(selectedProduct.multiplierOfSavings || 0) > 0
-              ? `Eligibility multiplier: up to ${selectedProduct.multiplierOfSavings}x active savings${displayedContext ? ` (borrower cap: ${formatKES((displayedContext.savingsBalance || 0) * Number(selectedProduct.multiplierOfSavings))})` : ''}. `
-              : 'Open-access smallholder/emergency tier (0x savings multiplier cap). '}
-            Configured fees notice: {memberContext?.policies?.processingFeePercent ?? 1.5}% processing fee, {memberContext?.policies?.insuranceFeePercent ?? 0.5}% credit insurance levy, DTI policy ceiling {memberContext?.policies?.dtiCeilingPercent ?? 50}%, and {memberContext?.policies?.guarantorExposureMultiplier ?? 4}x guarantor exposure limit.
-          </p>
+            <div>
+              <label className="block text-xs font-semibold text-[#292521] dark:text-ivory mb-1.5">
+                Kenyan KRA PIN Number <span className="text-[#B42318]">*</span>
+              </label>
+              <div className="relative">
+                <ShieldCheck size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#746C64]" />
+                <input
+                  required
+                  name="kraPin"
+                  type="text"
+                  maxLength={11}
+                  readOnly={hasVerifiedProfileKra}
+                  value={form.kraPin}
+                  onChange={(e) => {
+                    const val = normalizeKenyanKraPin(e.target.value)
+                    setForm((prev) => ({ ...prev, kraPin: val }))
+                    if (fieldErrors.kraPin || val.length >= 11) {
+                      const res = validateKenyanKraPin(val)
+                      let msg = res.valid ? '' : res.message
+                      if (res.valid && form.nationalId) {
+                        const pair = validateIdentityPair(form.nationalId, val)
+                        if (!pair.valid) msg = pair.message
+                      }
+                      setFieldErrors((prev) => ({ ...prev, kraPin: msg }))
+                    }
+                  }}
+                  onBlur={() => {
+                    const res = validateKenyanKraPin(form.kraPin)
+                    let msg = res.valid ? '' : res.message
+                    if (res.valid && form.nationalId) {
+                      const pair = validateIdentityPair(form.nationalId, res.normalized)
+                      if (!pair.valid) msg = pair.message
+                    }
+                    setFieldErrors((prev) => ({ ...prev, kraPin: msg }))
+                  }}
+                  className={`${
+                    hasVerifiedProfileKra
+                      ? READONLY_INPUT_CLS
+                      : fieldErrors.kraPin
+                        ? ERR_INPUT_CLS
+                        : INPUT_CLS
+                  } pl-9 font-mono uppercase tabular-nums`}
+                />
+              </div>
+              {fieldErrors.kraPin ? (
+                <p className="text-[11px] text-[#B42318] mt-1 font-medium">{fieldErrors.kraPin}</p>
+              ) : (
+                <p className="text-[11px] text-[#746C64] mt-1">11 characters (A + 9 digits + letter).</p>
+              )}
+            </div>
+
+            <div>
+              <label className="block text-xs font-semibold text-[#292521] dark:text-ivory mb-1.5">
+                Disbursement Method
+              </label>
+              <input type="text" readOnly value="SACCO Savings Account Credit" className={READONLY_INPUT_CLS} />
+            </div>
+
+            <div className="sm:col-span-2 lg:col-span-3">
+              <label className="block text-xs font-semibold text-[#292521] dark:text-ivory mb-1.5">
+                Loan Purpose <span className="text-[#B42318]">*</span>
+              </label>
+              <input
+                required
+                name="purpose"
+                type="text"
+                minLength={10}
+                value={form.purpose}
+                onChange={(e) => {
+                  setFieldErrors((prev) => ({ ...prev, purpose: '' }))
+                  setForm((prev) => ({ ...prev, purpose: e.target.value }))
+                }}
+                className={fieldErrors.purpose ? ERR_INPUT_CLS : INPUT_CLS}
+              />
+              {fieldErrors.purpose && <p className="text-[11px] text-[#B42318] mt-1 font-medium">{fieldErrors.purpose}</p>}
+            </div>
+          </div>
+
+          {profileNationalId && !hasVerifiedProfileId && (
+            <p className="text-[11px] text-[#9A5B13] bg-[#FEF6EB] border border-[#F5D0A9] rounded-lg px-3 py-2">
+              Saved ID ({profileNationalId}) does not meet Kenyan National ID format rules. Enter the authentic 7 to 9 digit National ID above to update the profile.
+            </p>
+          )}
+
+          <div className="p-4 rounded-xl bg-[#FAF7F1] dark:bg-ink-900/60 border border-[#D7BE9D] dark:border-ink-700 space-y-2.5">
+            <div className="flex items-center justify-between flex-wrap gap-2">
+              <span className="text-xs font-bold text-[#493326] dark:text-[#D7BE9D] flex items-center gap-1.5 uppercase">
+                <Calculator size={14} /> Instant Loan Interest &amp; Repayment Breakdown
+              </span>
+              <span className="text-xs font-semibold text-[#746C64] dark:text-ink-300">
+                {liveQuote.annualRate}% p.a. ({liveQuote.interestMethod === 'flat' ? 'Flat Rate' : 'Reducing Balance'})
+              </span>
+            </div>
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
+              <div className="p-2.5 rounded-lg bg-white dark:bg-ink-800 border border-[#E6DFD6] dark:border-ink-700">
+                <p className="text-[11px] text-[#746C64]">Principal</p>
+                <p className="font-bold text-[#292521] dark:text-ivory tabular-nums">{formatKES(liveQuote.principal)}</p>
+              </div>
+              <div className="p-2.5 rounded-lg bg-white dark:bg-ink-800 border border-[#E6DFD6] dark:border-ink-700">
+                <p className="text-[11px] text-[#746C64]">Calculated Interest</p>
+                <p className="font-bold text-[#79563F] dark:text-[#D7BE9D] tabular-nums">{formatKES(liveQuote.totalInterest)}</p>
+              </div>
+              <div className="p-2.5 rounded-lg bg-white dark:bg-ink-800 border border-[#E6DFD6] dark:border-ink-700">
+                <p className="text-[11px] text-[#746C64]">Total Repayable</p>
+                <p className="font-bold text-[#292521] dark:text-ivory tabular-nums">{formatKES(liveQuote.totalRepayable)}</p>
+              </div>
+              <div className="p-2.5 rounded-lg bg-white dark:bg-ink-800 border border-[#E6DFD6] dark:border-ink-700">
+                <p className="text-[11px] text-[#746C64]">Est. Monthly Installment</p>
+                <p className="font-bold text-[#287A52] dark:text-[#4ADE80] tabular-nums">{formatKES(liveQuote.monthlyInstallment)}</p>
+              </div>
+            </div>
+          </div>
         </div>
       )}
 
-      <div className={`p-4 rounded-xl border text-xs space-y-2.5 ${fieldErrors.declaration ? 'bg-[#FEF3F2] border-[#B42318]' : 'bg-[#FAF7F1] border-[#D7BE9D]'}`}>
-        <p className="font-bold text-[#493326] uppercase">Applicant Declaration &amp; Consent ({DECLARATION_VERSION})</p>
-        <ul className="list-disc pl-5 space-y-1 text-[#292521]">
-          {DECLARATION_STATEMENTS.map((stmt) => (
-            <li key={stmt}>{stmt}</li>
-          ))}
-        </ul>
-        <label className="flex items-start gap-2.5 pt-1 cursor-pointer select-none font-semibold text-[#292521]">
-          <input
-            type="checkbox"
-            checked={declarationAccepted}
-            onChange={(e) => {
-              setDeclarationAccepted(e.target.checked)
-              if (e.target.checked) setFieldErrors((prev) => ({ ...prev, declaration: '' }))
-            }}
-            className="mt-0.5 rounded border-[#79563F] text-[#493326] focus:ring-[#493326]"
-          />
-          <span>
-            {staffMode
-              ? 'I confirm that the borrower has reviewed and agreed to all four declarations above before submitting this application. *'
-              : 'I have read and agree to all four declarations above before submitting this application. *'}
-          </span>
-        </label>
-        {fieldErrors.declaration && <p className="text-xs font-semibold text-[#B42318]">{fieldErrors.declaration}</p>}
-      </div>
+      {currentStep === 2 && (
+        <div className="space-y-4">
+          <div className="p-3.5 rounded-xl bg-[#FAF7F1] border border-[#E6DFD6] text-xs text-[#574E47]">
+            Nominate up to two active SACCO guarantors using their membership numbers. Entering a member number dispatches an invitation that the guarantor must independently accept on their Member Dashboard before loan approval.
+          </div>
 
-      <div className="flex justify-end">
-        <Button type="submit" loading={submitting}>Submit Loan Application</Button>
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {[
+              { idx: 1, title: 'First Guarantor Member Number', slot: guarantor1, setSlot: setGuarantor1 },
+              { idx: 2, title: 'Second Guarantor Member Number', slot: guarantor2, setSlot: setGuarantor2 },
+            ].map(({ idx, title, slot, setSlot }) => (
+              <div key={idx} className="p-4 rounded-xl bg-[#FAF7F1] dark:bg-ink-800/50 border border-[#E6DFD6] dark:border-ink-700 space-y-3">
+                <div>
+                  <label className="block text-xs font-semibold text-[#292521] dark:text-ivory mb-1.5">{title}</label>
+                  <div className="flex gap-2">
+                    <input
+                      type="text"
+                      name={`guarantor${idx}MemberNumber`}
+                      value={slot.memberNumber}
+                      onChange={(e) => {
+                        const val = e.target.value.toUpperCase()
+                        setSlot((prev) => ({ ...prev, memberNumber: val, verified: null, error: '' }))
+                      }}
+                      className={`${INPUT_CLS} font-mono uppercase flex-1`}
+                    />
+                    <Button
+                      type="button"
+                      size="sm"
+                      variant="outline"
+                      loading={slot.verifying}
+                      onClick={() => verifyGuarantorSlot(idx)}
+                    >
+                      Verify
+                    </Button>
+                  </div>
+                </div>
+
+                <div>
+                  <label className="block text-xs font-semibold text-[#292521] dark:text-ivory mb-1.5">
+                    Proposed Guaranteed Amount (KSh)
+                  </label>
+                  <div className="flex rounded-xl border border-[#E2DDD6] dark:border-ink-700 bg-white dark:bg-ink-900 overflow-hidden focus-within:ring-2 focus-within:ring-[#5B1D24]/25 focus-within:border-[#5B1D24]">
+                    <span className="px-3 py-2 bg-[#FAF7F1] dark:bg-ink-800 border-r border-[#E2DDD6] dark:border-ink-700 text-xs font-semibold text-[#746C64] flex items-center shrink-0">
+                      KSh
+                    </span>
+                    <input
+                      type="number"
+                      min="1"
+                      step="any"
+                      value={slot.amountGuaranteed}
+                      onChange={(e) => setSlot((prev) => ({ ...prev, amountGuaranteed: e.target.value, verified: null, error: '' }))}
+                      className="w-full px-3 py-2 text-xs tabular-nums bg-transparent text-[#292521] dark:text-ivory focus:outline-none"
+                    />
+                  </div>
+                  <p className="text-[11px] text-[#746C64] mt-1">Leave blank to split the principal evenly.</p>
+                </div>
+
+                {slot.error && <p className="text-xs font-medium text-[#B42318]">{slot.error}</p>}
+                {!slot.error && slot.verified?.found && (
+                  <div className="p-2.5 rounded-lg bg-white border border-[#E2DDD6] text-xs space-y-1">
+                    <div className="flex items-center justify-between gap-2">
+                      <span className="font-bold text-[#292521]">{slot.verified.fullName}</span>
+                      <Badge>{slot.verified.status}</Badge>
+                    </div>
+                    <p className={slot.verified.eligible ? 'text-[#287A52] font-medium' : 'text-[#B42318] font-medium'}>
+                      {slot.verified.reason}
+                    </p>
+                  </div>
+                )}
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      {currentStep === 3 && (
+        <div className="space-y-4">
+          <div className="p-3.5 rounded-xl bg-[#FAF7F1] border border-[#E6DFD6] text-xs text-[#574E47] flex flex-wrap items-center justify-between gap-2">
+            <span className="flex items-center gap-1.5 font-semibold text-[#493326]">
+              <UploadCloud size={15} /> Maximum 5 MB per file · Permitted formats: PDF, JPG, PNG
+            </span>
+            <span>Salaried: optional payslip · Self-employed: Business Income / M-Pesa statement</span>
+          </div>
+
+          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 items-end">
+            <div>
+              <label className="block text-xs font-semibold text-[#292521] dark:text-ivory mb-1.5">Document Category</label>
+              <select
+                value={docCategory}
+                onChange={(e) => setDocCategory(e.target.value)}
+                className={INPUT_CLS}
+              >
+                {DOC_UPLOAD_CATEGORIES.map((c) => (
+                  <option key={c.type} value={c.type}>{c.label}</option>
+                ))}
+              </select>
+            </div>
+
+            {docCategory === 'SUPPORTING_DOC' && (
+              <div>
+                <label className="block text-xs font-semibold text-[#292521] dark:text-ivory mb-1.5">Document Title</label>
+                <input
+                  type="text"
+                  value={docCustomLabel}
+                  onChange={(e) => setDocCustomLabel(e.target.value)}
+                  className={INPUT_CLS}
+                />
+              </div>
+            )}
+
+            <div>
+              <label className="inline-flex w-full items-center justify-center gap-2 px-4 py-2.5 rounded-xl border border-dashed border-[#5B1D24] bg-[#FAF7F1] text-[#5B1D24] text-xs font-semibold cursor-pointer hover:bg-[#F3EBE2] transition">
+                <Plus size={15} /> Select Supporting File(s)
+                <input
+                  type="file"
+                  multiple
+                  accept=".pdf,.jpg,.jpeg,.png"
+                  className="hidden"
+                  onChange={(e) => {
+                    handleQueueFiles(e.target.files)
+                    e.target.value = ''
+                  }}
+                />
+              </label>
+            </div>
+          </div>
+
+          {docQueueError && <p className="text-xs font-medium text-[#B42318]">{docQueueError}</p>}
+
+          {queuedDocs.length > 0 ? (
+            <div className="space-y-2">
+              {queuedDocs.map((qd) => (
+                <div key={qd.localId} className="flex items-center justify-between gap-2 px-3.5 py-2.5 rounded-xl bg-[#FAF7F1] border border-[#E6DFD6] text-xs">
+                  <div className="flex items-center gap-2 min-w-0">
+                    <FileText size={14} className="text-[#5B1D24] shrink-0" />
+                    <span className="font-semibold text-[#493326] shrink-0">{qd.documentLabel}:</span>
+                    <span className="truncate text-[#292521]">{qd.file.name}</span>
+                    <span className="text-[11px] text-[#746C64] shrink-0">({formatFileSize(qd.file.size)})</span>
+                  </div>
+                  <button
+                    type="button"
+                    onClick={() => removeQueuedDoc(qd.localId)}
+                    className="text-[#B42318] hover:underline flex items-center gap-1 shrink-0 font-semibold"
+                    aria-label={`Remove ${qd.file.name}`}
+                  >
+                    <Trash2 size={13} /> Remove
+                  </button>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <div className="p-4 rounded-xl border border-dashed border-[#E2DDD6] text-center text-xs text-[#746C64]">
+              No supporting files attached yet. Add your PDF, JPG, or PNG documents above before proceeding.
+            </div>
+          )}
+        </div>
+      )}
+
+      {currentStep === 4 && (
+        <div className="space-y-5">
+          <div className="p-4 rounded-xl bg-[#FAF7F1] dark:bg-ink-900/60 border border-[#E6DFD6] dark:border-ink-700 grid grid-cols-2 sm:grid-cols-3 gap-3 text-xs">
+            <div>
+              <p className="text-[#746C64]">Applicant Member</p>
+              <p className="font-bold text-[#292521] dark:text-ivory">{displayedContext?.fullName || '—'}</p>
+            </div>
+            <div>
+              <p className="text-[#746C64]">Membership No.</p>
+              <p className="font-mono font-bold text-[#493326]">{displayedContext?.memberNumber || '—'}</p>
+            </div>
+            <div>
+              <p className="text-[#746C64]">National ID / KRA PIN</p>
+              <p className="font-mono font-semibold text-[#292521]">{form.nationalId} · {form.kraPin}</p>
+            </div>
+            <div>
+              <p className="text-[#746C64]">Loan Product</p>
+              <p className="font-bold text-[#292521]">{selectedProduct?.name || '—'}</p>
+            </div>
+            <div>
+              <p className="text-[#746C64]">Requested Principal</p>
+              <p className="font-bold text-[#292521] tabular-nums">{formatKES(liveQuote.principal)}</p>
+            </div>
+            <div>
+              <p className="text-[#746C64]">Total Repayable ({form.termMonths} mo)</p>
+              <p className="font-bold text-[#287A52] tabular-nums">{formatKES(liveQuote.totalRepayable)}</p>
+            </div>
+            <div className="col-span-2 sm:col-span-3">
+              <p className="text-[#746C64]">Loan Purpose</p>
+              <p className="font-medium text-[#292521]">{form.purpose}</p>
+            </div>
+            <div>
+              <p className="text-[#746C64]">Nominated Guarantors</p>
+              <p className="font-semibold text-[#292521]">
+                {nominatedGuarantors.length > 0
+                  ? nominatedGuarantors.map((g) => g.verified?.fullName || g.memberNumber).join(', ')
+                  : 'None nominated'}
+              </p>
+            </div>
+            <div className="col-span-1 sm:col-span-2">
+              <p className="text-[#746C64]">Queued Supporting Documents</p>
+              <p className="font-semibold text-[#292521]">
+                {queuedDocs.length > 0 ? `${queuedDocs.length} attachment(s) ready for upload` : 'None attached'}
+              </p>
+            </div>
+          </div>
+
+          {selectedProduct && (
+            <div className="p-3.5 rounded-xl bg-[#FAF7F1] border border-[#E6DFD6] text-xs space-y-1">
+              <p className="font-bold text-[#493326] flex items-center gap-1.5">
+                <Info size={14} /> SACCO Loan Policy Reminder ({selectedProduct.name})
+              </p>
+              <p className="text-[#574E47]">
+                {Number(selectedProduct.multiplierOfSavings || 0) > 0
+                  ? `Eligibility multiplier: up to ${selectedProduct.multiplierOfSavings}x active savings${displayedContext ? ` (borrower cap: ${formatKES((displayedContext.savingsBalance || 0) * Number(selectedProduct.multiplierOfSavings))})` : ''}. `
+                  : 'Open-access smallholder/emergency tier (0x savings multiplier cap). '}
+                Configured fees notice: {memberContext?.policies?.processingFeePercent ?? 1.5}% processing fee, {memberContext?.policies?.insuranceFeePercent ?? 0.5}% credit insurance levy, DTI policy ceiling {memberContext?.policies?.dtiCeilingPercent ?? 50}%, and {memberContext?.policies?.guarantorExposureMultiplier ?? 4}x guarantor exposure limit.
+              </p>
+            </div>
+          )}
+
+          <div className={`p-4 rounded-xl border text-xs space-y-2.5 ${fieldErrors.declaration ? 'bg-[#FEF3F2] border-[#B42318]' : 'bg-[#FAF7F1] border-[#D7BE9D]'}`}>
+            <p className="font-bold text-[#493326] uppercase">Applicant Declaration &amp; Consent ({DECLARATION_VERSION})</p>
+            <ul className="list-disc pl-5 space-y-1 text-[#292521]">
+              {DECLARATION_STATEMENTS.map((stmt) => (
+                <li key={stmt}>{stmt}</li>
+              ))}
+            </ul>
+            <label className="flex items-start gap-2.5 pt-1 cursor-pointer select-none font-semibold text-[#292521]">
+              <input
+                type="checkbox"
+                checked={declarationAccepted}
+                onChange={(e) => {
+                  setDeclarationAccepted(e.target.checked)
+                  if (e.target.checked) setFieldErrors((prev) => ({ ...prev, declaration: '' }))
+                }}
+                className="mt-0.5 rounded border-[#5B1D24] text-[#5B1D24] focus:ring-[#5B1D24]"
+              />
+              <span>
+                {staffMode
+                  ? 'I confirm that the borrower has reviewed and agreed to all four declarations above before submitting this application. *'
+                  : 'I have read and agree to all four declarations above before submitting this application. *'}
+              </span>
+            </label>
+            {fieldErrors.declaration && <p className="text-xs font-semibold text-[#B42318]">{fieldErrors.declaration}</p>}
+          </div>
+
+          {uploadProgress && (
+            <div className="p-3 rounded-xl bg-[#EEF2F6] border border-[#CBD5E1] text-xs space-y-1">
+              <div className="flex justify-between font-semibold text-[#292521]">
+                <span>Uploading {uploadProgress.current} of {uploadProgress.total}: {uploadProgress.fileName}</span>
+                <span>{uploadProgress.percent}%</span>
+              </div>
+              <div className="w-full h-1.5 bg-white rounded-full overflow-hidden">
+                <div className="h-full bg-[#5B1D24] transition-all" style={{ width: `${uploadProgress.percent}%` }} />
+              </div>
+            </div>
+          )}
+        </div>
+      )}
+
+      <div className="pt-5 border-t border-[#EAE3DA] dark:border-ink-700 flex items-center justify-between gap-3">
+        {currentStep > 1 ? (
+          <button
+            type="button"
+            onClick={handlePrevious}
+            disabled={advancingStep || submitting}
+            className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl border border-[#DED6CB] bg-white hover:bg-[#FAF7F1] text-sm font-semibold text-[#292521] transition disabled:opacity-50"
+          >
+            <ArrowLeft size={15} />
+            Previous
+          </button>
+        ) : (
+          <div />
+        )}
+
+        {currentStep < 4 ? (
+          <button
+            type="button"
+            onClick={handleNext}
+            disabled={advancingStep}
+            className="inline-flex items-center gap-2 px-6 py-2.5 rounded-xl bg-[#5B1D24] hover:bg-[#47151C] text-white text-sm font-semibold transition disabled:opacity-60"
+          >
+            {advancingStep ? 'Verifying...' : 'Next'}
+            <ArrowRight size={15} />
+          </button>
+        ) : (
+          <Button
+            type="submit"
+            loading={submitting}
+            className="!bg-[#5B1D24] hover:!bg-[#47151C] !rounded-xl !px-6 !py-2.5"
+          >
+            Submit Loan Application
+          </Button>
+        )}
       </div>
     </form>
   )
