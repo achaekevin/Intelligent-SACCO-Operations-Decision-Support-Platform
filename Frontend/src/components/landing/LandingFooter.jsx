@@ -1,36 +1,18 @@
-import { Link, useLocation, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
 import { Mail, Phone, MapPin } from 'lucide-react';
 import ImaraLogo from '../common/ImaraLogo';
 
 const LandingFooter = () => {
-  const location = useLocation();
-  const navigate = useNavigate();
-
-  const handleAnchor = (e, id) => {
-    e.preventDefault();
-    if (location.pathname !== '/') {
-      navigate(`/#${id}`);
-      return;
-    }
-    if (id === 'home') {
-      window.scrollTo({ top: 0, behavior: 'smooth' });
-      window.history.replaceState(null, '', '/');
-      return;
-    }
-    const target = document.getElementById(id);
-    if (target) {
-      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
-      window.history.replaceState(null, '', `/#${id}`);
-    }
+  const scrollToTop = () => {
+    window.scrollTo({ top: 0, behavior: 'auto' });
   };
 
   return (
     <footer className="bg-[#493326] text-[#FAF7F1] border-t border-[#3A271C]">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-14">
         <div className="grid grid-cols-1 md:grid-cols-12 gap-10 pb-12 border-b border-[#79563F]/50">
-          {/* Platform Information */}
           <div className="md:col-span-5 space-y-4">
-            <Link to="/" className="inline-flex items-center gap-2.5">
+            <Link to="/" onClick={scrollToTop} className="inline-flex items-center gap-2.5">
               <ImaraLogo size={32} variant="editorial" />
               <div>
                 <span className="font-display font-semibold text-base text-white block leading-tight">
@@ -47,71 +29,75 @@ const LandingFooter = () => {
             </p>
           </div>
 
-          {/* Navigation Links */}
-          <div className="md:col-span-3 space-y-3">
-            <h3 className="text-xs font-semibold uppercase tracking-[0.12em] text-[#D7BE9D]">
-              Platform
-            </h3>
-            <ul className="space-y-2.5 text-sm">
-              <li>
-                <a
-                  href="/#home"
-                  onClick={(e) => handleAnchor(e, 'home')}
-                  className="text-[#FAF7F1]/85 hover:text-white transition-colors"
-                >
-                  Home
-                </a>
-              </li>
-              <li>
-                <a
-                  href="/#features"
-                  onClick={(e) => handleAnchor(e, 'features')}
-                  className="text-[#FAF7F1]/85 hover:text-white transition-colors"
-                >
-                  Features
-                </a>
-              </li>
-              <li>
-                <a
-                  href="/#workflow"
-                  onClick={(e) => handleAnchor(e, 'workflow')}
-                  className="text-[#FAF7F1]/85 hover:text-white transition-colors"
-                >
-                  Loan Workflow
-                </a>
-              </li>
-              <li>
-                <a
-                  href="/#requirements"
-                  onClick={(e) => handleAnchor(e, 'requirements')}
-                  className="text-[#FAF7F1]/85 hover:text-white transition-colors"
-                >
-                  Loan Requirements
-                </a>
-              </li>
-              <li>
-                <a
-                  href="/#support"
-                  onClick={(e) => handleAnchor(e, 'support')}
-                  className="text-[#FAF7F1]/85 hover:text-white transition-colors"
-                >
-                  Branches &amp; Support
-                </a>
-              </li>
-              <li>
-                <a
-                  href="/#about"
-                  onClick={(e) => handleAnchor(e, 'about')}
-                  className="text-[#FAF7F1]/85 hover:text-white transition-colors"
-                >
-                  About
-                </a>
-              </li>
-            </ul>
+          <div className="md:col-span-4 grid grid-cols-2 gap-6">
+            <div className="space-y-3">
+              <h3 className="text-xs font-semibold uppercase tracking-[0.12em] text-[#D7BE9D]">
+                Platform
+              </h3>
+              <ul className="space-y-2.5 text-sm">
+                <li>
+                  <Link to="/" onClick={scrollToTop} className="text-[#FAF7F1]/85 hover:text-white transition-colors">
+                    Home
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/features" onClick={scrollToTop} className="text-[#FAF7F1]/85 hover:text-white transition-colors">
+                    Features
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/invest" onClick={scrollToTop} className="text-[#FAF7F1]/85 hover:text-white transition-colors">
+                    Invest With Us
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/benefits" onClick={scrollToTop} className="text-[#FAF7F1]/85 hover:text-white transition-colors">
+                    Member Benefits
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/about" onClick={scrollToTop} className="text-[#FAF7F1]/85 hover:text-white transition-colors">
+                    About
+                  </Link>
+                </li>
+              </ul>
+            </div>
+
+            <div className="space-y-3">
+              <h3 className="text-xs font-semibold uppercase tracking-[0.12em] text-[#D7BE9D]">
+                Resources
+              </h3>
+              <ul className="space-y-2.5 text-sm">
+                <li>
+                  <Link to="/workflow" onClick={scrollToTop} className="text-[#FAF7F1]/85 hover:text-white transition-colors">
+                    Loan Workflow
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/requirements" onClick={scrollToTop} className="text-[#FAF7F1]/85 hover:text-white transition-colors">
+                    Requirements
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/statistics" onClick={scrollToTop} className="text-[#FAF7F1]/85 hover:text-white transition-colors">
+                    Live Figures
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/support" onClick={scrollToTop} className="text-[#FAF7F1]/85 hover:text-white transition-colors">
+                    Branches &amp; Support
+                  </Link>
+                </li>
+                <li>
+                  <Link to="/faqs" onClick={scrollToTop} className="text-[#FAF7F1]/85 hover:text-white transition-colors">
+                    SACCO FAQs
+                  </Link>
+                </li>
+              </ul>
+            </div>
           </div>
 
-          {/* Contact Information */}
-          <div className="md:col-span-4 space-y-3">
+          <div className="md:col-span-3 space-y-3">
             <h3 className="text-xs font-semibold uppercase tracking-[0.12em] text-[#D7BE9D]">
               Contact
             </h3>
@@ -136,7 +122,6 @@ const LandingFooter = () => {
           </div>
         </div>
 
-        {/* Legal & Bottom Bar */}
         <div className="pt-7 flex items-center justify-center sm:justify-end gap-6 text-xs text-[#D7BE9D]">
           <Link to="/privacy" className="hover:text-white transition-colors">
             Privacy Policy

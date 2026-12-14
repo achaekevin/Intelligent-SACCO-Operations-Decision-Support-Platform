@@ -110,6 +110,7 @@ import MemberErrorPage from './pages/member-portal/MemberErrorPage'
 
 // Public pages
 import LandingPage from './pages/public/LandingPage'
+import LandingSectionPage from './pages/public/LandingSectionPage'
 import LegalPage from './pages/public/LegalPage'
 
 // Misc
@@ -263,6 +264,15 @@ function App() {
       </Route>
 
       <Route path="/" element={<LandingPage />} />
+      <Route path="/features" element={<LandingSectionPage section="features" />} />
+      <Route path="/invest" element={<LandingSectionPage section="invest" />} />
+      <Route path="/benefits" element={<LandingSectionPage section="benefits" />} />
+      <Route path="/workflow" element={<LandingSectionPage section="workflow" />} />
+      <Route path="/requirements" element={<LandingSectionPage section="requirements" />} />
+      <Route path="/statistics" element={<LandingSectionPage section="statistics" />} />
+      <Route path="/support" element={<LandingSectionPage section="support" />} />
+      <Route path="/faqs" element={<LandingSectionPage section="faqs" />} />
+      <Route path="/about" element={<LandingSectionPage section="about" />} />
       <Route path="/privacy" element={<LegalPage type="privacy" />} />
       <Route path="/terms" element={<LegalPage type="terms" />} />
       <Route path="/unauthorized" element={<Unauthorized />} />
