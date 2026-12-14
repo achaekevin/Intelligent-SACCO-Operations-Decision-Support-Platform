@@ -154,6 +154,29 @@ class LoanController {
     } catch (err) { next(err); }
   }
 
+  async defer(req, res, next) {
+    try {
+      const loan = await loanService.defer(req.params.id, req.user.organizationId, req.user, req.body);
+      return successResponse(res, { message: 'Loan application deferred.', data: loan });
+    } catch (err) { next(err); }
+  }
+
+  async returnApplication(req, res, next) {
+    try {
+      const loan = await loanService.returnApplication(req.params.id, req.user.organizationId, req.user, req.body);
+      return successResponse(res, { message: 'Loan application returned for correction.', data: loan });
+    } catch (err) { next(err); }
+  }
+
+  async resubmit(req, res, next) {
+    try {
+      const existing = await loanService.getById(req.params.id, req.user.organizationId);
+      if (req.user.role === 'member') await assertMemberOwnership(req, existing.memberId);
+      const loan = await loanService.resubmit(req.params.id, req.user.organizationId, req.user, req.body);
+      return successResponse(res, { message: 'Loan application resubmitted for review.', data: loan });
+    } catch (err) { next(err); }
+  }
+
   async disburse(req, res, next) {
     try {
       const loan = await loanService.disburse(req.params.id, req.user.organizationId, req.user, req.body);
@@ -279,6 +302,33 @@ class LoanController {
       const receipt = await loanService.getRepaymentReceipt(req.params.repaymentId, req.user.organizationId);
       if (req.user.role === 'member' && receipt.member?.id) await assertMemberOwnership(req, receipt.member.id);
       return successResponse(res, { data: receipt });
+    } catch (err) { next(err); }
+  }
+
+  async reverseRepayment(req, res, next) {
+    try {
+      const result = await loanService.reverseRepayment(req.params.repaymentId, req.user.organizationId, {
+        reason: req.body.reason,
+        reversedBy: req.user.id,
+      });
+      return successResponse(res, { message: `Repayment reversed (${result.reversalReference}).`, data: result });
+    } catch (err) { next(err); }
+  }
+
+  async getArrears(req, res, next) {
+    try {
+      const report = await loanService.getArrearsReport(req.user.organizationId, req.query);
+      return successResponse(res, { data: report });
+    } catch (err) { next(err); }
+  }
+
+  async getStatement(req, res, next) {
+    try {
+      const statement = await loanService.getLoanStatement(req.params.id, req.user.organizationId);
+      if (req.user.role === 'member') {
+        await assertMemberOwnership(req, statement.loan.memberId);
+      }
+      return successResponse(res, { data: statement });
     } catch (err) { next(err); }
   }
 

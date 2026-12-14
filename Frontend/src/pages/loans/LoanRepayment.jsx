@@ -1,10 +1,10 @@
-import { useState, useEffect, useRef } from 'react';
+import { useState, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import axios from 'axios';
 import { toast } from 'react-toastify';
 import {
   Search, DollarSign, AlertCircle, CheckCircle, User,
-  CreditCard, Calendar, TrendingDown, Printer, FileText
+  CreditCard, Printer, FileText
 } from 'lucide-react';
 import PageHeader from '../../components/common/PageHeader';
 import Card from '../../components/common/Card';
@@ -30,7 +30,6 @@ const LoanRepayment = () => {
   const [loans, setLoans] = useState([]);
   const [selectedLoan, setSelectedLoan] = useState(null);
   const [loanSummary, setLoanSummary] = useState(null);
-  const [loadingSummary, setLoadingSummary] = useState(false);
 
   const [repaymentData, setRepaymentData] = useState({
     amount: '',
@@ -41,6 +40,12 @@ const LoanRepayment = () => {
   const [submitting, setSubmitting] = useState(false);
   const [receipt, setReceipt] = useState(null);
   const [showReceipt, setShowReceipt] = useState(false);
+
+  const [reverseTarget, setReverseTarget] = useState(null);
+  const [reverseReason, setReverseReason] = useState('');
+  const [reversing, setReversing] = useState(false);
+
+  const canReverse = ['accountant', 'manager', 'sacco_admin'].includes(String(user?.role || '').toLowerCase());
 
   const paymentMethods = [
     { value: 'cash', label: 'Cash' },
@@ -85,8 +90,7 @@ const LoanRepayment = () => {
         handleSelectMember(results[0]);
       }
     } catch (error) {
-      console.error('Search failed:', error);
-      toast.error('Search failed');
+      toast.error(formatErrorMessage(error, 'Search failed'));
       setMembers([]);
     } finally {
       setSearching(false);
@@ -112,15 +116,13 @@ const LoanRepayment = () => {
         toast.error('No active loans found for this member');
       }
     } catch (error) {
-      console.error('Failed to load loans:', error);
-      toast.error('Failed to load member loans');
+      toast.error(formatErrorMessage(error, 'Failed to load member loans'));
       setLoans([]);
     }
   };
 
   const handleSelectLoan = async (loan) => {
     setSelectedLoan(loan);
-    setLoadingSummary(true);
 
     try {
       const token = localStorage.getItem('accessToken');
@@ -130,11 +132,8 @@ const LoanRepayment = () => {
 
       setLoanSummary(response.data.data);
     } catch (error) {
-      console.error('Failed to load loan summary:', error);
-      toast.error('Failed to load loan details');
+      toast.error(formatErrorMessage(error, 'Failed to load loan details'));
       setLoanSummary(null);
-    } finally {
-      setLoadingSummary(false);
     }
   };
 
@@ -165,7 +164,7 @@ const LoanRepayment = () => {
 
     try {
       const token = localStorage.getItem('accessToken');
-      await axios.post(
+      const res = await axios.post(
         `${API_URL}/loans/${selectedLoan.id}/repay`,
         {
           amount: parseFloat(repaymentData.amount),
@@ -183,10 +182,9 @@ const LoanRepayment = () => {
       idempotencyKeyRef.current = null;
       toast.success('Repayment processed successfully!');
 
-      // Reload loan summary
+      const lastRepayId = res.data?.data?.lastRepaymentId;
       await handleSelectLoan(selectedLoan);
 
-      // Clear form
       setRepaymentData({
         amount: '',
         paymentMethod: 'cash',
@@ -194,8 +192,19 @@ const LoanRepayment = () => {
         repaymentType: 'regular'
       });
 
-      // Note: Receipt loading would require getting the latest repayment ID
-      // For now, we'll skip automatic receipt display
+      if (lastRepayId) {
+        try {
+          const recRes = await axios.get(`${API_URL}/loans/repayments/${lastRepayId}/receipt`, {
+            headers: { Authorization: `Bearer ${token}` },
+          });
+          if (recRes.data?.data) {
+            setReceipt(recRes.data.data);
+            setShowReceipt(true);
+          }
+        } catch {
+          // Receipt stays accessible from payment history
+        }
+      }
     } catch (error) {
       const parsed = parseApiError(error);
       if (!parsed.isFinancialUnknown) {
@@ -230,10 +239,11 @@ const LoanRepayment = () => {
   };
 
   // Calculate recommended amount based on repayment type
-  const getRecommendedAmount = () => {
+  const getRecommendedAmount = (typeOverride = null) => {
     if (!loanSummary) return 0;
+    const mode = typeOverride || repaymentData.repaymentType;
 
-    switch (repaymentData.repaymentType) {
+    switch (mode) {
       case 'regular':
         return loanSummary.nextPayment?.remaining || 0;
       case 'full':
@@ -245,8 +255,52 @@ const LoanRepayment = () => {
     }
   };
 
+  const handleOpenReceipt = async (repaymentId) => {
+    try {
+      const token = localStorage.getItem('accessToken');
+      const res = await axios.get(`${API_URL}/loans/repayments/${repaymentId}/receipt`, {
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      setReceipt(res.data?.data || null);
+      setShowReceipt(true);
+    } catch (err) {
+      toast.error(formatErrorMessage(err, 'Unable to load repayment receipt'));
+    }
+  };
+
+  const handleConfirmReverse = async (e) => {
+    e.preventDefault();
+    if (!reverseTarget || reversing) return;
+    if (reverseReason.trim().length < 5) {
+      toast.error('Please enter a reversal reason of at least 5 characters.');
+      return;
+    }
+    setReversing(true);
+    try {
+      const token = localStorage.getItem('accessToken');
+      await axios.post(
+        `${API_URL}/loans/repayments/${reverseTarget.id}/reverse`,
+        { reason: reverseReason.trim() },
+        {
+          headers: {
+            Authorization: `Bearer ${token}`,
+            'Idempotency-Key': createIdempotencyKey('REVREPAY'),
+          },
+        }
+      );
+      toast.success('Repayment reversed and loan balance restored');
+      setReverseTarget(null);
+      setReverseReason('');
+      if (selectedLoan) await handleSelectLoan(selectedLoan);
+    } catch (err) {
+      toast.error(formatErrorMessage(err, 'Failed to reverse repayment'));
+    } finally {
+      setReversing(false);
+    }
+  };
+
   return (
-    <div className="p-4 sm:p-6 lg:p-8">
+    <div className="space-y-6">
       <PageHeader
         title="Loan Repayment"
         subtitle="Process loan repayments and settlements"
@@ -264,7 +318,7 @@ const LoanRepayment = () => {
       {!showReceipt ? (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {/* Member Search */}
-          <Card>
+          <Card className="p-0 overflow-hidden">
             <div className="p-4 sm:p-6 border-b border-ink-200 dark:border-ink-700">
               <h3 className="font-semibold text-ink-900 dark:text-ink-100 flex items-center gap-2">
                 <User size={20} />
@@ -383,20 +437,20 @@ const LoanRepayment = () => {
           <div className="space-y-6">
             {/* Loan Summary */}
             {loanSummary && (
-              <Card>
+              <Card className="p-0 overflow-hidden">
                 <div className="p-4 sm:p-6 border-b border-ink-200 dark:border-ink-700">
                   <h3 className="font-semibold text-ink-900 dark:text-ink-100">Loan Details</h3>
                 </div>
-                <div className="p-4 sm:p-6 space-y-4">
+                <div className="p-4 sm:p-6 space-y-4 tabular-nums">
                   <div className="grid grid-cols-2 gap-4">
                     <div>
-                      <div className="text-xs text-ink-500 dark:text-ink-400">Outstanding Balance</div>
+                      <div className="text-xs text-[#5A524B] dark:text-ink-300">Outstanding Balance</div>
                       <div className="text-xl font-bold text-[#79563F] dark:text-[#D7BE9D]">
                         {formatKES(loanSummary.loan.totalOutstanding)}
                       </div>
                     </div>
                     <div>
-                      <div className="text-xs text-ink-500 dark:text-ink-400">Monthly Installment</div>
+                      <div className="text-xs text-[#5A524B] dark:text-ink-300">Monthly Installment</div>
                       <div className="text-xl font-bold text-ink-900 dark:text-ink-100">
                         {formatKES(loanSummary.loan.monthlyInstallment)}
                       </div>
@@ -448,7 +502,7 @@ const LoanRepayment = () => {
             )}
 
             {/* Repayment Form */}
-            <Card>
+            <Card className="p-0 overflow-hidden">
               <div className="p-4 sm:p-6 border-b border-ink-200 dark:border-ink-700">
                 <h3 className="font-semibold text-ink-900 dark:text-ink-100 flex items-center gap-2">
                   <DollarSign size={20} />
@@ -474,11 +528,12 @@ const LoanRepayment = () => {
                             key={type.value}
                             type="button"
                             onClick={() => {
-                              setRepaymentData({ ...repaymentData, repaymentType: type.value });
-                              const recommended = getRecommendedAmount();
-                              if (recommended > 0) {
-                                setRepaymentData(prev => ({ ...prev, amount: recommended.toString() }));
-                              }
+                              const recommended = getRecommendedAmount(type.value);
+                              setRepaymentData((prev) => ({
+                                ...prev,
+                                repaymentType: type.value,
+                                amount: recommended > 0 ? String(recommended) : prev.amount,
+                              }));
                             }}
                             className={`p-3 rounded-lg border-2 transition-all text-left ${
                               repaymentData.repaymentType === type.value
@@ -579,9 +634,155 @@ const LoanRepayment = () => {
                 )}
               </div>
             </Card>
+
+            {loanSummary?.recentPayments?.length > 0 && (
+              <Card className="p-0 overflow-hidden">
+                <div className="p-4 sm:p-5 border-b border-ink-200 dark:border-ink-700 flex items-center justify-between">
+                  <h3 className="font-semibold text-sm text-ink-900 dark:text-ink-100">Recent Repayments</h3>
+                  <button
+                    type="button"
+                    onClick={() => navigate(`/loans/${selectedLoan.id}`)}
+                    className="text-xs font-semibold text-[#493326] hover:underline"
+                  >
+                    Open Full Statement
+                  </button>
+                </div>
+                <div className="divide-y divide-ink-200 dark:divide-ink-700 text-xs">
+                  {loanSummary.recentPayments.map((rp) => (
+                    <div key={rp.id || rp.reference} className="p-3.5 flex flex-wrap items-center justify-between gap-2">
+                      <div>
+                        <p className="font-mono-id font-bold text-ink-900 dark:text-ink-100">{rp.reference}</p>
+                        <p className="text-ink-500">
+                          {formatDateTime(rp.paymentDate)} · {String(rp.paymentMethod || '').toUpperCase()}
+                        </p>
+                      </div>
+                      <div className="flex items-center gap-3">
+                        <span className={`font-bold tabular-nums ${rp.amountPaid < 0 ? 'text-danger' : 'text-success'}`}>
+                          {formatKES(rp.amountPaid)}
+                        </span>
+                        {rp.id && (
+                          <button
+                            type="button"
+                            onClick={() => handleOpenReceipt(rp.id)}
+                            className="px-2 py-1 rounded border border-[#E8E1D8] text-xs font-semibold text-[#493326] hover:bg-[#FAF7F1]"
+                          >
+                            Receipt
+                          </button>
+                        )}
+                        {canReverse && rp.id && rp.amountPaid > 0 && !rp.isReversed && (
+                          <button
+                            type="button"
+                            onClick={() => { setReverseTarget(rp); setReverseReason(''); }}
+                            className="px-2 py-1 rounded border border-danger/30 text-xs font-semibold text-danger hover:bg-danger-light"
+                          >
+                            Reverse
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                  ))}
+                </div>
+              </Card>
+            )}
           </div>
         </div>
-      ) : null}
+      ) : (
+        <div ref={receiptRef} className="max-w-2xl mx-auto">
+          <Card className="p-6 space-y-5">
+            <div className="flex items-start justify-between border-b border-[#E8E1D8] pb-4">
+              <div>
+                <p className="text-xs uppercase tracking-wider text-[#614432] font-semibold">
+                  {receipt?.organization?.name || 'SACCO'} Official Receipt
+                </p>
+                <h3 className="font-display text-xl font-bold text-[#1F1B18] mt-1">
+                  Loan Repayment Receipt
+                </h3>
+                <p className="font-mono-id text-xs text-[#4B433C] mt-1">
+                  Ref: {receipt?.receipt?.reference}
+                </p>
+              </div>
+              <span className="px-2.5 py-1 rounded bg-[#FAF7F1] border border-[#D7BE9D] text-xs font-bold uppercase text-[#493326]">
+                {receipt?.receipt?.status || 'completed'}
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm">
+              <div>
+                <p className="text-xs text-[#5A524B]">Member</p>
+                <p className="font-bold text-[#1F1B18]">{receipt?.member?.name}</p>
+                <p className="font-mono-id text-xs text-[#5A524B]">{receipt?.member?.memberNumber}</p>
+              </div>
+              <div>
+                <p className="text-xs text-[#5A524B]">Loan Account</p>
+                <p className="font-mono-id font-bold text-[#1F1B18]">{receipt?.loan?.loanNumber}</p>
+                <p className="text-xs text-[#5A524B]">
+                  Date: {formatDateTime(receipt?.receipt?.paymentDate)}
+                </p>
+              </div>
+            </div>
+
+            <div className="rounded-lg bg-[#FAF7F1] border border-[#E8E1D8] p-4 space-y-2 text-sm tabular-nums">
+              <div className="flex justify-between">
+                <span>Principal Paid</span>
+                <span className="font-semibold">{formatKES(receipt?.receipt?.principalPaid)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span>Interest Paid</span>
+                <span className="font-semibold">{formatKES(receipt?.receipt?.interestPaid)}</span>
+              </div>
+              <div className="flex justify-between">
+                <span>Penalty Settled</span>
+                <span className="font-semibold">{formatKES(receipt?.receipt?.penaltyPaid)}</span>
+              </div>
+              <div className="flex justify-between pt-2 border-t border-[#D7BE9D] text-base font-bold text-[#493326]">
+                <span>Total Amount Paid</span>
+                <span>{formatKES(receipt?.receipt?.amountPaid)}</span>
+              </div>
+              <div className="flex justify-between text-xs text-[#5A524B] pt-1">
+                <span>Remaining Loan Balance</span>
+                <span className="font-semibold">{formatKES(receipt?.loan?.principalBalance)}</span>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap gap-3 justify-end print:hidden">
+              <Button variant="outline" icon={Printer} onClick={handlePrintReceipt}>
+                Print Receipt
+              </Button>
+              <Button icon={FileText} onClick={handleNewRepayment}>
+                Process Another Repayment
+              </Button>
+            </div>
+          </Card>
+        </div>
+      )}
+
+      {reverseTarget && (
+        <div className="fixed inset-0 z-50 bg-black/50 flex items-center justify-center p-4">
+          <div className="bg-white dark:bg-ink-800 rounded-2xl max-w-md w-full p-6 space-y-4 border border-[#E8E1D8]">
+            <h3 className="font-display font-bold text-lg text-[#1F1B18] dark:text-ivory">
+              Reverse Repayment {reverseTarget.reference}
+            </h3>
+            <p className="text-xs text-[#5A524B] dark:text-ink-300">
+              Reversing {formatKES(reverseTarget.amountPaid)} restores the loan balance, schedules, and posts a compensating GL entry under Maker-Checker control.
+            </p>
+            <form onSubmit={handleConfirmReverse} className="space-y-3">
+              <textarea
+                required
+                minLength={5}
+                rows={3}
+                value={reverseReason}
+                onChange={(e) => setReverseReason(e.target.value)}
+                placeholder="Enter reason for reversal (minimum 5 characters)..."
+                className="w-full px-3 py-2 border border-[#D7BE9D] rounded-xl text-sm"
+              />
+              <div className="flex justify-end gap-2">
+                <Button type="button" variant="outline" onClick={() => setReverseTarget(null)}>Cancel</Button>
+                <Button type="submit" loading={reversing}>Confirm Reversal</Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
     </div>
   );
 };

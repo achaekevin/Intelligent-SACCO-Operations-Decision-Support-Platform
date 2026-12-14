@@ -13,8 +13,8 @@ import { verifyUploadedFilesMiddleware } from '../utils/security.js';
 import { AppError } from '../utils/errors.js';
 import { LOAN_DOC_UPLOAD_DIR } from '../services/loanSnakeService.js';
 import {
-  applyLoanSchema, approveLoanSchema, rejectLoanSchema,
-  disburseLoanSchema, repayLoanSchema, addGuarantorSchema, verifyGuarantorQuerySchema,
+  applyLoanSchema, approveLoanSchema, rejectLoanSchema, deferLoanSchema, returnLoanSchema, resubmitLoanSchema,
+  disburseLoanSchema, repayLoanSchema, reverseRepaymentSchema, addGuarantorSchema, verifyGuarantorQuerySchema,
   loanListQuerySchema, guarantorListQuerySchema,
   assessLoanSchema, collateralSchema, followupSchema, restructureLoanSchema,
   reviewDocumentSchema, applicantDetailsSchema, verifyDetailsSchema,
@@ -75,6 +75,7 @@ router.get('/guarantors/my',     validate(guarantorListQuerySchema, 'query'), lo
 
 router.get('/',              authorize(...loanStaff), validate(loanListQuerySchema, 'query'), loanController.list);
 router.get('/stats',         authorize(...loanStaff), loanController.getStats);
+router.get('/arrears',       authorize(...loanStaff), loanController.getArrears);
 router.get('/guarantors',    authorize(...loanStaff), validate(guarantorListQuerySchema, 'query'), loanController.listGuarantors);
 router.get('/guarantors/:memberId/liability', requireSelfOrRoles(loanStaff, 'memberId'), loanController.getGuarantorLiability);
 
@@ -97,6 +98,7 @@ router.post('/apply',        authorize(...applicants), requireIdempotency('loan_
 router.get('/:id',           loanController.getById);
 router.get('/:id/schedule',  loanController.getSchedule);
 router.get('/:id/summary',   loanController.getLoanSummary);
+router.get('/:id/statement', loanController.getStatement);
 
 router.post('/:id/assess',            authorize(...loanOfficers), validate(assessLoanSchema), auditLog('assess', 'loan'), loanController.assess);
 router.get('/:id/assessment-report',  loanController.getAssessmentReport);
@@ -119,8 +121,12 @@ router.patch('/guarantors/:id/release', authorize(...approvers), loanController.
 
 router.patch('/:id/approve',  authorize(...approvers), validate(approveLoanSchema), auditLog('approve', 'loan'), loanController.approve);
 router.patch('/:id/reject',   authorize(...approvers), validate(rejectLoanSchema), auditLog('reject', 'loan'), loanController.reject);
+router.patch('/:id/defer',    authorize(...loanOfficers), validate(deferLoanSchema), auditLog('defer', 'loan'), loanController.defer);
+router.patch('/:id/return',   authorize(...loanOfficers), validate(returnLoanSchema), auditLog('return', 'loan'), loanController.returnApplication);
+router.patch('/:id/resubmit', authorize(...applicants), validate(resubmitLoanSchema), auditLog('resubmit', 'loan'), loanController.resubmit);
 router.patch('/:id/disburse', authorize(...accountants), requireIdempotency('loan_disburse'), validate(disburseLoanSchema), auditLog('disburse', 'loan'), loanController.disburse);
 router.post('/:id/repay',     authorize(ROLES.ACCOUNTANT), requireIdempotency('loan_repay'), validate(repayLoanSchema), auditLog('deposit', 'loan'), loanController.repay);
+router.post('/repayments/:repaymentId/reverse', authorize(ROLES.ACCOUNTANT, ROLES.MANAGER, ROLES.SACCO_ADMIN), requireIdempotency('loan_repay_reverse'), validate(reverseRepaymentSchema), auditLog('reverse', 'loan_repayment'), loanController.reverseRepayment);
 router.get('/repayments/:repaymentId/receipt', loanController.getRepaymentReceipt);
 
 export default router;

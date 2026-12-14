@@ -356,6 +356,36 @@ class LoanService {
     return loan;
   }
 
+  async defer(loanId, organizationId, officerUser, payload) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      return loanSnakeService.deferApplication(loanId, organizationId, officerUser, payload);
+    }
+    const loan = await this._getLoanOrThrow(loanId, organizationId);
+    await loan.update({ notes: payload?.reason || loan.notes });
+    return loan;
+  }
+
+  async returnApplication(loanId, organizationId, officerUser, payload) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      return loanSnakeService.returnApplication(loanId, organizationId, officerUser, payload);
+    }
+    const loan = await this._getLoanOrThrow(loanId, organizationId);
+    await loan.update({ notes: payload?.reason || loan.notes });
+    return loan;
+  }
+
+  async resubmit(loanId, organizationId, actorUser, payload) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      return loanSnakeService.resubmitApplication(loanId, organizationId, actorUser, payload);
+    }
+    const loan = await this._getLoanOrThrow(loanId, organizationId);
+    await loan.update({ status: 'pending', notes: payload?.notes || loan.notes });
+    return loan;
+  }
+
   // ─── Disburse ───────────────────────────────────────────────────
   async disburse(loanId, organizationId, disburserUser, payload) {
     const schema = await getDbSchema();
@@ -878,6 +908,10 @@ class LoanService {
   }
 
   async getRepaymentReceipt(repaymentId, organizationId) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      return loanSnakeService.getRepaymentReceipt(repaymentId, organizationId);
+    }
     const { User, Organization, Branch } = await import('../models/index.js');
 
     const repayment = await LoanRepayment.findOne({
@@ -947,6 +981,87 @@ class LoanService {
       branch: {
         name: branch?.name,
         code: branch?.code,
+      },
+    };
+  }
+
+  async reverseRepayment(repaymentId, organizationId, payload) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      return loanSnakeService.reverseRepayment(repaymentId, organizationId, payload);
+    }
+    throw new AppError('Loan repayment reversal requires v2 ledger schema.', 400);
+  }
+
+  async getArrearsReport(organizationId, query = {}) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      return loanSnakeService.getArrearsReport(organizationId, query);
+    }
+    const today = new Date().toISOString().slice(0, 10);
+    const overdue = await LoanRepayment.findAll({
+      where: { organizationId, status: { [Op.in]: ['pending', 'partial', 'overdue'] }, dueDate: { [Op.lt]: today } },
+      include: [{ model: Loan, as: 'loan', include: [{ model: Member, as: 'member' }] }],
+    });
+    const byLoan = new Map();
+    for (const r of overdue) {
+      if (!r.loan) continue;
+      if (!byLoan.has(r.loanId)) {
+        const dpd = Math.max(1, Math.floor((new Date() - new Date(r.dueDate)) / 86400000));
+        byLoan.set(r.loanId, {
+          loanId: r.loanId,
+          loanNumber: r.loan.loanNumber,
+          memberId: r.loan.memberId,
+          memberNumber: r.loan.member?.memberNumber || '',
+          memberName: `${r.loan.member?.firstName || ''} ${r.loan.member?.lastName || ''}`.trim(),
+          phone: r.loan.member?.phone || '',
+          principalAmount: parseFloat(r.loan.principalAmount || 0),
+          balanceAmount: parseFloat(r.loan.principalBalance || 0),
+          overdueInstallments: 0,
+          overdueAmount: 0,
+          pendingPenalties: 0,
+          daysPastDue: dpd,
+          riskBucket: dpd > 90 ? 'Substandard / Doubtful' : dpd > 30 ? 'Substandard (31 - 90 days)' : 'Watch (1 - 30 days)',
+          status: r.loan.status,
+        });
+      }
+      const item = byLoan.get(r.loanId);
+      item.overdueInstallments += 1;
+      item.overdueAmount = formatAmount(item.overdueAmount + (parseFloat(r.dueAmount || 0) - parseFloat(r.amountPaid || 0)));
+    }
+    const items = [...byLoan.values()];
+    return {
+      summary: {
+        totalArrearsLoans: items.length,
+        totalOverdueAmount: formatAmount(items.reduce((s, x) => s + x.overdueAmount, 0)),
+        totalAtRiskBalance: formatAmount(items.reduce((s, x) => s + x.balanceAmount, 0)),
+        totalPendingPenalties: 0,
+      },
+      items,
+    };
+  }
+
+  async getLoanStatement(id, organizationId) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      return loanSnakeService.getLoanStatement(id, organizationId);
+    }
+    const loan = await this.getById(id, organizationId);
+    const { schedule } = await this.getRepaymentSchedule(id, organizationId);
+    return {
+      organization: { name: process.env.APP_NAME || 'Imara SACCO' },
+      loan,
+      schedule,
+      ledger: [],
+      penalties: [],
+      totals: {
+        totalDisbursed: parseFloat(loan.principalAmount || 0),
+        totalRepaid: parseFloat(loan.totalPaid || 0),
+        closingBalance: parseFloat(loan.principalBalance || 0),
+      },
+      clearance: {
+        isCleared: loan.status === LOAN_STATUSES.COMPLETED,
+        clearanceCertificateNo: loan.status === LOAN_STATUSES.COMPLETED ? `CLR-${loan.loanNumber}` : null,
       },
     };
   }

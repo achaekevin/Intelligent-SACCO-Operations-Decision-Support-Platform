@@ -25,6 +25,7 @@ const STATUS_TABS = [
   { key: 'completed', label: 'Completed' },
   { key: 'defaulted', label: 'Defaulted' },
   { key: 'rejected', label: 'Rejected' },
+  { key: 'arrears', label: 'Arrears & Overdue' },
 ]
 
 const LoanList = () => {
@@ -37,6 +38,7 @@ const LoanList = () => {
   const canDisburse = canDisburseLoans(user?.role)
 
   const [list, setList] = useState([])
+  const [arrearsData, setArrearsData] = useState({ summary: {}, items: [] })
   const [loading, setLoading] = useState(true)
   const [statusFilter, setStatusFilter] = useState(searchParams.get('status') || '')
   const [channelFilter, setChannelFilter] = useState('')
@@ -55,11 +57,16 @@ const LoanList = () => {
   const loadLoans = async () => {
     setLoading(true)
     try {
-      const qsParams = new window.URLSearchParams({ limit: '100' })
-      if (statusFilter) qsParams.set('status', statusFilter)
-      if (channelFilter) qsParams.set('intakeChannel', channelFilter)
-      const res = await axios.get(`${API_URL}/loans?${qsParams.toString()}`, authHeader())
-      setList(res.data?.data || [])
+      if (statusFilter === 'arrears') {
+        const res = await axios.get(`${API_URL}/loans/arrears`, authHeader())
+        setArrearsData(res.data?.data || { summary: {}, items: [] })
+      } else {
+        const qsParams = new window.URLSearchParams({ limit: '100' })
+        if (statusFilter) qsParams.set('status', statusFilter)
+        if (channelFilter) qsParams.set('intakeChannel', channelFilter)
+        const res = await axios.get(`${API_URL}/loans?${qsParams.toString()}`, authHeader())
+        setList(res.data?.data || [])
+      }
     } catch {
       toast.error('Failed to load loans')
       setList([])
@@ -207,6 +214,70 @@ const LoanList = () => {
       <div className="bg-white rounded-2xl border border-[#E8E1D8] shadow-card overflow-x-auto">
         {loading ? (
           <p className="p-6 text-sm text-[#746C64]">Loading loan portfolio...</p>
+        ) : statusFilter === 'arrears' ? (
+          <div className="p-4 space-y-4">
+            <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs tabular-nums">
+              <div className="p-3 rounded-xl bg-[#FAF7F1] border border-[#E8E1D8]">
+                <span className="text-[#746C64]">Loans in Arrears</span>
+                <p className="text-lg font-bold text-[#1F1B18] mt-1">{arrearsData.summary?.totalArrearsLoans || 0}</p>
+              </div>
+              <div className="p-3 rounded-xl bg-[#FEF3F2] border border-[#FECDCA]">
+                <span className="text-[#912018]">Overdue Installments Total</span>
+                <p className="text-lg font-bold text-[#B42318] mt-1">{formatKES(arrearsData.summary?.totalOverdueAmount || 0)}</p>
+              </div>
+              <div className="p-3 rounded-xl bg-[#FAF7F1] border border-[#E8E1D8]">
+                <span className="text-[#746C64]">At-Risk Principal + Interest</span>
+                <p className="text-lg font-bold text-[#493326] mt-1">{formatKES(arrearsData.summary?.totalAtRiskBalance || 0)}</p>
+              </div>
+              <div className="p-3 rounded-xl bg-[#FFFAEB] border border-[#FEDF89]">
+                <span className="text-[#B54708]">Pending Late Penalties</span>
+                <p className="text-lg font-bold text-[#B54708] mt-1">{formatKES(arrearsData.summary?.totalPendingPenalties || 0)}</p>
+              </div>
+            </div>
+
+            {(!arrearsData.items || arrearsData.items.length === 0) ? (
+              <p className="p-6 text-center text-sm text-[#746C64]">No loans currently in arrears.</p>
+            ) : (
+              <table className="w-full text-left text-xs">
+                <thead>
+                  <tr className="border-b bg-[#FAF7F1] uppercase text-[#746C64]">
+                    <th className="p-3">Loan #</th>
+                    <th className="p-3">Member</th>
+                    <th className="p-3 text-right">Days Past Due</th>
+                    <th className="p-3">Risk Classification</th>
+                    <th className="p-3 text-right">Overdue Amount</th>
+                    <th className="p-3 text-right">Pending Penalties</th>
+                    <th className="p-3">Latest Follow-up</th>
+                    <th className="p-3">Actions</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y tabular-nums">
+                  {arrearsData.items.map((item) => (
+                    <tr key={item.loanId} className="hover:bg-[#FAF7F1]">
+                      <td className="p-3 font-mono-id font-bold">{item.loanNumber}</td>
+                      <td className="p-3">
+                        <p className="font-semibold text-[#1F1B18]">{item.memberName}</p>
+                        <p className="font-mono-id text-[#746C64]">{item.memberNumber}{item.phone ? ` · ${item.phone}` : ''}</p>
+                      </td>
+                      <td className="p-3 text-right font-bold text-[#B42318]">{item.daysPastDue}d</td>
+                      <td className="p-3"><Badge variant={item.daysPastDue > 30 ? 'danger' : 'warning'}>{item.riskBucket}</Badge></td>
+                      <td className="p-3 text-right font-bold text-[#B42318]">{formatKES(item.overdueAmount)}</td>
+                      <td className="p-3 text-right">{formatKES(item.pendingPenalties)}</td>
+                      <td className="p-3 text-[#4B433C]">{item.latestFollowupOutcome || 'No follow-up logged'}</td>
+                      <td className="p-3">
+                        <button
+                          onClick={() => navigate(`/loans/${item.loanId}`)}
+                          className="px-2.5 py-1 rounded-lg border border-[#E8E1D8] bg-white hover:bg-[#FAF7F1] text-[#493326] font-semibold"
+                        >
+                          Manage / Follow-up
+                        </button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
         ) : filteredList.length === 0 ? (
           <p className="p-8 text-center text-sm text-[#746C64]">No loan applications match this filter.</p>
         ) : (
@@ -228,18 +299,18 @@ const LoanList = () => {
                 const docsCount = r.uploadedDocuments?.length || 0
                 const busy = busyId === r.id
                 return (
-                <tr key={r.id} className="hover:bg-[#FAF7F1]">
-                  <td className="p-3 font-mono font-bold text-xs">
+                <tr key={r.id} className="hover:bg-[#FAF7F1] dark:hover:bg-ink-700/30">
+                  <td className="p-3 font-mono-id font-bold text-xs">
                     {r.loanNumber || r.applicationNumber}
-                    <div className="text-[10px] font-sans font-semibold text-[#746C64]">
+                    <div className="text-xs font-sans font-medium text-[#5A524B] dark:text-ink-300 mt-0.5">
                       {r.intakeChannel === 'MEMBER_PORTAL' ? 'Member Portal' : 'Staff Assisted'}
                     </div>
                   </td>
                   <td className="p-3">
-                    <p className="font-semibold text-xs text-[#292521]">{r.member ? `${r.member.firstName} ${r.member.lastName}` : '—'}</p>
-                    <p className="text-[11px] text-[#746C64]">{r.member?.memberNumber}</p>
+                    <p className="font-semibold text-xs text-[#292521] dark:text-ivory">{r.member ? `${r.member.firstName} ${r.member.lastName}` : '—'}</p>
+                    <p className="text-xs font-mono-id text-[#5A524B] dark:text-ink-300">{r.member?.memberNumber}</p>
                     {(r.nationalId || r.kraPin) && (
-                      <p className="text-[10px] font-mono text-[#79563F]">
+                      <p className="text-xs font-mono-id text-[#79563F] dark:text-[#D7BE9D] mt-0.5">
                         {r.nationalId ? `ID: ${r.nationalId}` : ''}
                         {r.nationalId && r.kraPin ? ' · ' : ''}
                         {r.kraPin ? `KRA: ${r.kraPin}` : ''}
@@ -249,15 +320,15 @@ const LoanList = () => {
                   <td className="p-3 text-xs">{r.product?.name || r.type}</td>
                   <td className="p-3 text-right font-bold tabular-nums">
                     {formatKES(r.principalAmount)}
-                    <div className="text-[10px] font-normal text-[#746C64]">{r.termMonths} mo</div>
+                    <div className="text-xs font-normal text-[#5A524B] dark:text-ink-300">{r.termMonths} mo</div>
                   </td>
                   <td className="p-3 text-xs">
                     {r.detailsVerified ? (
-                      <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#EAF5EF] text-[#287A52]">Verified ({docsCount})</span>
+                      <Badge variant="success">Verified ({docsCount})</Badge>
                     ) : docsCount > 0 ? (
-                      <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#EEF4FB] text-[#355070]">{docsCount} Uploaded</span>
+                      <Badge variant="info">{docsCount} Uploaded</Badge>
                     ) : (
-                      <span className="px-2 py-0.5 rounded-full text-[11px] font-semibold bg-[#FEF6EB] text-[#9A5B13]">Pending Upload</span>
+                      <Badge variant="warning">Pending Upload</Badge>
                     )}
                   </td>
                   <td className="p-3 text-xs">{formatDate(r.applicationDate)}</td>

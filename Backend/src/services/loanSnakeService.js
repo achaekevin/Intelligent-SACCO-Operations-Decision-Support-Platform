@@ -3,7 +3,8 @@ import fs from 'fs';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { sequelize } from '../models/index.js';
-import { NotFoundError, AppError, ForbiddenError } from '../utils/errors.js';
+import { NotFoundError, AppError, ForbiddenError, ConflictError } from '../utils/errors.js';
+import accountingSnakeService from './accountingSnakeService.js';
 import {
   generateTransactionRef, calculateEMI, calculateSimpleInterest, formatAmount, getPagination,
 } from '../utils/helpers.js';
@@ -81,6 +82,9 @@ const checkIdentityVerificationReady = (docRows = []) => {
   };
 };
 const STATUS_FROM_SNAKE = {
+  DRAFT: 'returned',
+  RETURNED: 'returned',
+  DEFERRED: 'deferred',
   SUBMITTED: 'pending',
   VERIFIED: 'under_review',
   APPROVED: 'approved',
@@ -249,6 +253,9 @@ const formatUnifiedRecord = (app, loan, appraisal, milestones = null) => {
     purpose: app?.purpose || '',
     status: normStatus(rawStatus),
     rawStatus,
+    decisionNotes: app?.decision_notes || null,
+    deferredUntil: app?.deferred_until || null,
+    rejectedReason: app?.rejected_reason || null,
     applicationDate: app?.applied_at || loan?.created_at,
     approvedAt: app?.approved_at || null,
     approvedBy: app?.approved_by || null,
@@ -865,6 +872,8 @@ class LoanSnakeService {
       const s = String(query.status).toLowerCase();
       if (s === 'pending' || s === 'submitted') whereExtra += ` AND a.status IN ('DRAFT','SUBMITTED')`;
       else if (s === 'under_review' || s === 'verified') whereExtra += ` AND a.status = 'VERIFIED'`;
+      else if (s === 'deferred') whereExtra += ` AND a.status = 'DEFERRED'`;
+      else if (s === 'returned') whereExtra += ` AND a.status IN ('RETURNED','DRAFT')`;
       else if (s === 'approved') whereExtra += ` AND a.status = 'APPROVED'`;
       else if (s === 'rejected') whereExtra += ` AND a.status = 'REJECTED'`;
       else if (s === 'disbursed' || s === 'active') whereExtra += ` AND l.status = 'ACTIVE'`;
@@ -884,7 +893,8 @@ class LoanSnakeService {
 
     const rows = await safeQuery(
       `SELECT a.id AS app_id, a.member_id, a.product_id, a.application_number, a.applied_amount, a.duration_months AS app_duration,
-              a.purpose, a.status AS app_status, COALESCE(a.intake_channel, 'STAFF_ASSISTED') AS intake_channel,
+              a.purpose, a.status AS app_status, a.decision_notes, a.deferred_until, a.rejected_reason,
+              COALESCE(a.intake_channel, 'STAFF_ASSISTED') AS intake_channel,
               a.applicant_details, a.details_verified_by, a.details_verified_at,
               a.applied_at, a.approved_at, a.approved_by,
               l.id AS l_id, l.loan_number, l.principal_amount, l.interest_rate AS l_rate, l.duration_months AS l_duration,
@@ -1033,6 +1043,9 @@ class LoanSnakeService {
         duration_months: r.app_duration,
         purpose: r.purpose,
         status: r.app_status,
+        decision_notes: r.decision_notes || null,
+        deferred_until: r.deferred_until || null,
+        rejected_reason: r.rejected_reason || null,
         intake_channel: r.intake_channel,
         applicant_details: r.applicant_details,
         details_verified_by: r.details_verified_by,
@@ -1088,11 +1101,14 @@ class LoanSnakeService {
 
       const latestApproval = approvalMap.get(r.app_id);
       const docSummary = docSummaryMap.get(r.app_id) || null;
-      const isReturned = r.app_status === 'DRAFT' || latestApproval?.decision === 'RETURNED' || (docSummary?.returned || 0) > 0;
+      const isDeferred = r.app_status === 'DEFERRED';
+      const isReturned = r.app_status === 'DRAFT' || r.app_status === 'RETURNED' || latestApproval?.decision === 'RETURNED' || (docSummary?.returned || 0) > 0;
       const safeDecisionNotes =
-        latestApproval && ['APPROVED', 'REJECTED', 'RETURNED'].includes(latestApproval.decision)
+        r.decision_notes ||
+        r.rejected_reason ||
+        (latestApproval && ['APPROVED', 'REJECTED', 'RETURNED'].includes(latestApproval.decision)
           ? (latestApproval.decision_notes || null)
-          : null;
+          : null);
 
       const milestones = {
         appliedAt: r.applied_at,
@@ -1100,8 +1116,10 @@ class LoanSnakeService {
         approvedAt: r.approved_at || null,
         decidedAt: latestApproval?.decided_at || r.approved_at || null,
         disbursedAt: r.disbursed_at || null,
+        deferredUntil: r.deferred_until || null,
         decision: latestApproval?.decision || null,
         decisionNotes: safeDecisionNotes,
+        isDeferred,
         isReturned,
         documentSummary: docSummary,
       };
@@ -1148,6 +1166,43 @@ class LoanSnakeService {
       ? await safeQuery(`SELECT * FROM loan_repayments WHERE loan_id = ? ORDER BY payment_date DESC`, [loan.id])
       : [];
 
+    const histIds = [appId, loan?.id].filter(Boolean);
+    const histPh = histIds.map(() => '?').join(',');
+    const auditHistory = histIds.length > 0
+      ? await safeQuery(
+          `SELECT al.id, al.action, al.entity_name, al.entity_id, al.new_values, al.created_at,
+                  u.first_name AS actor_first_name, u.last_name AS actor_last_name, u.role AS actor_role
+           FROM audit_logs al
+           LEFT JOIN users u ON u.id = al.user_id
+           WHERE al.entity_id IN (${histPh})
+             AND al.action IN (
+               'LOAN_APPLIED','LOAN_ASSESSED','LOAN_DETAILS_VERIFIED','LOAN_RETURNED',
+               'LOAN_DEFERRED','LOAN_RESUBMITTED','LOAN_APPROVED','LOAN_REJECTED','LOAN_DISBURSED',
+               'LOAN_REPAYMENT_RECORDED','LOAN_REPAYMENT_REVERSED'
+             )
+           ORDER BY al.created_at ASC`,
+          histIds
+        )
+      : [];
+
+    const workflowHistory = auditHistory.map((h) => {
+      let details = {};
+      try {
+        details = typeof h.new_values === 'string' ? JSON.parse(h.new_values) : (h.new_values || {});
+      } catch {
+        details = {};
+      }
+      return {
+        id: h.id,
+        action: h.action,
+        actorName: `${h.actor_first_name || ''} ${h.actor_last_name || ''}`.trim() || 'SACCO System',
+        actorRole: h.actor_role || null,
+        notes: details.reason || details.notes || details.recommendation || null,
+        deferUntil: details.deferUntil || null,
+        timestamp: h.created_at,
+      };
+    });
+
     const mappedGuarantors = guarantors.map((g) => {
       const st = String(g.status || 'PENDING').toLowerCase();
       return {
@@ -1167,6 +1222,7 @@ class LoanSnakeService {
         approvedBy: actors.approvedBy || application?.approved_by || null,
         disbursedBy: actors.disbursedBy,
       },
+      workflowHistory,
       guarantors: mappedGuarantors,
       guarantorSummary: summarizeGuarantors(mappedGuarantors),
       collateral,
@@ -1189,7 +1245,7 @@ class LoanSnakeService {
     const { loan, application } = await resolveLoanOrApp(id, organizationId);
     const appId = application?.id;
     if (!appId) throw new AppError('Loan application record not found for appraisal.', 400);
-    if (!['DRAFT', 'SUBMITTED', 'VERIFIED'].includes(application.status)) {
+    if (!['DRAFT', 'SUBMITTED', 'VERIFIED', 'DEFERRED', 'RETURNED'].includes(application.status)) {
       throw new AppError(`Cannot appraise application with status ${application.status}.`, 400);
     }
 
@@ -1257,8 +1313,15 @@ class LoanSnakeService {
       }
     );
 
-    const newStatus = data.recommendation === 'RETURN' ? 'DRAFT' : 'VERIFIED';
-    await sequelize.query(`UPDATE loan_applications SET status = ? WHERE id = ?`, { replacements: [newStatus, appId] });
+    const newStatus = data.recommendation === 'RETURN'
+      ? 'RETURNED'
+      : data.recommendation === 'DEFER'
+        ? 'DEFERRED'
+        : 'VERIFIED';
+    await sequelize.query(
+      `UPDATE loan_applications SET status = ?, decision_notes = COALESCE(?, decision_notes) WHERE id = ?`,
+      { replacements: [newStatus, data.affordabilityNotes || null, appId] }
+    );
 
     const actors = await getWorkflowActors(appId, loan?.id);
     if (newStatus === 'VERIFIED') {
@@ -1323,6 +1386,133 @@ class LoanSnakeService {
     };
   }
 
+  async _notifyWorkflowMember(application, title, message, type = 'INFO') {
+    try {
+      const userId = application?.member_user_id;
+      if (!userId) return;
+      await sequelize.query(
+        `INSERT INTO notifications (id, user_id, title, message, type, is_read, created_at)
+         VALUES (UUID(), ?, ?, ?, ?, 0, NOW())`,
+        { replacements: [userId, title, message, type] }
+      );
+    } catch (e) {
+      logger.warn(`Workflow notification skipped: ${e.message}`);
+    }
+  }
+
+  async deferApplication(id, organizationId, officerUser, { reason, deferUntil } = {}) {
+    await ensureGovernanceTables();
+    const officerId = typeof officerUser === 'string' ? officerUser : officerUser?.id;
+    const officerRole = typeof officerUser === 'object' ? officerUser?.role : null;
+    const { application, loan } = await resolveLoanOrApp(id, organizationId);
+    if (!application) throw new AppError('Loan application not found.', 404);
+    if (!['SUBMITTED', 'VERIFIED', 'RETURNED', 'DRAFT'].includes(application.status)) {
+      throw new AppError(`Cannot defer application with status: ${application.status}.`, 400);
+    }
+
+    const deferDateStr = deferUntil
+      ? (deferUntil instanceof Date ? deferUntil.toISOString().slice(0, 10) : String(deferUntil).slice(0, 10))
+      : null;
+
+    await sequelize.query(
+      `UPDATE loan_applications SET status = 'DEFERRED', decision_notes = ?, deferred_until = ? WHERE id = ?`,
+      { replacements: [reason, deferDateStr, application.id] }
+    );
+
+    await writeAudit(officerId, 'LOAN_DEFERRED', 'loan_applications', application.id, null, {
+      deferredBy: officerId,
+      role: officerRole,
+      reason,
+      deferUntil: deferDateStr,
+    });
+
+    await this._notifyWorkflowMember(
+      application,
+      `Loan Application Deferred (${application.application_number})`,
+      `Your loan application ${application.application_number} has been deferred. Reason: ${reason}${deferDateStr ? ` (Review date: ${deferDateStr})` : ''}`,
+      'WARNING'
+    );
+
+    const updated = await resolveLoanOrApp(application.id, organizationId);
+    const actors = await getWorkflowActors(application.id, loan?.id);
+    return formatUnifiedRecord(updated.application, updated.loan, actors.latestAppraisal);
+  }
+
+  async returnApplication(id, organizationId, officerUser, { reason } = {}) {
+    await ensureGovernanceTables();
+    const officerId = typeof officerUser === 'string' ? officerUser : officerUser?.id;
+    const officerRole = typeof officerUser === 'object' ? officerUser?.role : null;
+    const { application, loan } = await resolveLoanOrApp(id, organizationId);
+    if (!application) throw new AppError('Loan application not found.', 404);
+    if (!['SUBMITTED', 'VERIFIED', 'DEFERRED', 'APPROVED'].includes(application.status)) {
+      throw new AppError(`Cannot return application with status: ${application.status}.`, 400);
+    }
+
+    await sequelize.query(
+      `UPDATE loan_applications SET status = 'RETURNED', decision_notes = ? WHERE id = ?`,
+      { replacements: [reason, application.id] }
+    );
+
+    await sequelize.query(
+      `UPDATE approval_requests SET decision = 'RETURNED', checker_id = ?, checker_role = ?, decision_notes = ?, decided_at = NOW()
+       WHERE entity_id = ? AND request_type = 'LOAN_APPROVAL' AND decision = 'PENDING'`,
+      { replacements: [officerId, officerRole || 'loan_officer', reason, application.id] }
+    );
+
+    await writeAudit(officerId, 'LOAN_RETURNED', 'loan_applications', application.id, null, {
+      returnedBy: officerId,
+      role: officerRole,
+      reason,
+    });
+
+    await this._notifyWorkflowMember(
+      application,
+      `Loan Application Returned for Correction (${application.application_number})`,
+      `Action required on loan application ${application.application_number}: ${reason}`,
+      'WARNING'
+    );
+
+    const updated = await resolveLoanOrApp(application.id, organizationId);
+    const actors = await getWorkflowActors(application.id, loan?.id);
+    return formatUnifiedRecord(updated.application, updated.loan, actors.latestAppraisal);
+  }
+
+  async resubmitApplication(id, organizationId, actorUser, data = {}) {
+    await ensureGovernanceTables();
+    const actorId = typeof actorUser === 'string' ? actorUser : actorUser?.id;
+    const { application, loan } = await resolveLoanOrApp(id, organizationId);
+    if (!application) throw new AppError('Loan application not found.', 404);
+    if (!['RETURNED', 'DRAFT', 'DEFERRED'].includes(application.status)) {
+      throw new AppError(`Only returned or deferred applications can be resubmitted. Current status: ${application.status}.`, 400);
+    }
+
+    const newAmount = data.amount ?? data.principalAmount ?? application.applied_amount;
+    const newTerm = data.termMonths ?? application.duration_months;
+    const newPurpose = data.purpose ?? application.purpose;
+
+    await sequelize.query(
+      `UPDATE loan_applications
+       SET status = 'SUBMITTED',
+           applied_amount = ?,
+           duration_months = ?,
+           purpose = ?,
+           deferred_until = NULL
+       WHERE id = ?`,
+      { replacements: [parseFloat(newAmount), parseInt(newTerm, 10), newPurpose, application.id] }
+    );
+
+    await writeAudit(actorId, 'LOAN_RESUBMITTED', 'loan_applications', application.id, null, {
+      resubmittedBy: actorId,
+      notes: data.notes || 'Applicant updated and resubmitted application for review.',
+      appliedAmount: parseFloat(newAmount),
+      termMonths: parseInt(newTerm, 10),
+    });
+
+    const updated = await resolveLoanOrApp(application.id, organizationId);
+    const actors = await getWorkflowActors(application.id, loan?.id);
+    return formatUnifiedRecord(updated.application, updated.loan, actors.latestAppraisal);
+  }
+
   async approve(id, organizationId, approverUser, notes) {
     await ensureGovernanceTables();
     const approverId = typeof approverUser === 'string' ? approverUser : approverUser?.id;
@@ -1330,7 +1520,7 @@ class LoanSnakeService {
 
     const { application, loan } = await resolveLoanOrApp(id, organizationId);
     if (!application) throw new AppError('Loan application not found.', 404);
-    if (!['SUBMITTED', 'VERIFIED'].includes(application.status)) {
+    if (!['SUBMITTED', 'VERIFIED', 'DEFERRED'].includes(application.status)) {
       throw new AppError(`Cannot approve loan with status: ${application.status}.`, 400);
     }
 
@@ -1366,8 +1556,8 @@ class LoanSnakeService {
     }
 
     await sequelize.query(
-      `UPDATE loan_applications SET status = 'APPROVED', approved_at = NOW(), approved_by = ? WHERE id = ?`,
-      { replacements: [approverId, application.id] }
+      `UPDATE loan_applications SET status = 'APPROVED', approved_at = NOW(), approved_by = ?, decision_notes = COALESCE(?, decision_notes) WHERE id = ?`,
+      { replacements: [approverId, notes || null, application.id] }
     );
 
     // Sync any pending approval_request row
@@ -1383,16 +1573,24 @@ class LoanSnakeService {
       amount,
     });
 
+    await this._notifyWorkflowMember(
+      application,
+      `Loan Application Approved (${application.application_number})`,
+      `Good news! Your loan application ${application.application_number} for KES ${amount.toLocaleString()} has been approved.`,
+      'SUCCESS'
+    );
+
     const updated = await resolveLoanOrApp(application.id, organizationId);
     return formatUnifiedRecord(updated.application, updated.loan, actors.latestAppraisal);
   }
 
   async reject(id, organizationId, rejectorUser, reason) {
+    await ensureGovernanceTables();
     const rejectorId = typeof rejectorUser === 'string' ? rejectorUser : rejectorUser?.id;
     const rejectorRole = typeof rejectorUser === 'object' ? rejectorUser?.role : null;
     const { application, loan } = await resolveLoanOrApp(id, organizationId);
     if (!application) throw new AppError('Loan application not found.', 404);
-    if (!['DRAFT', 'SUBMITTED', 'VERIFIED', 'APPROVED'].includes(application.status)) {
+    if (!['DRAFT', 'SUBMITTED', 'VERIFIED', 'DEFERRED', 'RETURNED', 'APPROVED'].includes(application.status)) {
       throw new AppError(`Cannot reject loan with status: ${application.status}.`, 400);
     }
 
@@ -1402,8 +1600,8 @@ class LoanSnakeService {
     }
 
     await sequelize.query(
-      `UPDATE loan_applications SET status = 'REJECTED', approved_by = ? WHERE id = ?`,
-      { replacements: [rejectorId, application.id] }
+      `UPDATE loan_applications SET status = 'REJECTED', approved_by = ?, decision_notes = ?, rejected_reason = ? WHERE id = ?`,
+      { replacements: [rejectorId, reason, reason, application.id] }
     );
 
     const [apprUpdated] = await sequelize.query(
@@ -1438,6 +1636,12 @@ class LoanSnakeService {
     }
 
     await writeAudit(rejectorId, 'LOAN_REJECTED', 'loan_applications', application.id, null, { rejectedBy: rejectorId, reason });
+    await this._notifyWorkflowMember(
+      application,
+      `Loan Application Declined (${application.application_number})`,
+      `Your loan application ${application.application_number} was declined. Reason: ${reason}`,
+      'ALERT'
+    );
     const updated = await resolveLoanOrApp(application.id, organizationId);
     return formatUnifiedRecord(updated.application, updated.loan, actors.latestAppraisal);
   }
@@ -1606,6 +1810,28 @@ class LoanSnakeService {
         }
       );
 
+      const disbCreditCode =
+        disbursementMethod === 'account_credit'
+          ? '2001'
+          : disbursementMethod === 'mpesa'
+            ? '1002'
+            : '1001';
+      try {
+        await accountingSnakeService.post({
+          organizationId,
+          description: `Loan disbursement ${loanNo} (${disbursementMethod || 'account_credit'})`,
+          postedBy: disburserId,
+          transaction: t,
+          lines: [
+            { accountCode: '1100', type: 'debit', amount: principal },
+            { accountCode: disbCreditCode, type: 'credit', amount: principal },
+          ],
+        });
+      } catch (glErr) {
+        if (glErr instanceof ForbiddenError) throw glErr;
+        logger.warn(`Loan disbursement GL post skipped (${loanNo}): ${glErr.message}`);
+      }
+
       await t.commit();
 
       await writeAudit(disburserId, 'LOAN_DISBURSED', 'loans', newLoanId, null, {
@@ -1618,6 +1844,13 @@ class LoanSnakeService {
         amount: principal,
       });
 
+      await this._notifyWorkflowMember(
+        application,
+        `Loan Disbursed (${loanNo})`,
+        `Your loan ${loanNo} of KES ${principal.toLocaleString()} has been disbursed via ${disbursementMethod || 'account_credit'}.`,
+        'SUCCESS'
+      );
+
       const updated = await resolveLoanOrApp(newLoanId, organizationId);
       return formatUnifiedRecord(updated.application, updated.loan, actors.latestAppraisal);
     } catch (err) {
@@ -1626,13 +1859,86 @@ class LoanSnakeService {
     }
   }
 
-  async repay(id, organizationId, { amount, paymentMethod, externalReference, processedBy }) {
-    const { loan, application } = await resolveLoanOrApp(id, organizationId);
-    if (!loan || !['ACTIVE', 'RESTRUCTURED'].includes(loan.status)) {
+  async _syncOverdueSchedulesForOrg(organizationId) {
+    await sequelize.query(
+      `UPDATE loan_schedules ls
+       JOIN loans l ON l.id = ls.loan_id
+       JOIN members m ON m.id = l.member_id
+       SET ls.status = 'OVERDUE'
+       WHERE m.organization_id = ?
+         AND l.status IN ('ACTIVE','RESTRUCTURED','DEFAULTED')
+         AND ls.status IN ('PENDING','PARTIAL')
+         AND ls.due_date < CURDATE()`,
+      { replacements: [organizationId] }
+    );
+  }
+
+  async _recomputeSchedulesFromRepayments(loanId, transaction = null) {
+    await sequelize.query(
+      `UPDATE loan_schedules
+       SET paid_amount = 0.00,
+           status = CASE WHEN due_date < CURDATE() THEN 'OVERDUE' ELSE 'PENDING' END
+       WHERE loan_id = ?`,
+      { replacements: [loanId], transaction }
+    );
+
+    const [netRows] = await sequelize.query(
+      `SELECT COALESCE(SUM(amount_paid - penalty_paid), 0) AS net_schedule_paid
+       FROM loan_repayments WHERE loan_id = ?`,
+      { replacements: [loanId], transaction }
+    );
+    let pool = Math.max(0, formatAmount(parseFloat(netRows?.[0]?.net_schedule_paid || 0)));
+
+    const [schedules] = await sequelize.query(
+      `SELECT * FROM loan_schedules WHERE loan_id = ? ORDER BY installment_number ASC FOR UPDATE`,
+      { replacements: [loanId], transaction }
+    );
+
+    const todayStr = new Date().toISOString().slice(0, 10);
+    for (const row of schedules) {
+      const totalDue = formatAmount(row.total_due);
+      if (pool <= 0) {
+        const dueStr = String(row.due_date || '').slice(0, 10);
+        const st = dueStr && dueStr < todayStr ? 'OVERDUE' : 'PENDING';
+        await sequelize.query(`UPDATE loan_schedules SET paid_amount = 0.00, status = ? WHERE id = ?`, {
+          replacements: [st, row.id],
+          transaction,
+        });
+        continue;
+      }
+      const applyHere = Math.min(pool, Math.max(0, totalDue));
+      pool = formatAmount(pool - applyHere);
+      const dueStr = String(row.due_date || '').slice(0, 10);
+      const st = applyHere + 0.005 >= totalDue
+        ? 'PAID'
+        : applyHere > 0
+          ? 'PARTIAL'
+          : (dueStr && dueStr < todayStr ? 'OVERDUE' : 'PENDING');
+      await sequelize.query(`UPDATE loan_schedules SET paid_amount = ?, status = ? WHERE id = ?`, {
+        replacements: [applyHere, st, row.id],
+        transaction,
+      });
+    }
+  }
+
+  async repay(id, organizationId, { amount, paymentMethod, externalReference, processedBy, skipAccounting = false }) {
+    const { loan } = await resolveLoanOrApp(id, organizationId);
+    if (!loan || !['ACTIVE', 'RESTRUCTURED', 'DEFAULTED'].includes(loan.status)) {
       throw new AppError('Only active/disbursed loans can receive repayments.', 400);
     }
     const parsedAmount = formatAmount(amount);
     if (parsedAmount <= 0) throw new AppError('Repayment amount must be positive.', 400);
+
+    const trimmedRef = externalReference ? String(externalReference).trim() : '';
+    if (trimmedRef) {
+      const [dup] = await safeQuery(
+        `SELECT id FROM loan_repayments WHERE loan_id = ? AND receipt_number = ? LIMIT 1`,
+        [loan.id, trimmedRef]
+      );
+      if (dup) {
+        throw new ConflictError(`A repayment with reference "${trimmedRef}" has already been recorded for this loan.`);
+      }
+    }
 
     const t = await sequelize.transaction();
     try {
@@ -1641,54 +1947,103 @@ class LoanSnakeService {
         { replacements: [loan.id], transaction: t }
       );
       const lockedLoan = lockedLoans?.[0];
-      if (!lockedLoan || !['ACTIVE', 'RESTRUCTURED'].includes(lockedLoan.status)) {
+      if (!lockedLoan || !['ACTIVE', 'RESTRUCTURED', 'DEFAULTED'].includes(lockedLoan.status)) {
         throw new AppError('Only active/disbursed loans can receive repayments.', 400);
       }
 
-      const [nextDueRows] = await sequelize.query(
-        `SELECT * FROM loan_schedules WHERE loan_id = ? AND status IN ('PENDING','PARTIAL','OVERDUE') ORDER BY installment_number ASC LIMIT 1 FOR UPDATE`,
-        { replacements: [lockedLoan.id], transaction: t }
-      );
-      const nextDue = nextDueRows?.[0];
-      let principalPaid = parsedAmount;
+      let remainingToAllocate = parsedAmount;
+      let penaltyPaid = 0;
       let interestPaid = 0;
 
-      if (nextDue) {
-        const remainingDue = formatAmount(parseFloat(nextDue.total_due) - parseFloat(nextDue.paid_amount));
-        const applied = Math.min(parsedAmount, Math.max(remainingDue, 0));
-        const ratio = parseFloat(nextDue.total_due) > 0 ? parseFloat(nextDue.interest_due) / parseFloat(nextDue.total_due) : 0;
-        interestPaid = formatAmount(applied * ratio);
-        principalPaid = formatAmount(parsedAmount - interestPaid);
-        const newPaid = formatAmount(parseFloat(nextDue.paid_amount) + applied);
-        const newInstStatus = newPaid >= parseFloat(nextDue.total_due) ? 'PAID' : 'PARTIAL';
+      const [pendingPenalties] = await sequelize.query(
+        `SELECT * FROM loan_penalties WHERE loan_id = ? AND status = 'PENDING' ORDER BY assessed_at ASC FOR UPDATE`,
+        { replacements: [lockedLoan.id], transaction: t }
+      );
+      for (const pen of pendingPenalties) {
+        if (remainingToAllocate <= 0) break;
+        const penAmt = formatAmount(pen.penalty_amount);
+        if (remainingToAllocate + 0.005 >= penAmt) {
+          await sequelize.query(`UPDATE loan_penalties SET status = 'PAID' WHERE id = ?`, {
+            replacements: [pen.id],
+            transaction: t,
+          });
+          penaltyPaid = formatAmount(penaltyPaid + penAmt);
+          remainingToAllocate = formatAmount(remainingToAllocate - penAmt);
+        }
+      }
+
+      const [dueRows] = await sequelize.query(
+        `SELECT * FROM loan_schedules
+         WHERE loan_id = ? AND status IN ('OVERDUE','PENDING','PARTIAL')
+         ORDER BY installment_number ASC FOR UPDATE`,
+        { replacements: [lockedLoan.id], transaction: t }
+      );
+
+      const todayStr = new Date().toISOString().slice(0, 10);
+      for (const sched of dueRows) {
+        if (remainingToAllocate <= 0) {
+          const dueStr = String(sched.due_date || '').slice(0, 10);
+          if (sched.status === 'PENDING' && dueStr && dueStr < todayStr) {
+            await sequelize.query(`UPDATE loan_schedules SET status = 'OVERDUE' WHERE id = ?`, {
+              replacements: [sched.id],
+              transaction: t,
+            });
+          }
+          continue;
+        }
+        const totalDue = formatAmount(sched.total_due);
+        const alreadyPaid = formatAmount(sched.paid_amount || 0);
+        const remainingDue = Math.max(0, formatAmount(totalDue - alreadyPaid));
+        if (remainingDue <= 0) continue;
+
+        const applied = Math.min(remainingToAllocate, remainingDue);
+        const ratio = totalDue > 0 ? parseFloat(sched.interest_due) / totalDue : 0;
+        const rowInterest = formatAmount(applied * ratio);
+        interestPaid = formatAmount(interestPaid + rowInterest);
+
+        const newPaid = formatAmount(alreadyPaid + applied);
+        const newInstStatus = newPaid + 0.005 >= totalDue ? 'PAID' : 'PARTIAL';
 
         await sequelize.query(`UPDATE loan_schedules SET paid_amount = ?, status = ? WHERE id = ?`, {
-          replacements: [newPaid, newInstStatus, nextDue.id],
+          replacements: [newPaid, newInstStatus, sched.id],
           transaction: t,
         });
+        remainingToAllocate = formatAmount(remainingToAllocate - applied);
       }
+
+      const principalPaid = Math.max(0, formatAmount(parsedAmount - interestPaid - penaltyPaid));
 
       const methodMap = {
         cash: 'CASH',
         mpesa: 'MPESA',
         bank_transfer: 'CHECK',
+        cheque: 'CHECK',
         account_debit: 'SAVINGS_DEDUCTION',
       };
       const dbMethod = methodMap[String(paymentMethod || 'cash').toLowerCase()] || 'CASH';
-      const receiptNo = externalReference || generateTransactionRef();
+      const receiptNo = trimmedRef || generateTransactionRef();
+      const repaymentId = crypto.randomUUID();
 
       await sequelize.query(
         `INSERT INTO loan_repayments (id, loan_id, receipt_number, amount_paid, principal_paid, interest_paid, penalty_paid, payment_method, payment_date)
-         VALUES (UUID(), ?, ?, ?, ?, ?, 0.00, ?, NOW())`,
-        { replacements: [loan.id, receiptNo, parsedAmount, principalPaid, interestPaid, dbMethod], transaction: t }
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW())`,
+        { replacements: [repaymentId, loan.id, receiptNo, parsedAmount, principalPaid, interestPaid, penaltyPaid, dbMethod], transaction: t }
       );
 
-      const newBalance = Math.max(0, formatAmount(parseFloat(lockedLoan.balance_amount) - parsedAmount));
-      const newStatus = newBalance === 0 ? 'PAID_OFF' : lockedLoan.status;
+      const rawNextBalance = formatAmount(parseFloat(lockedLoan.balance_amount) - parsedAmount);
+      const newBalance = rawNextBalance <= 0.01 ? 0 : rawNextBalance;
+      const newStatus = newBalance === 0 ? 'PAID_OFF' : (lockedLoan.status === 'DEFAULTED' && newBalance > 0 ? 'ACTIVE' : lockedLoan.status);
       await sequelize.query(`UPDATE loans SET balance_amount = ?, status = ?, updated_at = NOW() WHERE id = ?`, {
         replacements: [newBalance, newStatus, lockedLoan.id],
         transaction: t,
       });
+
+      if (newStatus === 'PAID_OFF') {
+        await sequelize.query(
+          `UPDATE loan_guarantors SET status = 'RELEASED' WHERE loan_id = ? AND status IN ('PENDING','ACCEPTED')`,
+          { replacements: [lockedLoan.id], transaction: t }
+        );
+      }
 
       await sequelize.query(
         `INSERT INTO transactions (id, organization_id, branch_id, transaction_number, module, amount, type, status, narrative, created_at)
@@ -1699,15 +2054,444 @@ class LoanSnakeService {
         }
       );
 
+      if (!skipAccounting) {
+        const debitCode = dbMethod === 'MPESA' ? '1002' : '1001';
+        const glLines = [{ accountCode: debitCode, type: 'debit', amount: parsedAmount }];
+        if (principalPaid > 0) glLines.push({ accountCode: '1100', type: 'credit', amount: principalPaid });
+        if (interestPaid > 0) glLines.push({ accountCode: '4001', type: 'credit', amount: interestPaid });
+        if (penaltyPaid > 0) glLines.push({ accountCode: '4003', type: 'credit', amount: penaltyPaid });
+        if (glLines.length >= 2) {
+          try {
+            await accountingSnakeService.post({
+              organizationId,
+              description: `Loan repayment ${loan.loan_number} (${receiptNo})`,
+              postedBy: processedBy,
+              transaction: t,
+              lines: glLines,
+            });
+          } catch (glErr) {
+            if (glErr instanceof ForbiddenError) throw glErr;
+            logger.warn(`Loan repayment GL post skipped (${receiptNo}): ${glErr.message}`);
+          }
+        }
+      }
+
       await t.commit();
-      await writeAudit(processedBy, 'LOAN_REPAYMENT', 'loans', loan.id, null, { receiptNo, amount: parsedAmount, paymentMethod: dbMethod });
+      await writeAudit(processedBy, 'LOAN_REPAYMENT', 'loans', loan.id, null, {
+        repaymentId,
+        receiptNo,
+        amount: parsedAmount,
+        principalPaid,
+        interestPaid,
+        penaltyPaid,
+        paymentMethod: dbMethod,
+      });
 
       const updated = await resolveLoanOrApp(loan.id, organizationId);
-      return formatUnifiedRecord(updated.application, updated.loan, null);
+      const result = formatUnifiedRecord(updated.application, updated.loan, null);
+      result.lastRepaymentId = repaymentId;
+      result.lastReceiptNumber = receiptNo;
+      return result;
     } catch (err) {
       await t.rollback();
       throw err;
     }
+  }
+
+  async reverseRepayment(repaymentId, organizationId, { reason, reversedBy }) {
+    await ensureGovernanceTables();
+    const [orig] = await safeQuery(
+      `SELECT lr.*, l.id AS resolved_loan_id, l.loan_number, l.balance_amount, l.status AS loan_status,
+              m.organization_id, m.branch_id
+       FROM loan_repayments lr
+       JOIN loans l ON l.id = lr.loan_id
+       JOIN members m ON m.id = l.member_id
+       WHERE lr.id = ? AND m.organization_id = ? LIMIT 1`,
+      [repaymentId, organizationId]
+    );
+    if (!orig) throw new NotFoundError('Loan repayment record not found.');
+    if (parseFloat(orig.amount_paid || 0) <= 0 || String(orig.receipt_number || '').startsWith('REV-')) {
+      throw new AppError('Reversal records cannot themselves be reversed.', 400);
+    }
+
+    const revRef = `REV-${orig.receipt_number}`.slice(0, 95);
+    const [alreadyRev] = await safeQuery(
+      `SELECT id FROM loan_repayments WHERE loan_id = ? AND receipt_number = ? LIMIT 1`,
+      [orig.resolved_loan_id, revRef]
+    );
+    if (alreadyRev) {
+      throw new AppError(`Repayment ${orig.receipt_number} has already been reversed.`, 400);
+    }
+
+    const [postAudit] = await safeQuery(
+      `SELECT user_id FROM audit_logs
+       WHERE entity_name = 'loans' AND action = 'LOAN_REPAYMENT' AND new_values LIKE ? LIMIT 1`,
+      [`%${orig.receipt_number}%`]
+    );
+    if (postAudit?.user_id) {
+      assertMakerChecker(postAudit.user_id, reversedBy, 'reverse a loan repayment you posted yourself');
+    }
+
+    const origAmount = formatAmount(orig.amount_paid);
+    const origPrin = formatAmount(orig.principal_paid);
+    const origInt = formatAmount(orig.interest_paid);
+    const origPen = formatAmount(orig.penalty_paid);
+    const revId = crypto.randomUUID();
+    const revTxId = crypto.randomUUID();
+
+    const t = await sequelize.transaction();
+    try {
+      const [lockedLoans] = await sequelize.query(
+        `SELECT * FROM loans WHERE id = ? LIMIT 1 FOR UPDATE`,
+        { replacements: [orig.resolved_loan_id], transaction: t }
+      );
+      const lockedLoan = lockedLoans?.[0];
+      if (!lockedLoan) throw new NotFoundError('Associated loan record not found.');
+
+      await sequelize.query(
+        `INSERT INTO loan_repayments (id, loan_id, receipt_number, amount_paid, principal_paid, interest_paid, penalty_paid, payment_method, payment_date)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW())`,
+        {
+          replacements: [revId, lockedLoan.id, revRef, -origAmount, -origPrin, -origInt, -origPen, orig.payment_method],
+          transaction: t,
+        }
+      );
+
+      if (origPen > 0) {
+        const [paidPens] = await sequelize.query(
+          `SELECT id FROM loan_penalties WHERE loan_id = ? AND status = 'PAID' ORDER BY assessed_at DESC`,
+          { replacements: [lockedLoan.id], transaction: t }
+        );
+        if (paidPens?.[0]) {
+          await sequelize.query(`UPDATE loan_penalties SET status = 'PENDING' WHERE id = ?`, {
+            replacements: [paidPens[0].id],
+            transaction: t,
+          });
+        }
+      }
+
+      await this._recomputeSchedulesFromRepayments(lockedLoan.id, t);
+
+      const restoredBalance = formatAmount(parseFloat(lockedLoan.balance_amount || 0) + origAmount);
+      const restoredStatus = lockedLoan.status === 'PAID_OFF' ? 'ACTIVE' : lockedLoan.status;
+      await sequelize.query(
+        `UPDATE loans SET balance_amount = ?, status = ?, updated_at = NOW() WHERE id = ?`,
+        { replacements: [restoredBalance, restoredStatus, lockedLoan.id], transaction: t }
+      );
+
+      const [origTxRows] = await sequelize.query(
+        `SELECT id FROM transactions WHERE organization_id = ? AND transaction_number = ? LIMIT 1`,
+        { replacements: [organizationId, orig.receipt_number], transaction: t }
+      );
+      const origTxId = origTxRows?.[0]?.id || null;
+
+      await sequelize.query(
+        `INSERT INTO transactions (id, organization_id, branch_id, transaction_number, module, amount, type, status, narrative, created_at)
+         VALUES (?, ?, ?, ?, 'LOANS', ?, 'DEBIT', 'POSTED', ?, NOW())`,
+        {
+          replacements: [
+            revTxId,
+            organizationId,
+            orig.branch_id || null,
+            revRef,
+            origAmount,
+            `[REVERSAL OF ${orig.receipt_number}] ${reason}`,
+          ],
+          transaction: t,
+        }
+      );
+
+      if (origTxId) {
+        await sequelize.query(`UPDATE transactions SET status = 'REVERSED' WHERE id = ?`, {
+          replacements: [origTxId],
+          transaction: t,
+        });
+        await sequelize.query(
+          `INSERT INTO transaction_reversals (id, original_transaction_id, reversal_transaction_id, reason, reversed_by, created_at)
+           VALUES (UUID(), ?, ?, ?, ?, NOW())`,
+          { replacements: [origTxId, revTxId, reason, reversedBy], transaction: t }
+        );
+      }
+
+      const creditCode = orig.payment_method === 'MPESA' ? '1002' : '1001';
+      const glLines = [{ accountCode: creditCode, type: 'credit', amount: origAmount }];
+      if (origPrin > 0) glLines.push({ accountCode: '1100', type: 'debit', amount: origPrin });
+      if (origInt > 0) glLines.push({ accountCode: '4001', type: 'debit', amount: origInt });
+      if (origPen > 0) glLines.push({ accountCode: '4003', type: 'debit', amount: origPen });
+      if (glLines.length >= 2) {
+        try {
+          await accountingSnakeService.post({
+            organizationId,
+            description: `[REVERSAL OF ${orig.receipt_number}] Loan ${orig.loan_number}: ${reason}`,
+            postedBy: reversedBy,
+            transaction: t,
+            lines: glLines,
+          });
+        } catch (glErr) {
+          if (glErr instanceof ForbiddenError) throw glErr;
+          logger.warn(`Loan repayment reversal GL post skipped (${revRef}): ${glErr.message}`);
+        }
+      }
+
+      await t.commit();
+      await writeAudit(reversedBy, 'LOAN_REPAYMENT_REVERSED', 'loan_repayments', orig.id, { amount: origAmount, receipt: orig.receipt_number }, {
+        reversalId: revId,
+        reversalRef: revRef,
+        reason,
+        restoredBalance,
+      });
+
+      return {
+        originalRepaymentId: orig.id,
+        reversalId: revId,
+        reversalReference: revRef,
+        loanId: lockedLoan.id,
+        loanNumber: orig.loan_number,
+        restoredBalance,
+        status: restoredStatus,
+      };
+    } catch (err) {
+      await t.rollback();
+      throw err;
+    }
+  }
+
+  async getRepaymentReceipt(repaymentId, organizationId) {
+    const [rp] = await safeQuery(
+      `SELECT lr.*, l.loan_number, l.balance_amount, l.principal_amount,
+              p.name AS product_name, p.code AS product_code,
+              m.id AS member_id, m.first_name, m.last_name, m.member_number, m.branch_id,
+              o.name AS org_name, o.phone AS org_phone, o.email AS org_email, o.address AS org_address,
+              b.name AS branch_name, b.code AS branch_code
+       FROM loan_repayments lr
+       JOIN loans l ON l.id = lr.loan_id
+       JOIN members m ON m.id = l.member_id
+       LEFT JOIN loan_products p ON p.id = l.product_id
+       LEFT JOIN organizations o ON o.id = m.organization_id
+       LEFT JOIN branches b ON b.id = m.branch_id
+       WHERE lr.id = ? AND m.organization_id = ? LIMIT 1`,
+      [repaymentId, organizationId]
+    );
+    if (!rp) throw new NotFoundError('Repayment record not found.');
+
+    const [revRow] = await safeQuery(
+      `SELECT id FROM loan_repayments WHERE loan_id = ? AND receipt_number = ? LIMIT 1`,
+      [rp.loan_id, `REV-${rp.receipt_number}`.slice(0, 95)]
+    );
+
+    return {
+      receipt: {
+        id: rp.id,
+        reference: rp.receipt_number,
+        paymentDate: rp.payment_date,
+        amountPaid: parseFloat(rp.amount_paid || 0),
+        principalPaid: parseFloat(rp.principal_paid || 0),
+        interestPaid: parseFloat(rp.interest_paid || 0),
+        penaltyPaid: parseFloat(rp.penalty_paid || 0),
+        paymentMethod: String(rp.payment_method || 'CASH').toLowerCase(),
+        status: revRow ? 'reversed' : parseFloat(rp.amount_paid || 0) < 0 ? 'reversal' : 'completed',
+      },
+      loan: {
+        id: rp.loan_id,
+        loanNumber: rp.loan_number,
+        type: rp.product_name || rp.product_code || 'Loan Facility',
+        principalBalance: parseFloat(rp.balance_amount || 0),
+      },
+      member: {
+        id: rp.member_id,
+        name: `${rp.first_name || ''} ${rp.last_name || ''}`.trim(),
+        memberNumber: rp.member_number,
+      },
+      teller: { name: 'SACCO Cashier / System' },
+      organization: {
+        name: rp.org_name || 'Imara SACCO',
+        phone: rp.org_phone || '',
+        email: rp.org_email || '',
+        address: rp.org_address || '',
+      },
+      branch: {
+        name: rp.branch_name || 'Head Office',
+        code: rp.branch_code || 'HQ',
+      },
+    };
+  }
+
+  async getArrearsReport(organizationId, { branchId = null, minDaysOverdue = 1 } = {}) {
+    await ensureGovernanceTables();
+    await this._syncOverdueSchedulesForOrg(organizationId);
+
+    const params = [organizationId];
+    let branchFilter = '';
+    if (branchId) {
+      branchFilter = 'AND m.branch_id = ?';
+      params.push(branchId);
+    }
+
+    const rows = await safeQuery(
+      `SELECT l.id, l.loan_number, l.principal_amount, l.total_repayable, l.balance_amount, l.status, l.disbursed_at, l.maturity_date,
+              m.id AS member_id, m.member_number, m.first_name, m.last_name,
+              COALESCE((SELECT contact_value FROM member_contacts mc WHERE mc.member_id = m.id AND mc.contact_type = 'PRIMARY_PHONE' LIMIT 1), '') AS phone,
+              COUNT(CASE WHEN ls.status IN ('OVERDUE','PENDING','PARTIAL') AND ls.due_date < CURDATE() THEN 1 END) AS overdue_installments,
+              COALESCE(SUM(CASE WHEN ls.status IN ('OVERDUE','PENDING','PARTIAL') AND ls.due_date < CURDATE() THEN GREATEST(0, ls.total_due - ls.paid_amount) ELSE 0 END), 0) AS overdue_amount,
+              MIN(CASE WHEN ls.status IN ('OVERDUE','PENDING','PARTIAL') AND ls.due_date < CURDATE() THEN ls.due_date END) AS oldest_overdue_date,
+              COALESCE(DATEDIFF(CURDATE(), MIN(CASE WHEN ls.status IN ('OVERDUE','PENDING','PARTIAL') AND ls.due_date < CURDATE() THEN ls.due_date END)), 0) AS days_past_due,
+              COALESCE((SELECT SUM(lp2.penalty_amount) FROM loan_penalties lp2 WHERE lp2.loan_id = l.id AND lp2.status = 'PENDING'), 0) AS pending_penalties,
+              (SELECT lf.outcome FROM loan_followups lf WHERE lf.loan_id = l.id ORDER BY lf.created_at DESC LIMIT 1) AS latest_followup_outcome,
+              (SELECT lf.created_at FROM loan_followups lf WHERE lf.loan_id = l.id ORDER BY lf.created_at DESC LIMIT 1) AS last_followup_at
+       FROM loans l
+       JOIN members m ON m.id = l.member_id
+       LEFT JOIN loan_schedules ls ON ls.loan_id = l.id
+       WHERE m.organization_id = ?
+         AND l.status IN ('ACTIVE','RESTRUCTURED','DEFAULTED')
+         AND l.balance_amount > 0
+         ${branchFilter}
+       GROUP BY l.id
+       HAVING days_past_due >= ? OR l.status = 'DEFAULTED'
+       ORDER BY days_past_due DESC, overdue_amount DESC`,
+      [...params, Math.max(0, parseInt(minDaysOverdue, 10) || 1)]
+    );
+
+    const bucketOf = (dpd) => {
+      if (dpd > 180) return 'Loss (> 180 days)';
+      if (dpd > 90) return 'Doubtful (91 - 180 days)';
+      if (dpd > 30) return 'Substandard (31 - 90 days)';
+      if (dpd >= 1) return 'Watch (1 - 30 days)';
+      return 'Defaulted';
+    };
+
+    const items = rows.map((r) => {
+      const dpd = Math.max(0, parseInt(r.days_past_due || 0, 10));
+      return {
+        loanId: r.id,
+        loanNumber: r.loan_number,
+        memberId: r.member_id,
+        memberNumber: r.member_number,
+        memberName: `${r.first_name || ''} ${r.last_name || ''}`.trim(),
+        phone: r.phone || '',
+        principalAmount: parseFloat(r.principal_amount || 0),
+        balanceAmount: parseFloat(r.balance_amount || 0),
+        overdueInstallments: Number(r.overdue_installments || 0),
+        overdueAmount: formatAmount(r.overdue_amount || 0),
+        pendingPenalties: formatAmount(r.pending_penalties || 0),
+        oldestOverdueDate: r.oldest_overdue_date || null,
+        daysPastDue: dpd,
+        riskBucket: bucketOf(dpd),
+        status: normStatus(r.status),
+        lastFollowupAt: r.last_followup_at || null,
+        latestFollowupOutcome: r.latest_followup_outcome || null,
+      };
+    });
+
+    return {
+      summary: {
+        totalArrearsLoans: items.length,
+        totalOverdueAmount: formatAmount(items.reduce((s, x) => s + x.overdueAmount, 0)),
+        totalAtRiskBalance: formatAmount(items.reduce((s, x) => s + x.balanceAmount, 0)),
+        totalPendingPenalties: formatAmount(items.reduce((s, x) => s + x.pendingPenalties, 0)),
+      },
+      items,
+    };
+  }
+
+  async getLoanStatement(id, organizationId) {
+    const detail = await this.getById(id, organizationId);
+    const { schedule } = await this.getSchedule(id, organizationId);
+    const loanId = detail.loanId || detail.id;
+
+    const [penalties, orgRows] = await Promise.all([
+      detail.loanId
+        ? safeQuery(`SELECT * FROM loan_penalties WHERE loan_id = ? ORDER BY assessed_at ASC`, [loanId])
+        : [],
+      safeQuery(`SELECT name, code, phone, email, address FROM organizations WHERE id = ? LIMIT 1`, [organizationId]),
+    ]);
+
+    const revRefSet = new Set(
+      (detail.repayments || [])
+        .map((r) => String(r.reference || ''))
+        .filter((ref) => ref.startsWith('REV-'))
+        .map((ref) => ref.slice(4))
+    );
+    const entries = [];
+
+    if (detail.disbursedAt || detail.loanId) {
+      entries.push({
+        date: detail.disbursedAt || detail.createdAt,
+        reference: detail.loanNumber,
+        type: 'DISBURSEMENT',
+        description: `Loan Principal & Scheduled Interest (${detail.interestRate}% · ${detail.termMonths} months)`,
+        debit: formatAmount(detail.totalRepayable),
+        credit: 0,
+      });
+    }
+
+    for (const p of penalties) {
+      entries.push({
+        date: p.assessed_at,
+        reference: `PEN-${String(p.id).slice(0, 8).toUpperCase()}`,
+        type: 'PENALTY',
+        description: p.reason || 'Late payment penalty',
+        debit: formatAmount(p.penalty_amount),
+        credit: 0,
+      });
+    }
+
+    const repaymentsChron = [...(detail.repayments || [])].reverse();
+    for (const rp of repaymentsChron) {
+      const amt = parseFloat(rp.amountPaid || 0);
+      const isReversal = amt < 0 || String(rp.reference || '').startsWith('REV-');
+      entries.push({
+        id: rp.id,
+        date: rp.paymentDate,
+        reference: rp.reference,
+        type: isReversal ? 'REVERSAL' : 'REPAYMENT',
+        description: isReversal
+          ? `Reversal entry (${rp.paymentMethod.toUpperCase()})`
+          : `Repayment via ${rp.paymentMethod.toUpperCase()} (Prin: ${formatAmount(rp.principalPaid)} / Int: ${formatAmount(rp.interestPaid)}${rp.penaltyPaid > 0 ? ` / Pen: ${formatAmount(rp.penaltyPaid)}` : ''})`,
+        debit: amt < 0 ? Math.abs(amt) : 0,
+        credit: amt > 0 ? amt : 0,
+        isReversed: revRefSet.has(String(rp.reference || '')),
+      });
+    }
+
+    entries.sort((a, b) => new Date(a.date) - new Date(b.date));
+    let runningBalance = 0;
+    const ledger = entries.map((e) => {
+      runningBalance = formatAmount(runningBalance + e.debit - e.credit);
+      return { ...e, runningBalance };
+    });
+
+    const isCleared = detail.rawStatus === 'PAID_OFF' || (detail.loanId && detail.principalBalance <= 0.01);
+    const releasedCount = (detail.guarantors || []).filter((g) => g.status === 'released').length;
+
+    return {
+      organization: orgRows[0] || { name: 'Imara SACCO' },
+      loan: detail,
+      schedule,
+      ledger,
+      penalties: penalties.map((p) => ({
+        id: p.id,
+        amount: formatAmount(p.penalty_amount),
+        reason: p.reason,
+        status: p.status,
+        assessedAt: p.assessed_at,
+      })),
+      totals: {
+        totalDisbursed: formatAmount(detail.principalAmount),
+        totalInterestCharged: formatAmount(detail.totalInterest),
+        totalPenaltiesAssessed: formatAmount(penalties.reduce((s, p) => s + parseFloat(p.penalty_amount || 0), 0)),
+        totalPrincipalPaid: formatAmount((detail.repayments || []).reduce((s, r) => s + parseFloat(r.principalPaid || 0), 0)),
+        totalInterestPaid: formatAmount((detail.repayments || []).reduce((s, r) => s + parseFloat(r.interestPaid || 0), 0)),
+        totalPenaltyPaid: formatAmount((detail.repayments || []).reduce((s, r) => s + parseFloat(r.penaltyPaid || 0), 0)),
+        totalRepaid: formatAmount((detail.repayments || []).reduce((s, r) => s + parseFloat(r.amountPaid || 0), 0)),
+        closingBalance: formatAmount(detail.principalBalance),
+      },
+      clearance: {
+        isCleared,
+        clearanceCertificateNo: isCleared ? `CLR-${detail.loanNumber}` : null,
+        clearedDate: isCleared ? (repaymentsChron[repaymentsChron.length - 1]?.paymentDate || detail.createdAt) : null,
+        releasedGuarantorsCount: releasedCount,
+      },
+    };
   }
 
   async getSchedule(id, organizationId) {
@@ -2082,13 +2866,54 @@ class LoanSnakeService {
   async getLoanSummary(id, organizationId) {
     const detail = await this.getById(id, organizationId);
     const { schedule } = await this.getSchedule(id, organizationId);
-    const unpaid = schedule.filter((s) => s.status !== 'paid');
+    const today = new Date();
+    const penaltiesPending = detail.loanId
+      ? await safeScalar(
+          `SELECT COALESCE(SUM(penalty_amount), 0) AS total FROM loan_penalties WHERE loan_id = ? AND status = 'PENDING'`,
+          [detail.loanId]
+        )
+      : 0;
+
+    const unpaid = schedule
+      .filter((s) => s.status !== 'paid')
+      .map((s) => {
+        const remaining = Math.max(0, formatAmount((s.dueAmount || 0) - (s.amountPaid || 0)));
+        const dueDt = new Date(s.dueDate);
+        const isOverdue = !Number.isNaN(dueDt.getTime()) && dueDt < today && remaining > 0;
+        const daysOverdue = isOverdue ? Math.max(1, Math.floor((today - dueDt) / (1000 * 60 * 60 * 24))) : 0;
+        return { ...s, remaining, isOverdue, daysOverdue };
+      });
+
+    const next = unpaid[0] || null;
+    const revRefSet = new Set(
+      (detail.repayments || [])
+        .map((r) => String(r.reference || ''))
+        .filter((ref) => ref.startsWith('REV-'))
+        .map((ref) => ref.slice(4))
+    );
+
     return {
-      loan: detail,
-      member: { id: detail.memberId, name: `${detail.member.firstName} ${detail.member.lastName}`, memberNumber: detail.member.memberNumber },
-      nextPayment: unpaid[0] || null,
+      loan: {
+        ...detail,
+        penaltiesBalance: formatAmount(penaltiesPending),
+        totalOutstanding: formatAmount(detail.principalBalance || 0),
+      },
+      member: {
+        id: detail.memberId,
+        name: `${detail.member.firstName} ${detail.member.lastName}`,
+        memberNumber: detail.member.memberNumber,
+      },
+      nextPayment: next
+        ? {
+            ...next,
+            penaltyDue: formatAmount(penaltiesPending),
+          }
+        : null,
       unpaidInstallments: unpaid,
-      recentPayments: detail.repayments.slice(0, 5),
+      recentPayments: detail.repayments.slice(0, 10).map((rp) => ({
+        ...rp,
+        isReversed: revRefSet.has(String(rp.reference || '')),
+      })),
     };
   }
 
