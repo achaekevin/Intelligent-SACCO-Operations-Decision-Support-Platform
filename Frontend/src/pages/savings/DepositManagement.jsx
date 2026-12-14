@@ -292,7 +292,7 @@ const DepositManagement = () => {
   };
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8">
+    <div className="space-y-6">
       <PageHeader
         title="Deposit Management"
         subtitle="Process deposits to savings accounts"
@@ -310,7 +310,7 @@ const DepositManagement = () => {
           )}
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           {/* Member Search */}
-          <Card>
+          <Card className="p-0 overflow-hidden">
             <div className="p-4 sm:p-6 border-b border-ink-200 dark:border-ink-700">
               <h3 className="font-semibold text-ink-900 dark:text-ink-100 flex items-center gap-2">
                 <User size={20} />
@@ -425,7 +425,7 @@ const DepositManagement = () => {
           </Card>
 
           {/* Deposit Form */}
-          <Card>
+          <Card className="p-0 overflow-hidden">
             <div className="p-4 sm:p-6 border-b border-ink-200 dark:border-ink-700">
               <h3 className="font-semibold text-ink-900 dark:text-ink-100 flex items-center gap-2">
                 <DollarSign size={20} />

@@ -106,8 +106,8 @@ const TransactionList = () => {
       label: 'Reference',
       render: (r) => (
         <div>
-          <p className="font-mono text-xs font-semibold text-ink-800 dark:text-ink-50">{r.reference}</p>
-          <p className="text-xs text-ink-400">{formatDate(r.createdAt)}</p>
+          <p className="font-mono-id text-xs font-semibold text-ink-800 dark:text-ink-50">{r.reference}</p>
+          <p className="text-xs text-[#5A524B] dark:text-ink-300">{formatDate(r.createdAt)}</p>
         </div>
       )
     },
@@ -116,11 +116,11 @@ const TransactionList = () => {
       label: 'Type',
       render: (r) => (
         <span className={`px-2 py-1 rounded text-xs font-semibold capitalize ${
-          r.type === 'deposit' ? 'bg-success-light text-success dark:bg-green-900 dark:text-green-200' :
-          r.type === 'withdrawal' ? 'bg-red-100 text-red-800 dark:bg-red-900 dark:text-red-200' :
+          r.type === 'deposit' ? 'bg-success-light text-success dark:bg-[#1E4631] dark:text-[#A7F3D0]' :
+          r.type === 'withdrawal' ? 'bg-danger-light text-danger dark:bg-[#5E1A14] dark:text-[#FECACA]' :
           r.type === 'transfer' ? 'bg-[#FAF7F1] text-[#493326] border border-[#D7BE9D] dark:bg-[#493326]/30 dark:text-[#D7BE9D]' :
-          r.type === 'reversal' ? 'bg-warning-light text-warning dark:bg-orange-900 dark:text-orange-200' :
-          'bg-[#F1ECE4] text-[#746C64] dark:bg-ink-700 dark:text-ink-200'
+          r.type === 'reversal' ? 'bg-warning-light text-warning dark:bg-[#4E3410] dark:text-[#FDE68A]' :
+          'bg-[#F1ECE4] text-[#5A524B] dark:bg-ink-700 dark:text-ink-200'
         }`}>
           {r.type}
         </span>
@@ -134,17 +134,18 @@ const TransactionList = () => {
           <p className="text-sm font-medium">
             {r.member ? `${r.member.firstName} ${r.member.lastName}` : 'N/A'}
           </p>
-          <p className="text-xs text-ink-400">{r.account?.accountNumber || 'N/A'}</p>
+          <p className="text-xs font-mono-id text-[#5A524B] dark:text-ink-300">{r.account?.accountNumber || 'N/A'}</p>
         </div>
       )
     },
     {
       key: 'amount',
       label: 'Amount',
+      align: 'right',
       render: (r) => (
-        <span className={`font-semibold ${
-          r.type === 'deposit' ? 'text-success dark:text-green-400' :
-          r.type === 'withdrawal' ? 'text-red-600 dark:text-red-400' :
+        <span className={`font-semibold tabular-nums ${
+          r.type === 'deposit' ? 'text-success dark:text-[#A7F3D0]' :
+          r.type === 'withdrawal' ? 'text-danger dark:text-[#FECACA]' :
           'text-ink-800 dark:text-ink-50'
         }`}>
           {r.type === 'withdrawal' ? '-' : '+'}{formatKES(r.amount)}

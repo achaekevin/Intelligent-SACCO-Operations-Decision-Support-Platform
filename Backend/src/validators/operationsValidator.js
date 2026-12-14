@@ -47,11 +47,14 @@ export const createJournalEntrySchema = Joi.object({
   referenceNumber: Joi.string().max(100).optional().allow('', null),
   lines: Joi.array().min(2).items(
     Joi.object({
-      accountId: Joi.string().required(),
+      accountId: Joi.string().optional(),
+      accountCode: Joi.string().optional(),
+      type: Joi.string().valid('debit', 'credit', 'DEBIT', 'CREDIT').optional(),
+      amount: Joi.number().positive().optional(),
       debit: Joi.number().min(0).default(0),
       credit: Joi.number().min(0).default(0),
       description: Joi.string().max(500).optional().allow('', null),
-    })
+    }).or('accountId', 'accountCode')
   ).required(),
 }).or('description', 'narration');
 
@@ -208,3 +211,17 @@ export const workflowUpdateSchema = Joi.object({
   isActive: Joi.boolean().optional(),
   name: Joi.string().min(2).max(150).optional(),
 }).min(1);
+
+export const publicInquirySchema = Joi.object({
+  fullName: Joi.string().trim().min(2).max(120).required(),
+  email: Joi.string().trim().email().max(150).required(),
+  phone: Joi.string().trim().max(30).optional().allow('', null),
+  employerOrChama: Joi.string().trim().max(150).optional().allow('', null),
+  category: Joi.string()
+    .valid('MEMBERSHIP', 'EMPLOYER_CHECKOFF', 'CHAMA_GROUP', 'INVESTMENT', 'GENERAL_SUPPORT')
+    .default('MEMBERSHIP'),
+  message: Joi.string().trim().min(10).max(2000).required(),
+  sourcePage: Joi.string().trim().max(60).optional().allow('', null),
+  _gotcha: Joi.string().max(200).optional().allow('', null),
+  website: Joi.string().max(200).optional().allow('', null),
+});

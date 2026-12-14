@@ -140,6 +140,7 @@ class CheckoffService {
             externalReference: `${batch.batch_number}-${row.memberNumber}`,
             description: `Employer Check-Off (${batch.employer_name} - ${batch.payroll_month})`,
             processedBy: checkerUser.id,
+            skipAccounting: true,
           });
           totalSavingsCredited = formatAmount(totalSavingsCredited + row.savingsAmount);
         }
@@ -160,6 +161,7 @@ class CheckoffService {
             paymentMethod: 'bank_transfer',
             externalReference: `${batch.batch_number}-LN-${row.memberNumber}`,
             processedBy: checkerUser.id,
+            skipAccounting: true,
           });
           totalLoansRepaid = formatAmount(totalLoansRepaid + row.loanRepaymentAmount);
         }

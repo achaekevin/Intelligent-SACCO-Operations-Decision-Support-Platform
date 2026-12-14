@@ -248,6 +248,7 @@ class MpesaService {
         paymentMethod: 'mpesa',
         externalReference: receiptNumber,
         processedBy,
+        skipAccounting: true,
       });
     } else {
       await savingsSnakeService.deposit(organizationId, null, {
@@ -257,6 +258,7 @@ class MpesaService {
         externalReference: receiptNumber,
         description: `M-Pesa Deposit (${receiptNumber})`,
         processedBy,
+        skipAccounting: true,
       });
     }
 

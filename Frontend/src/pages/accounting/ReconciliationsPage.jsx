@@ -14,6 +14,8 @@ const authHeader = () => ({ headers: { Authorization: `Bearer ${localStorage.get
 const ReconciliationsPage = () => {
   const [recs, setRecs] = useState([])
   const [mpesaTxns, setMpesaTxns] = useState([])
+  const [bookBalances, setBookBalances] = useState({ BANK: 0, CASHBOOK: 0, MPESA: 0 })
+  const [cashbook, setCashbook] = useState({ summary: {}, entries: [] })
   const [form, setForm] = useState({
     reconciliationType: 'BANK',
     statementDate: new Date().toISOString().split('T')[0],
@@ -26,12 +28,16 @@ const ReconciliationsPage = () => {
 
   const loadAll = async () => {
     try {
-      const [rRes, mRes] = await Promise.all([
+      const [rRes, mRes, bRes, cRes] = await Promise.all([
         axios.get(`${API_URL}/accounting/reconciliations`, authHeader()),
         axios.get(`${API_URL}/mpesa/transactions?limit=25`, authHeader()).catch(() => ({ data: { data: [] } })),
+        axios.get(`${API_URL}/accounting/book-balances`, authHeader()).catch(() => ({ data: { data: { BANK: 0, CASHBOOK: 0, MPESA: 0 } } })),
+        axios.get(`${API_URL}/accounting/cashbook?limit=30`, authHeader()).catch(() => ({ data: { data: { summary: {}, entries: [] } } })),
       ])
       setRecs(rRes.data?.data || [])
       setMpesaTxns(mRes.data?.data || [])
+      if (bRes.data?.data) setBookBalances(bRes.data.data)
+      if (cRes.data?.data) setCashbook(cRes.data.data)
     } catch {
       toast.error('Failed to load reconciliations')
     }
@@ -77,6 +83,18 @@ const ReconciliationsPage = () => {
     <div className="space-y-6">
       <PageHeader title="Bank, Cashbook & M-Pesa Reconciliation" subtitle="Verify physical cash, bank statements, and M-Pesa Paybill float against SACCO ledgers" />
 
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 tabular-nums">
+        <Card title="Cash & Bank GL Balance (1001)">
+          <p className="text-xl font-black text-[#292521] dark:text-ivory">{formatKES(bookBalances.cashBankBalance || 0)}</p>
+        </Card>
+        <Card title="M-Pesa Clearing GL Balance (1002)">
+          <p className="text-xl font-black text-[#493326] dark:text-[#D7BE9D]">{formatKES(bookBalances.mpesaBalance || 0)}</p>
+        </Card>
+        <Card title="Cashbook Net Movement (Recent 30)">
+          <p className="text-xl font-black text-[#287A52]">{formatKES(cashbook.summary?.netMovement || 0)}</p>
+        </Card>
+      </div>
+
       <Card title="Prepare Reconciliation Statement">
         <form onSubmit={submitRecon} className="grid grid-cols-1 md:grid-cols-3 gap-3 text-sm">
           <select value={form.reconciliationType} onChange={(e) => setForm({ ...form, reconciliationType: e.target.value })} className="px-3 py-2 border rounded-xl font-bold">
@@ -85,10 +103,29 @@ const ReconciliationsPage = () => {
             <option value="MPESA">M-Pesa Float Reconciliation</option>
           </select>
           <input type="date" value={form.statementDate} onChange={(e) => setForm({ ...form, statementDate: e.target.value })} className="px-3 py-2 border rounded-xl" />
-          <input required type="number" step="0.01" placeholder="System Ledger Balance" value={form.systemBalance} onChange={(e) => setForm({ ...form, systemBalance: e.target.value })} className="px-3 py-2 border rounded-xl" />
+          <div className="flex gap-2">
+            <input required type="number" step="0.01" placeholder="System Ledger Balance" value={form.systemBalance} onChange={(e) => setForm({ ...form, systemBalance: e.target.value })} className="flex-1 px-3 py-2 border rounded-xl" />
+            <button
+              type="button"
+              onClick={() => {
+                const bal = bookBalances[form.reconciliationType] ?? 0
+                setForm((prev) => ({ ...prev, systemBalance: String(bal) }))
+              }}
+              className="px-2.5 py-2 rounded-xl border border-[#D7BE9D] bg-[#FAF7F1] text-xs font-semibold text-[#493326] hover:bg-[#EFE6D8] shrink-0"
+            >
+              Load Book
+            </button>
+          </div>
           <input required type="number" step="0.01" placeholder="External Statement Balance" value={form.externalBalance} onChange={(e) => setForm({ ...form, externalBalance: e.target.value })} className="px-3 py-2 border rounded-xl" />
           <input placeholder="Notes / Variance Explanation" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} className="md:col-span-2 px-3 py-2 border rounded-xl" />
-          <div className="md:col-span-3 flex justify-end"><Button type="submit" icon={Scale}>Record Reconciliation</Button></div>
+          <div className="md:col-span-3 flex flex-wrap justify-between items-center gap-3">
+            {form.systemBalance !== '' && form.externalBalance !== '' && (
+              <span className="text-xs font-semibold tabular-nums text-[#493326]">
+                Computed Variance: {formatKES((parseFloat(form.externalBalance) || 0) - (parseFloat(form.systemBalance) || 0))}
+              </span>
+            )}
+            <Button type="submit" icon={Scale}>Record Reconciliation</Button>
+          </div>
         </form>
       </Card>
 

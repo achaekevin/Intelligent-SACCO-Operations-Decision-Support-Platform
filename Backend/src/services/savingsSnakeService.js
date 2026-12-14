@@ -1,8 +1,11 @@
 import crypto from 'crypto';
 import { sequelize } from '../models/index.js';
-import { NotFoundError, AppError } from '../utils/errors.js';
+import { NotFoundError, AppError, ForbiddenError } from '../utils/errors.js';
 import { generateTransactionRef, generateAccountNumber, formatAmount, getPagination } from '../utils/helpers.js';
 import { safeQuery, safeScalar, ensureGovernanceTables } from '../utils/schemaHelper.js';
+import accountingSnakeService from './accountingSnakeService.js';
+import notificationService from './notificationService.js';
+import logger from '../utils/logger.js';
 
 const mapPaymentMethod = (m) => {
   const s = String(m || 'CASH').toUpperCase();
@@ -127,18 +130,46 @@ class SavingsSnakeService {
   }
 
   async getAccountsByMember(memberId, organizationId) {
-    const { accounts } = await this.getAccounts(organizationId, { limit: 100 });
-    return accounts.filter((a) => a.memberId === memberId);
+    const rows = await safeQuery(
+      `SELECT sa.*, m.first_name, m.last_name, m.member_number, m.branch_id,
+              sp.name AS product_name, sp.code AS product_code, sp.min_balance
+       FROM savings_accounts sa
+       JOIN members m ON m.id = sa.member_id
+       LEFT JOIN savings_products sp ON sp.id = sa.product_id
+       WHERE sa.member_id = ? AND m.organization_id = ?
+       ORDER BY sa.created_at DESC`,
+      [memberId, organizationId]
+    );
+    return rows.map((r) => ({
+      id: r.id,
+      memberId: r.member_id,
+      productId: r.product_id,
+      accountNumber: r.account_number,
+      accountType: String(r.product_code || 'ordinary').toLowerCase().includes('edu') ? 'fixed_deposit' : 'ordinary',
+      balance: parseFloat(r.balance || 0),
+      availableBalance: Math.max(0, parseFloat(r.balance || 0) - parseFloat(r.locked_balance || 0)),
+      minimumBalance: parseFloat(r.min_balance || 0),
+      status: String(r.status || 'ACTIVE').toLowerCase(),
+      openedDate: r.opened_date,
+      member: {
+        id: r.member_id,
+        firstName: r.first_name,
+        lastName: r.last_name,
+        memberNumber: r.member_number,
+        branchId: r.branch_id,
+      },
+      product: r.product_name ? { name: r.product_name, code: r.product_code } : null,
+    }));
   }
 
-  async deposit(organizationId, branchId, { accountId, amount, paymentMethod, externalReference, description, processedBy }) {
+  async deposit(organizationId, branchId, { accountId, amount, paymentMethod, externalReference, description, processedBy, skipAccounting = false }) {
     const parsedAmount = formatAmount(amount);
     if (parsedAmount <= 0) throw new AppError('Deposit amount must be greater than zero.', 400);
 
     const t = await sequelize.transaction();
     try {
       const [accRows] = await sequelize.query(
-        `SELECT sa.*, m.branch_id FROM savings_accounts sa JOIN members m ON m.id = sa.member_id WHERE sa.id = ? AND m.organization_id = ? LIMIT 1 FOR UPDATE`,
+        `SELECT sa.*, m.branch_id, sp.code AS product_code FROM savings_accounts sa JOIN members m ON m.id = sa.member_id LEFT JOIN savings_products sp ON sp.id = sa.product_id WHERE sa.id = ? AND m.organization_id = ? LIMIT 1 FOR UPDATE`,
         { replacements: [accountId, organizationId], transaction: t }
       );
       const account = accRows?.[0];
@@ -173,7 +204,36 @@ class SavingsSnakeService {
         { replacements: [processedBy || null, depId, JSON.stringify({ accountId: account.id, amount: parsedAmount, ref })], transaction: t }
       );
 
+      if (!skipAccounting) {
+        const debitCode = mapPaymentMethod(paymentMethod) === 'MPESA' ? '1002' : '1001';
+        const isFixed = String(account.product_code || '').toUpperCase().includes('FD');
+        const creditCode = isFixed ? '2002' : '2001';
+        try {
+          await accountingSnakeService.post({
+            organizationId,
+            description: `Savings deposit ${account.account_number} (${ref})`,
+            postedBy: processedBy,
+            transaction: t,
+            lines: [
+              { accountCode: debitCode, type: 'debit', amount: parsedAmount },
+              { accountCode: creditCode, type: 'credit', amount: parsedAmount },
+            ],
+          });
+        } catch (glErr) {
+          if (glErr instanceof ForbiddenError) throw glErr;
+          logger.warn(`Savings deposit GL post skipped (${ref}): ${glErr.message}`);
+        }
+      }
+
       await t.commit();
+      void notificationService.create({
+        organizationId,
+        memberId: account.member_id,
+        type: 'SUCCESS',
+        title: 'Savings Deposit Received',
+        message: `Deposit of KES ${parsedAmount.toLocaleString()} credited to ${account.account_number}. Reference: ${ref}. New balance: KES ${balanceAfter.toLocaleString()}.`,
+        channels: ['in_app'],
+      }).catch(() => {});
       return {
         transaction: { id: depId, reference: ref, type: 'deposit', amount: parsedAmount, balanceBefore, balanceAfter, status: 'completed' },
         account: { id: account.id, accountNumber: account.account_number, memberId: account.member_id, balance: balanceAfter },
@@ -184,14 +244,14 @@ class SavingsSnakeService {
     }
   }
 
-  async withdraw(organizationId, branchId, { accountId, amount, paymentMethod, description, processedBy }) {
+  async withdraw(organizationId, branchId, { accountId, amount, paymentMethod, description, processedBy, skipAccounting = false }) {
     const parsedAmount = formatAmount(amount);
     if (parsedAmount <= 0) throw new AppError('Withdrawal amount must be greater than zero.', 400);
 
     const t = await sequelize.transaction();
     try {
       const [accRows] = await sequelize.query(
-        `SELECT sa.*, m.branch_id, COALESCE(sp.min_balance, 0) AS min_balance
+        `SELECT sa.*, m.branch_id, COALESCE(sp.min_balance, 0) AS min_balance, sp.code AS product_code
          FROM savings_accounts sa
          JOIN members m ON m.id = sa.member_id
          LEFT JOIN savings_products sp ON sp.id = sa.product_id
@@ -227,7 +287,36 @@ class SavingsSnakeService {
         { replacements: [organizationId, branchId || account.branch_id || null, ref, parsedAmount, `${description || 'Savings withdrawal'} (${account.account_number})`], transaction: t }
       );
 
+      if (!skipAccounting) {
+        const creditCode = mapPaymentMethod(paymentMethod) === 'MPESA' ? '1002' : '1001';
+        const isFixed = String(account.product_code || '').toUpperCase().includes('FD');
+        const debitCode = isFixed ? '2002' : '2001';
+        try {
+          await accountingSnakeService.post({
+            organizationId,
+            description: `Savings withdrawal ${account.account_number} (${ref})`,
+            postedBy: processedBy,
+            transaction: t,
+            lines: [
+              { accountCode: debitCode, type: 'debit', amount: parsedAmount },
+              { accountCode: creditCode, type: 'credit', amount: parsedAmount },
+            ],
+          });
+        } catch (glErr) {
+          if (glErr instanceof ForbiddenError) throw glErr;
+          logger.warn(`Savings withdrawal GL post skipped (${ref}): ${glErr.message}`);
+        }
+      }
+
       await t.commit();
+      void notificationService.create({
+        organizationId,
+        memberId: account.member_id,
+        type: 'INFO',
+        title: 'Savings Withdrawal Processed',
+        message: `Withdrawal of KES ${parsedAmount.toLocaleString()} debited from ${account.account_number}. Reference: ${ref}. New balance: KES ${balanceAfter.toLocaleString()}.`,
+        channels: ['in_app'],
+      }).catch(() => {});
       return {
         transaction: { id: wId, reference: ref, type: 'withdrawal', amount: parsedAmount, balanceBefore, balanceAfter, status: 'completed' },
         account: { id: account.id, accountNumber: account.account_number, memberId: account.member_id, balance: balanceAfter },
@@ -277,20 +366,24 @@ class SavingsSnakeService {
   async getTransactions(organizationId, query = {}) {
     const { page, limit } = getPagination(query);
     const deps = await safeQuery(
-      `SELECT d.id, d.transaction_reference AS reference, 'deposit' AS type, d.amount, d.payment_method, d.narrative AS description, d.status, d.created_at,
+      `SELECT d.id, d.transaction_reference AS reference, 'deposit' AS type, d.amount, d.payment_method, d.narrative AS description,
+              COALESCE(NULLIF(d.status, ''), t.status, 'COMPLETED') AS status, d.created_at,
               sa.id AS accountId, sa.account_number AS accountNumber, m.id AS memberId, m.first_name, m.last_name, m.member_number
        FROM deposits d
        JOIN savings_accounts sa ON sa.id = d.savings_account_id
        JOIN members m ON m.id = sa.member_id
+       LEFT JOIN transactions t ON t.organization_id = m.organization_id AND t.transaction_number = d.transaction_reference
        WHERE m.organization_id = ?`,
       [organizationId]
     );
     const wds = await safeQuery(
-      `SELECT w.id, w.transaction_reference AS reference, 'withdrawal' AS type, w.amount, w.payment_method, w.narrative AS description, w.status, w.created_at,
+      `SELECT w.id, w.transaction_reference AS reference, 'withdrawal' AS type, w.amount, w.payment_method, w.narrative AS description,
+              COALESCE(NULLIF(w.status, ''), t.status, 'COMPLETED') AS status, w.created_at,
               sa.id AS accountId, sa.account_number AS accountNumber, m.id AS memberId, m.first_name, m.last_name, m.member_number
        FROM withdrawals w
        JOIN savings_accounts sa ON sa.id = w.savings_account_id
        JOIN members m ON m.id = sa.member_id
+       LEFT JOIN transactions t ON t.organization_id = m.organization_id AND t.transaction_number = w.transaction_reference
        WHERE m.organization_id = ?`,
       [organizationId]
     );
@@ -322,6 +415,220 @@ class SavingsSnakeService {
     const filtered = all.transactions.filter((t) => t.savingsAccountId === accountId);
     const { page, limit } = getPagination(query);
     return { transactions: filtered.slice((page - 1) * limit, page * limit), total: filtered.length, page, limit };
+  }
+
+  async reverseTransaction(transactionId, organizationId, { reason, reversedBy }) {
+    const [dep] = await safeQuery(
+      `SELECT d.*, 'deposit' AS tx_kind, sa.member_id, m.branch_id, sa.account_number, sp.code AS product_code
+       FROM deposits d
+       JOIN savings_accounts sa ON sa.id = d.savings_account_id
+       JOIN members m ON m.id = sa.member_id
+       LEFT JOIN savings_products sp ON sp.id = sa.product_id
+       WHERE d.id = ? AND m.organization_id = ? LIMIT 1`,
+      [transactionId, organizationId]
+    );
+    const [wdr] = !dep
+      ? await safeQuery(
+          `SELECT w.*, 'withdrawal' AS tx_kind, sa.member_id, m.branch_id, sa.account_number, sp.code AS product_code
+           FROM withdrawals w
+           JOIN savings_accounts sa ON sa.id = w.savings_account_id
+           JOIN members m ON m.id = sa.member_id
+           LEFT JOIN savings_products sp ON sp.id = sa.product_id
+           WHERE w.id = ? AND m.organization_id = ? LIMIT 1`,
+          [transactionId, organizationId]
+        )
+      : [null];
+
+    const orig = dep || wdr;
+    if (!orig) throw new NotFoundError('Savings transaction not found.');
+    if (String(orig.status || '').toUpperCase() === 'REVERSED' || String(orig.transaction_reference || '').startsWith('REV-')) {
+      throw new AppError('Transaction has already been reversed.', 400);
+    }
+
+    const parsedAmount = formatAmount(orig.amount);
+    const revRef = `REV-${orig.transaction_reference}`.slice(0, 95);
+    const revSubId = crypto.randomUUID();
+    const revTxId = crypto.randomUUID();
+    const t = await sequelize.transaction();
+    try {
+      const [accRows] = await sequelize.query(
+        `SELECT * FROM savings_accounts WHERE id = ? LIMIT 1 FOR UPDATE`,
+        { replacements: [orig.savings_account_id], transaction: t }
+      );
+      const account = accRows?.[0];
+      if (!account) throw new NotFoundError('Savings account not found.');
+
+      const curBal = formatAmount(account.balance);
+      const newBal = orig.tx_kind === 'deposit' ? formatAmount(curBal - parsedAmount) : formatAmount(curBal + parsedAmount);
+      if (newBal < 0) {
+        throw new AppError('Cannot reverse deposit: insufficient remaining savings balance.', 400);
+      }
+
+      if (orig.tx_kind === 'deposit') {
+        await sequelize.query(
+          `UPDATE deposits SET status = 'REVERSED' WHERE id = ?`,
+          { replacements: [orig.id], transaction: t }
+        );
+        await sequelize.query(
+          `INSERT INTO withdrawals (id, savings_account_id, transaction_reference, amount, fee_amount, payment_method, status, approved_by, narrative, created_at)
+           VALUES (?, ?, ?, ?, 0.00, ?, 'COMPLETED', ?, ?, NOW())`,
+          { replacements: [revSubId, account.id, revRef, parsedAmount, orig.payment_method, reversedBy || null, `[REVERSAL OF ${orig.transaction_reference}] ${reason}`], transaction: t }
+        );
+      } else {
+        await sequelize.query(
+          `UPDATE withdrawals SET status = 'REVERSED' WHERE id = ?`,
+          { replacements: [orig.id], transaction: t }
+        );
+        await sequelize.query(
+          `INSERT INTO deposits (id, savings_account_id, transaction_reference, amount, payment_method, status, narrative, created_at)
+           VALUES (?, ?, ?, ?, ?, 'COMPLETED', ?, NOW())`,
+          { replacements: [revSubId, account.id, revRef, parsedAmount, orig.payment_method, `[REVERSAL OF ${orig.transaction_reference}] ${reason}`], transaction: t }
+        );
+      }
+
+      await sequelize.query(
+        `UPDATE savings_accounts SET balance = ?, updated_at = NOW() WHERE id = ?`,
+        { replacements: [newBal, account.id], transaction: t }
+      );
+
+      const [origTxRows] = await sequelize.query(
+        `SELECT id FROM transactions WHERE organization_id = ? AND transaction_number = ? LIMIT 1`,
+        { replacements: [organizationId, orig.transaction_reference], transaction: t }
+      );
+      const origTxId = origTxRows?.[0]?.id || null;
+
+      await sequelize.query(
+        `INSERT INTO transactions (id, organization_id, branch_id, transaction_number, module, amount, type, status, narrative, created_at)
+         VALUES (?, ?, ?, ?, 'SAVINGS', ?, ?, 'POSTED', ?, NOW())`,
+        {
+          replacements: [
+            revTxId, organizationId, orig.branch_id || null, revRef, parsedAmount,
+            orig.tx_kind === 'deposit' ? 'DEBIT' : 'CREDIT',
+            `[REVERSAL OF ${orig.transaction_reference}] ${reason}`,
+          ],
+          transaction: t,
+        }
+      );
+
+      if (origTxId) {
+        await sequelize.query(`UPDATE transactions SET status = 'REVERSED' WHERE id = ?`, {
+          replacements: [origTxId],
+          transaction: t,
+        });
+        await sequelize.query(
+          `INSERT INTO transaction_reversals (id, original_transaction_id, reversal_transaction_id, reason, reversed_by, created_at)
+           VALUES (UUID(), ?, ?, ?, ?, NOW())`,
+          { replacements: [origTxId, revTxId, reason, reversedBy], transaction: t }
+        );
+      }
+
+      const cashCode = String(orig.payment_method).toUpperCase() === 'MPESA' ? '1002' : '1001';
+      const savCode = String(orig.product_code || '').toUpperCase().includes('FD') ? '2002' : '2001';
+      const glLines = orig.tx_kind === 'deposit'
+        ? [{ accountCode: savCode, type: 'debit', amount: parsedAmount }, { accountCode: cashCode, type: 'credit', amount: parsedAmount }]
+        : [{ accountCode: cashCode, type: 'debit', amount: parsedAmount }, { accountCode: savCode, type: 'credit', amount: parsedAmount }];
+
+      try {
+        await accountingSnakeService.post({
+          organizationId,
+          description: `[REVERSAL OF ${orig.transaction_reference}] ${orig.account_number}: ${reason}`,
+          postedBy: reversedBy,
+          transaction: t,
+          lines: glLines,
+        });
+      } catch (glErr) {
+        if (glErr instanceof ForbiddenError) throw glErr;
+        logger.warn(`Savings reversal GL post skipped (${revRef}): ${glErr.message}`);
+      }
+
+      await t.commit();
+      return {
+        original: { id: orig.id, reference: orig.transaction_reference, type: orig.tx_kind, amount: parsedAmount },
+        reversalReference: revRef,
+        newBalance: newBal,
+      };
+    } catch (err) {
+      await t.rollback();
+      throw err;
+    }
+  }
+
+  async getTransactionReceipt(transactionId, organizationId) {
+    const [dep] = await safeQuery(
+      `SELECT d.*, 'deposit' AS tx_kind, sa.account_number, sp.name AS product_name,
+              t.status AS ledger_tx_status,
+              m.first_name, m.last_name, m.member_number,
+              o.name AS org_name, o.phone AS org_phone, o.email AS org_email, o.address AS org_address,
+              b.name AS branch_name, b.code AS branch_code
+       FROM deposits d
+       JOIN savings_accounts sa ON sa.id = d.savings_account_id
+       JOIN members m ON m.id = sa.member_id
+       LEFT JOIN transactions t ON t.organization_id = m.organization_id AND t.transaction_number = d.transaction_reference
+       LEFT JOIN savings_products sp ON sp.id = sa.product_id
+       LEFT JOIN organizations o ON o.id = m.organization_id
+       LEFT JOIN branches b ON b.id = m.branch_id
+       WHERE d.id = ? AND m.organization_id = ? LIMIT 1`,
+      [transactionId, organizationId]
+    );
+    const [wdr] = !dep
+      ? await safeQuery(
+          `SELECT w.*, 'withdrawal' AS tx_kind, sa.account_number, sp.name AS product_name,
+                  t.status AS ledger_tx_status,
+                  m.first_name, m.last_name, m.member_number,
+                  o.name AS org_name, o.phone AS org_phone, o.email AS org_email, o.address AS org_address,
+                  b.name AS branch_name, b.code AS branch_code
+           FROM withdrawals w
+           JOIN savings_accounts sa ON sa.id = w.savings_account_id
+           JOIN members m ON m.id = sa.member_id
+           LEFT JOIN transactions t ON t.organization_id = m.organization_id AND t.transaction_number = w.transaction_reference
+           LEFT JOIN savings_products sp ON sp.id = sa.product_id
+           LEFT JOIN organizations o ON o.id = m.organization_id
+           LEFT JOIN branches b ON b.id = m.branch_id
+           WHERE w.id = ? AND m.organization_id = ? LIMIT 1`,
+          [transactionId, organizationId]
+        )
+      : [null];
+
+    const tx = dep || wdr;
+    if (!tx) throw new NotFoundError('Transaction not found.');
+
+    const resolvedStatus = String(
+      (String(tx.ledger_tx_status || '').toUpperCase() === 'REVERSED' ? 'REVERSED' : tx.status) ||
+      tx.ledger_tx_status ||
+      'COMPLETED'
+    ).toLowerCase();
+
+    return {
+      receipt: {
+        reference: tx.transaction_reference,
+        date: tx.created_at,
+        type: tx.tx_kind,
+        amount: parseFloat(tx.amount || 0),
+        paymentMethod: String(tx.payment_method || 'CASH').toLowerCase(),
+        externalReference: tx.channel_reference || null,
+        description: tx.narrative || '',
+        status: resolvedStatus,
+      },
+      member: {
+        name: `${tx.first_name || ''} ${tx.last_name || ''}`.trim(),
+        memberNumber: tx.member_number,
+      },
+      account: {
+        accountNumber: tx.account_number,
+        accountType: tx.product_name || 'Savings',
+      },
+      teller: { name: 'SACCO Cashier / System' },
+      organization: {
+        name: tx.org_name || 'Imara SACCO',
+        phone: tx.org_phone || '',
+        email: tx.org_email || '',
+        address: tx.org_address || '',
+      },
+      branch: {
+        name: tx.branch_name || 'Head Office',
+        code: tx.branch_code || 'HQ',
+      },
+    };
   }
 }
 

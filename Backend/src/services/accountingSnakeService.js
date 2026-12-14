@@ -6,10 +6,19 @@ import { assertMakerChecker, ensureGovernanceTables, safeQuery, safeScalar } fro
 
 const normalBalanceOf = (type) => (['ASSET', 'EXPENSE'].includes(String(type).toUpperCase()) ? 'debit' : 'credit');
 
+const toIsoDateOnly = (value) => {
+  if (!value) return new Date().toISOString().slice(0, 10);
+  if (value instanceof Date) return Number.isNaN(value.getTime()) ? new Date().toISOString().slice(0, 10) : value.toISOString().slice(0, 10);
+  const raw = String(value).trim();
+  if (/^\d{4}-\d{2}-\d{2}/.test(raw)) return raw.slice(0, 10);
+  const parsed = new Date(raw);
+  return Number.isNaN(parsed.getTime()) ? new Date().toISOString().slice(0, 10) : parsed.toISOString().slice(0, 10);
+};
+
 class AccountingSnakeService {
   async ensureOpenPeriod(organizationId, entryDate) {
     await ensureGovernanceTables();
-    const dt = (entryDate || new Date().toISOString().split('T')[0]).slice(0, 10);
+    const dt = toIsoDateOnly(entryDate);
     const closed = await safeQuery(
       `SELECT period_name FROM financial_periods
        WHERE organization_id = ? AND status = 'CLOSED' AND start_date <= ? AND end_date >= ? LIMIT 1`,
@@ -167,7 +176,7 @@ class AccountingSnakeService {
       throw new AppError(`Journal entry is out of balance: debits=${totalDebit.toFixed(2)} credits=${totalCredit.toFixed(2)}`, 400);
     }
 
-    const entryDate = (date || new Date().toISOString().split('T')[0]).slice(0, 10);
+    const entryDate = toIsoDateOnly(date);
     await this.ensureOpenPeriod(organizationId, entryDate);
 
     const coaRows = await safeQuery(
@@ -201,10 +210,11 @@ class AccountingSnakeService {
           { replacements: [entryId, coa.id, deb, cred], transaction: t }
         );
 
-        const prevBal = await safeScalar(
-          `SELECT COALESCE((SELECT balance FROM general_ledger WHERE account_id = ? ORDER BY created_at DESC LIMIT 1), 0) AS total`,
-          [coa.id]
+        const [prevRows] = await sequelize.query(
+          `SELECT balance FROM general_ledger WHERE account_id = ? ORDER BY created_at DESC, id DESC LIMIT 1 FOR UPDATE`,
+          { replacements: [coa.id], transaction: t }
         );
+        const prevBal = parseFloat(prevRows?.[0]?.balance || 0);
         const nb = normalBalanceOf(coa.account_type);
         const delta = nb === 'debit' ? (deb - cred) : (cred - deb);
         const nextBal = formatAmount(prevBal + delta);
@@ -303,18 +313,24 @@ class AccountingSnakeService {
          FROM income i
          LEFT JOIN income_categories ic ON ic.id = i.category_id
          LEFT JOIN branches b ON b.id = i.branch_id
-         WHERE b.organization_id = ? OR i.branch_id IS NULL
+         WHERE b.organization_id = ?
+            OR (i.branch_id IS NULL AND EXISTS (
+              SELECT 1 FROM journal_entries je WHERE je.organization_id = ? AND je.narration LIKE CONCAT('%(', i.reference, ')%')
+            ))
          ORDER BY i.income_date DESC, i.created_at DESC LIMIT 100`,
-        [organizationId]
+        [organizationId, organizationId]
       ),
       safeQuery(
         `SELECT e.*, ec.name AS category_name, b.name AS branch_name
          FROM expenses e
          LEFT JOIN expense_categories ec ON ec.id = e.category_id
          LEFT JOIN branches b ON b.id = e.branch_id
-         WHERE b.organization_id = ? OR e.branch_id IS NULL
+         WHERE b.organization_id = ?
+            OR (e.branch_id IS NULL AND EXISTS (
+              SELECT 1 FROM journal_entries je WHERE je.organization_id = ? AND je.narration LIKE CONCAT('%(', e.reference, ')%')
+            ))
          ORDER BY e.expense_date DESC, e.created_at DESC LIMIT 100`,
-        [organizationId]
+        [organizationId, organizationId]
       ),
     ]);
 
@@ -336,7 +352,7 @@ class AccountingSnakeService {
     const amount = formatAmount(payload.amount);
     if (amount <= 0) throw new AppError('Amount must be positive.', 400);
 
-    const recordDate = (payload.date || new Date().toISOString().split('T')[0]).slice(0, 10);
+    const recordDate = toIsoDateOnly(payload.date);
     await this.ensureOpenPeriod(organizationId, recordDate);
 
     const branchId = payload.branchId || user.branchId || (await safeScalar(`SELECT id AS total FROM branches WHERE organization_id = ? LIMIT 1`, [organizationId]));
@@ -400,27 +416,116 @@ class AccountingSnakeService {
   }
 
   async getIncomeStatement(organizationId, { startDate, endDate } = {}) {
-    const accounts = await this.listAccounts(organizationId, { isActive: true });
-    const incomeAccounts = accounts.filter((a) => a.type === 'income');
-    const expenseAccounts = accounts.filter((a) => a.type === 'expense');
-    const directInc = await safeScalar(
-      `SELECT COALESCE(SUM(i.amount), 0) AS total FROM income i LEFT JOIN branches b ON b.id = i.branch_id WHERE (b.organization_id = ? OR i.branch_id IS NULL) ${startDate ? 'AND i.income_date >= ?' : ''} ${endDate ? 'AND i.income_date <= ?' : ''}`,
-      [organizationId, ...(startDate ? [startDate] : []), ...(endDate ? [endDate] : [])]
+    await ensureGovernanceTables();
+    const dateConds = [];
+    const dateParams = [];
+    if (startDate) { dateConds.push('je.entry_date >= ?'); dateParams.push(String(startDate).slice(0, 10)); }
+    if (endDate) { dateConds.push('je.entry_date <= ?'); dateParams.push(String(endDate).slice(0, 10)); }
+    const whenClause = dateConds.length ? `je.id IS NOT NULL AND ${dateConds.join(' AND ')}` : '1=1';
+
+    const glRows = await safeQuery(
+      `SELECT coa.id, coa.account_code, coa.account_name, coa.account_type,
+              COALESCE(SUM(CASE WHEN ${whenClause} THEN jel.debit ELSE 0 END), 0) AS total_debit,
+              COALESCE(SUM(CASE WHEN ${whenClause} THEN jel.credit ELSE 0 END), 0) AS total_credit
+       FROM chart_of_accounts coa
+       LEFT JOIN journal_entry_lines jel ON jel.account_id = coa.id
+       LEFT JOIN journal_entries je ON je.id = jel.journal_entry_id
+       WHERE coa.organization_id = ? AND coa.is_active = 1 AND UPPER(coa.account_type) IN ('INCOME','EXPENSE')
+       GROUP BY coa.id
+       ORDER BY coa.account_code ASC`,
+      [...dateParams, ...dateParams, organizationId]
     );
-    const directExp = await safeScalar(
-      `SELECT COALESCE(SUM(e.amount), 0) AS total FROM expenses e LEFT JOIN branches b ON b.id = e.branch_id WHERE (b.organization_id = ? OR e.branch_id IS NULL) ${startDate ? 'AND e.expense_date >= ?' : ''} ${endDate ? 'AND e.expense_date <= ?' : ''}`,
-      [organizationId, ...(startDate ? [startDate] : []), ...(endDate ? [endDate] : [])]
-    );
-    const glIncome = incomeAccounts.reduce((s, a) => s + a.balance, 0);
-    const glExpenses = expenseAccounts.reduce((s, a) => s + a.balance, 0);
-    const totalIncome = Math.max(glIncome, directInc);
-    const totalExpenses = Math.max(glExpenses, directExp);
+
+    const mapped = glRows.map((r) => {
+      const nb = normalBalanceOf(r.account_type);
+      const deb = parseFloat(r.total_debit || 0);
+      const cred = parseFloat(r.total_credit || 0);
+      return {
+        id: r.id,
+        code: r.account_code,
+        name: r.account_name,
+        type: String(r.account_type).toLowerCase(),
+        balance: nb === 'debit' ? formatAmount(deb - cred) : formatAmount(cred - deb),
+      };
+    });
+
+    const incomeAccounts = mapped.filter((a) => a.type === 'income');
+    const expenseAccounts = mapped.filter((a) => a.type === 'expense');
+    const totalIncome = formatAmount(incomeAccounts.reduce((s, a) => s + a.balance, 0));
+    const totalExpenses = formatAmount(expenseAccounts.reduce((s, a) => s + a.balance, 0));
     return {
       income: incomeAccounts,
       expenses: expenseAccounts,
       totalIncome,
       totalExpenses,
       netIncome: formatAmount(totalIncome - totalExpenses),
+      period: { startDate: startDate || null, endDate: endDate || null },
+    };
+  }
+
+  async getBookBalances(organizationId) {
+    const accounts = await this.listAccounts(organizationId, { isActive: true });
+    const byCode = Object.fromEntries(accounts.map((a) => [a.code, a]));
+    const cashBank = byCode['1001']?.balance || 0;
+    const mpesaFloat = byCode['1002']?.balance || 0;
+    const loansReceivable = byCode['1100']?.balance || 0;
+    const memberSavings = byCode['2001']?.balance || 0;
+    const shareCapital = byCode['3001']?.balance || 0;
+    return {
+      BANK: cashBank,
+      CASHBOOK: cashBank,
+      MPESA: mpesaFloat,
+      cashBankBalance: cashBank,
+      mpesaBalance: mpesaFloat,
+      loansReceivableBalance: loansReceivable,
+      memberSavingsLiability: memberSavings,
+      shareCapitalEquity: shareCapital,
+    };
+  }
+
+  async getCashbook(organizationId, { startDate, endDate, accountCode = null, limit = 100 } = {}) {
+    await ensureGovernanceTables();
+    const params = [organizationId];
+    let extra = '';
+    if (accountCode) {
+      extra += ' AND coa.account_code = ?';
+      params.push(String(accountCode).trim());
+    } else {
+      extra += " AND coa.account_code IN ('1001','1002')";
+    }
+    if (startDate) { extra += ' AND gl.posting_date >= ?'; params.push(String(startDate).slice(0, 10)); }
+    if (endDate) { extra += ' AND gl.posting_date <= ?'; params.push(String(endDate).slice(0, 10)); }
+
+    const entries = await safeQuery(
+      `SELECT gl.id, gl.posting_date AS date, gl.debit, gl.credit, gl.balance,
+              coa.account_code AS accountCode, coa.account_name AS accountName,
+              je.entry_number AS entryNumber, je.narration
+       FROM general_ledger gl
+       JOIN chart_of_accounts coa ON coa.id = gl.account_id
+       JOIN journal_entries je ON je.id = gl.journal_entry_id
+       WHERE coa.organization_id = ? ${extra}
+       ORDER BY gl.posting_date DESC, gl.created_at DESC
+       LIMIT ?`,
+      [...params, Math.min(250, parseInt(limit, 10) || 100)]
+    );
+
+    const totalReceipts = formatAmount(entries.reduce((s, r) => s + parseFloat(r.debit || 0), 0));
+    const totalPayments = formatAmount(entries.reduce((s, r) => s + parseFloat(r.credit || 0), 0));
+    const balances = await this.getBookBalances(organizationId);
+
+    return {
+      balances,
+      summary: {
+        totalReceipts,
+        totalPayments,
+        netMovement: formatAmount(totalReceipts - totalPayments),
+      },
+      entries: entries.map((e) => ({
+        ...e,
+        debit: formatAmount(e.debit || 0),
+        credit: formatAmount(e.credit || 0),
+        balance: formatAmount(e.balance || 0),
+      })),
     };
   }
 
@@ -492,7 +597,7 @@ class AccountingSnakeService {
        VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW())`,
       {
         replacements: [
-          id, organizationId, type, payload.statementDate || new Date().toISOString().split('T')[0],
+          id, organizationId, type, toIsoDateOnly(payload.statementDate),
           sysBal, extBal, variance, parseInt(payload.matchedCount || 0, 10), parseInt(payload.unmatchedCount || 0, 10),
           Math.abs(variance) < 0.01 ? 'RECONCILED' : 'DRAFT', payload.notes || null, user.id,
         ],

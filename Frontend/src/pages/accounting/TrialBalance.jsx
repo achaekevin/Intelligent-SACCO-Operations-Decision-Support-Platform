@@ -54,7 +54,7 @@ const TrialBalance = () => {
         <div className="overflow-x-auto">
           <table className="w-full text-left text-sm">
             <thead>
-              <tr className="border-b bg-[#FAF7F1] text-xs uppercase text-[#746C64]">
+              <tr className="border-b border-[#E8E1D8] dark:border-ink-700 bg-[#FAF7F1] dark:bg-ink-900/50 text-xs uppercase text-[#5A524B] dark:text-ink-300">
                 <th className="p-3">Account Code</th>
                 <th className="p-3">Account Name</th>
                 <th className="p-3">Classification</th>
@@ -62,20 +62,20 @@ const TrialBalance = () => {
                 <th className="p-3 text-right">Credit (KES)</th>
               </tr>
             </thead>
-            <tbody className="divide-y">
+            <tbody className="divide-y divide-[#E8E1D8] dark:divide-ink-700">
               {(data.accounts || []).map((a) => (
-                <tr key={a.id}>
-                  <td className="p-3 font-mono font-bold">{a.code}</td>
+                <tr key={a.id} className="hover:bg-[#FAF7F1]/60 dark:hover:bg-ink-700/30">
+                  <td className="p-3 font-mono-id font-bold">{a.code}</td>
                   <td className="p-3 font-semibold">{a.name}</td>
-                  <td className="p-3 text-xs uppercase text-[#746C64]">{a.type}</td>
-                  <td className="p-3 text-right">{formatKES(a.debitBalance ?? (a.normalBalance === 'debit' ? a.balance : 0))}</td>
-                  <td className="p-3 text-right">{formatKES(a.creditBalance ?? (a.normalBalance === 'credit' ? a.balance : 0))}</td>
+                  <td className="p-3 text-xs uppercase text-[#5A524B] dark:text-ink-300">{a.type}</td>
+                  <td className="p-3 text-right tabular-nums">{formatKES(a.debitBalance ?? (a.normalBalance === 'debit' ? a.balance : 0))}</td>
+                  <td className="p-3 text-right tabular-nums">{formatKES(a.creditBalance ?? (a.normalBalance === 'credit' ? a.balance : 0))}</td>
                 </tr>
               ))}
-              <tr className="bg-[#FAF7F1] font-black border-t-2">
+              <tr className="bg-[#FAF7F1] dark:bg-ink-900/60 font-bold border-t-2 border-[#D7BE9D] dark:border-ink-600">
                 <td colSpan="3" className="p-3 text-right uppercase">Totals</td>
-                <td className="p-3 text-right">{formatKES(data.totalDebits)}</td>
-                <td className="p-3 text-right">{formatKES(data.totalCredits)}</td>
+                <td className="p-3 text-right tabular-nums">{formatKES(data.totalDebits)}</td>
+                <td className="p-3 text-right tabular-nums">{formatKES(data.totalCredits)}</td>
               </tr>
             </tbody>
           </table>

@@ -282,6 +282,10 @@ class SavingsService {
   // ─── Reversal ───────────────────────────────────────────────
 
   async reverseTransaction(transactionId, organizationId, { reason, reversedBy }) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      return savingsSnakeService.reverseTransaction(transactionId, organizationId, { reason, reversedBy });
+    }
     const original = await SavingsTransaction.findOne({ where: { id: transactionId, organizationId } });
     if (!original) throw new NotFoundError('Transaction not found.');
     if (original.status === TRANSACTION_STATUSES.REVERSED) throw new AppError('Transaction already reversed.', 400);
@@ -392,6 +396,10 @@ class SavingsService {
   // ─── Receipt ────────────────────────────────────────────────
 
   async getTransactionReceipt(transactionId, organizationId) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      return savingsSnakeService.getTransactionReceipt(transactionId, organizationId);
+    }
     const { Op } = await import('sequelize');
     const { User, Organization, Branch } = await import('../models/index.js');
 

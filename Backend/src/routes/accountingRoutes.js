@@ -109,8 +109,8 @@ router.post('/journal-entries', authorize(...accountants), validate(createJourna
   try {
     const entry = await accountingService.post({
       organizationId: req.user.organizationId,
-      description: req.body.description,
-      date: req.body.date,
+      description: req.body.description || req.body.narration,
+      date: req.body.date || req.body.entryDate,
       module: req.body.module || 'manual',
       sourceId: req.body.sourceId || null,
       lines: req.body.lines,
@@ -183,6 +183,20 @@ router.post('/income-expenses', authorize(...accountants), validate(incomeExpens
 router.get('/reconciliations', authorize(...accountants), async (req, res, next) => {
   try {
     const data = await accountingSnakeService.listReconciliations(req.user.organizationId);
+    return successResponse(res, { data });
+  } catch (err) { next(err); }
+});
+
+router.get('/book-balances', authorize(...accountants), async (req, res, next) => {
+  try {
+    const data = await accountingSnakeService.getBookBalances(req.user.organizationId);
+    return successResponse(res, { data });
+  } catch (err) { next(err); }
+});
+
+router.get('/cashbook', authorize(...accountants), async (req, res, next) => {
+  try {
+    const data = await accountingSnakeService.getCashbook(req.user.organizationId, req.query);
     return successResponse(res, { data });
   } catch (err) { next(err); }
 });

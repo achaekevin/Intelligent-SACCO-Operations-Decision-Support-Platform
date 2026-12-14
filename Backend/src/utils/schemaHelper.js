@@ -570,6 +570,17 @@ export const ensureGovernanceTables = async () => {
       )
     `);
 
+    await ensureTable('revoked_tokens', `
+      CREATE TABLE IF NOT EXISTS revoked_tokens (
+        token_hash VARCHAR(64) PRIMARY KEY,
+        user_id VARCHAR(36) NULL,
+        expires_at DATETIME NOT NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        INDEX idx_revoked_tokens_user (user_id),
+        INDEX idx_revoked_tokens_exp (expires_at)
+      )
+    `);
+
     await ensureTable('idempotency_keys', `
       CREATE TABLE IF NOT EXISTS idempotency_keys (
         id VARCHAR(36) PRIMARY KEY,
@@ -610,6 +621,76 @@ export const ensureGovernanceTables = async () => {
         INDEX idx_err_diag_status (status_code, created_at)
       )
     `);
+
+    await ensureTable('public_inquiries', `
+      CREATE TABLE IF NOT EXISTS public_inquiries (
+        id VARCHAR(36) PRIMARY KEY,
+        organization_id VARCHAR(36) NOT NULL,
+        inquiry_number VARCHAR(40) NOT NULL,
+        full_name VARCHAR(120) NOT NULL,
+        email VARCHAR(150) NOT NULL,
+        phone VARCHAR(30) NULL,
+        employer_or_chama VARCHAR(150) NULL,
+        category ENUM('MEMBERSHIP','EMPLOYER_CHECKOFF','CHAMA_GROUP','INVESTMENT','GENERAL_SUPPORT') NOT NULL DEFAULT 'MEMBERSHIP',
+        message TEXT NOT NULL,
+        source_page VARCHAR(60) NOT NULL DEFAULT 'support',
+        status ENUM('NEW','CONTACTED','CONVERTED','CLOSED') NOT NULL DEFAULT 'NEW',
+        resolution_notes TEXT NULL,
+        resolved_by VARCHAR(36) NULL,
+        resolved_at TIMESTAMP NULL,
+        created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP,
+        updated_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+        UNIQUE KEY uq_pub_inq_num (organization_id, inquiry_number),
+        INDEX idx_pub_inq_org_status (organization_id, status, created_at)
+      )
+    `);
+
+    const ensureEnumValues = async (tableName, columnName, requiredValues, alterDefinitionSql) => {
+      if (!schema?.isSnakeCase || !existingTables.has(tableName)) return;
+      const [colRows] = await sequelize.query(
+        `SELECT COLUMN_TYPE FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ? LIMIT 1`,
+        { replacements: [tableName, columnName] }
+      );
+      const colType = String(colRows?.[0]?.COLUMN_TYPE || '');
+      if (colType && requiredValues.some((v) => !colType.includes(`'${v}'`))) {
+        await sequelize.query(`ALTER TABLE ${tableName} MODIFY COLUMN ${columnName} ${alterDefinitionSql}`);
+        schemaMutated = true;
+      }
+    };
+
+    const ensureColumn = async (tableName, columnName, columnDefSql) => {
+      if (!schema?.isSnakeCase || !existingTables.has(tableName)) return;
+      const [colRows] = await sequelize.query(
+        `SELECT COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = ? AND COLUMN_NAME = ? LIMIT 1`,
+        { replacements: [tableName, columnName] }
+      );
+      if (!colRows?.length) {
+        await sequelize.query(`ALTER TABLE ${tableName} ADD COLUMN ${columnName} ${columnDefSql}`);
+        schemaMutated = true;
+      }
+    };
+
+    await ensureEnumValues(
+      'deposits',
+      'status',
+      ['REVERSED'],
+      "ENUM('PENDING','COMPLETED','FAILED','REVERSED') NOT NULL DEFAULT 'COMPLETED'"
+    );
+    await ensureEnumValues(
+      'withdrawals',
+      'status',
+      ['REVERSED'],
+      "ENUM('PENDING','APPROVED','REJECTED','COMPLETED','REVERSED') NOT NULL DEFAULT 'COMPLETED'"
+    );
+    await ensureEnumValues(
+      'loan_applications',
+      'status',
+      ['DEFERRED', 'RETURNED'],
+      "ENUM('DRAFT','SUBMITTED','VERIFIED','DEFERRED','RETURNED','APPROVED','REJECTED','DISBURSED') NOT NULL DEFAULT 'SUBMITTED'"
+    );
+    await ensureColumn('loan_applications', 'decision_notes', 'TEXT NULL');
+    await ensureColumn('loan_applications', 'deferred_until', 'DATE NULL');
+    await ensureColumn('loan_applications', 'rejected_reason', 'TEXT NULL');
 
     await ensureBaselineMasterData();
 

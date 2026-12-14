@@ -309,7 +309,7 @@ const FundTransfer = () => {
   };
 
   return (
-    <div className="p-4 sm:p-6 lg:p-8">
+    <div className="space-y-6">
       <PageHeader
         title="Fund Transfer"
         subtitle="Transfer funds between savings accounts"
@@ -327,7 +327,7 @@ const FundTransfer = () => {
       {!showReceipt ? (
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
           {/* Sender Selection */}
-          <Card>
+          <Card className="p-0 overflow-hidden">
             <div className="p-4 border-b border-ink-200 dark:border-ink-700">
               <h3 className="font-semibold text-ink-900 dark:text-ink-100 flex items-center gap-2">
                 <User size={18} />
@@ -428,7 +428,7 @@ const FundTransfer = () => {
           </Card>
 
           {/* Transfer Details */}
-          <Card>
+          <Card className="p-0 overflow-hidden">
             <div className="p-4 border-b border-ink-200 dark:border-ink-700">
               <h3 className="font-semibold text-ink-900 dark:text-ink-100 flex items-center gap-2">
                 <ArrowRightLeft size={18} />
@@ -478,7 +478,7 @@ const FundTransfer = () => {
                           <span className="font-semibold text-ink-700 dark:text-ink-300">
                             Total Deduction:
                           </span>
-                          <span className="text-lg font-bold text-red-600 dark:text-red-400">
+                          <span className="text-lg font-bold text-danger dark:text-[#FECACA] tabular-nums">
                             {formatKES(parseFloat(transferData.amount) + transferData.transferFee)}
                           </span>
                         </div>
@@ -488,7 +488,7 @@ const FundTransfer = () => {
                           <span className="font-semibold text-ink-700 dark:text-ink-300">
                             Receiver Gets:
                           </span>
-                          <span className="text-lg font-bold text-success dark:text-green-400">
+                          <span className="text-lg font-bold text-success dark:text-[#A7F3D0] tabular-nums">
                             {formatKES(parseFloat(transferData.amount))}
                           </span>
                         </div>
@@ -524,7 +524,7 @@ const FundTransfer = () => {
           </Card>
 
           {/* Receiver Selection */}
-          <Card>
+          <Card className="p-0 overflow-hidden">
             <div className="p-4 border-b border-ink-200 dark:border-ink-700">
               <h3 className="font-semibold text-ink-900 dark:text-ink-100 flex items-center gap-2">
                 <User size={18} />
