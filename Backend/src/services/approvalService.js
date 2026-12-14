@@ -213,23 +213,23 @@ class ApprovalService {
       if (normalizedDecision === 'APPROVED') {
         await safeQuery(
           `UPDATE loan_applications
-           SET status = 'APPROVED', approved_at = NOW(), approved_by = ?
-           WHERE id = ? AND status IN ('SUBMITTED', 'VERIFIED')`,
-          [checker.id, reqRow.entity_id]
+           SET status = 'APPROVED', approved_at = NOW(), approved_by = ?, decision_notes = COALESCE(?, decision_notes)
+           WHERE id = ? AND status IN ('SUBMITTED', 'VERIFIED', 'DEFERRED')`,
+          [checker.id, decisionNotes || null, reqRow.entity_id]
         );
       } else if (normalizedDecision === 'REJECTED') {
         await safeQuery(
           `UPDATE loan_applications
-           SET status = 'REJECTED', approved_by = ?
-           WHERE id = ? AND status IN ('DRAFT', 'SUBMITTED', 'VERIFIED', 'APPROVED')`,
-          [checker.id, reqRow.entity_id]
+           SET status = 'REJECTED', approved_by = ?, decision_notes = ?, rejected_reason = ?
+           WHERE id = ? AND status IN ('DRAFT', 'SUBMITTED', 'VERIFIED', 'DEFERRED', 'RETURNED', 'APPROVED')`,
+          [checker.id, decisionNotes || null, decisionNotes || null, reqRow.entity_id]
         );
       } else if (normalizedDecision === 'RETURNED') {
         await safeQuery(
           `UPDATE loan_applications
-           SET status = 'DRAFT'
-           WHERE id = ? AND status IN ('SUBMITTED', 'VERIFIED')`,
-          [reqRow.entity_id]
+           SET status = 'RETURNED', decision_notes = ?
+           WHERE id = ? AND status IN ('SUBMITTED', 'VERIFIED', 'DEFERRED')`,
+          [decisionNotes || 'Returned for clarification / document update.', reqRow.entity_id]
         );
       }
     } else if (normalizedDecision === 'APPROVED') {

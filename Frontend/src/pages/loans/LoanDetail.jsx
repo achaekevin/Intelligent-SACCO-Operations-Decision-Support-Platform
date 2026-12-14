@@ -2,7 +2,7 @@ import { useState, useEffect } from 'react'
 import { useParams, useNavigate } from 'react-router-dom'
 import axios from 'axios'
 import { toast } from 'react-toastify'
-import { ArrowLeft, Check, X, Banknote, ClipboardCheck, ShieldPlus, PhoneCall, RefreshCw, Printer, ShieldCheck } from 'lucide-react'
+import { ArrowLeft, Check, X, Banknote, ClipboardCheck, ShieldPlus, PhoneCall, RefreshCw, Printer, ShieldCheck, Clock, RotateCcw } from 'lucide-react'
 import PageHeader from '../../components/common/PageHeader'
 import Badge from '../../components/common/Badge'
 import Card from '../../components/common/Card'
@@ -33,11 +33,16 @@ const LoanDetail = () => {
   const [loan, setLoan] = useState(null)
   const [schedule, setSchedule] = useState([])
   const [report, setReport] = useState(null)
+  const [statement, setStatement] = useState(null)
   const [loading, setLoading] = useState(true)
   const [loadError, setLoadError] = useState(null)
   const [actionBusy, setActionBusy] = useState(false)
   const [rejectOpen, setRejectOpen] = useState(false)
   const [rejectReason, setRejectReason] = useState('')
+  const [deferOpen, setDeferOpen] = useState(false)
+  const [deferForm, setDeferForm] = useState({ reason: '', deferUntil: '' })
+  const [returnOpen, setReturnOpen] = useState(false)
+  const [returnReason, setReturnReason] = useState('')
   const [disburseOpen, setDisburseOpen] = useState(false)
   const [disburseForm, setDisburseForm] = useState({
     disbursementMethod: 'account_credit',
@@ -63,14 +68,16 @@ const LoanDetail = () => {
     setLoading(true)
     setLoadError(null)
     try {
-      const [lRes, sRes, rRes] = await Promise.all([
+      const [lRes, sRes, rRes, stRes] = await Promise.all([
         axios.get(`${API_URL}/loans/${id}`, authHeader()),
         axios.get(`${API_URL}/loans/${id}/schedule`, authHeader()),
         axios.get(`${API_URL}/loans/${id}/assessment-report`, authHeader()).catch(() => ({ data: { data: null } })),
+        axios.get(`${API_URL}/loans/${id}/statement`, authHeader()).catch(() => ({ data: { data: null } })),
       ])
       setLoan(lRes.data?.data || null)
       setSchedule(sRes.data?.data?.schedule || [])
       setReport(rRes.data?.data || null)
+      setStatement(stRes.data?.data || null)
     } catch (err) {
       setLoadError(parseApiError(err))
       setLoan(null)
@@ -109,6 +116,16 @@ const LoanDetail = () => {
     if (action === 'reject') {
       setRejectReason('')
       setRejectOpen(true)
+      return
+    }
+    if (action === 'defer') {
+      setDeferForm({ reason: '', deferUntil: '' })
+      setDeferOpen(true)
+      return
+    }
+    if (action === 'return') {
+      setReturnReason('')
+      setReturnOpen(true)
       return
     }
     if (action === 'disburse') {
@@ -155,6 +172,47 @@ const LoanDetail = () => {
       loadAll()
     } catch (err) {
       toast.error(formatErrorMessage(err, 'Failed to reject loan application'))
+    } finally {
+      setActionBusy(false)
+    }
+  }
+
+  const submitDeferModal = async (e) => {
+    e.preventDefault()
+    if (deferForm.reason.trim().length < 10) {
+      toast.error('Please enter a deferral reason of at least 10 characters.')
+      return
+    }
+    setActionBusy(true)
+    try {
+      await axios.patch(`${API_URL}/loans/${appTargetId}/defer`, {
+        reason: deferForm.reason.trim(),
+        deferUntil: deferForm.deferUntil || undefined,
+      }, authHeader())
+      toast.success('Loan application deferred')
+      setDeferOpen(false)
+      loadAll()
+    } catch (err) {
+      toast.error(formatErrorMessage(err, 'Failed to defer loan application'))
+    } finally {
+      setActionBusy(false)
+    }
+  }
+
+  const submitReturnModal = async (e) => {
+    e.preventDefault()
+    if (returnReason.trim().length < 5) {
+      toast.error('Please enter clear return instructions (minimum 5 characters).')
+      return
+    }
+    setActionBusy(true)
+    try {
+      await axios.patch(`${API_URL}/loans/${appTargetId}/return`, { reason: returnReason.trim() }, authHeader())
+      toast.success('Loan application returned to applicant for correction')
+      setReturnOpen(false)
+      loadAll()
+    } catch (err) {
+      toast.error(formatErrorMessage(err, 'Failed to return loan application'))
     } finally {
       setActionBusy(false)
     }
@@ -238,10 +296,16 @@ const LoanDetail = () => {
         subtitle={`${loan.member?.firstName} ${loan.member?.lastName} (${loan.member?.memberNumber}) · ${loan.product?.name || loan.type} · ${loan.intakeChannel === 'MEMBER_PORTAL' ? 'Member Portal Intake' : 'Staff Assisted Intake'}`}
         actions={
           <div className="flex flex-wrap gap-2">
-            {canApprove && ['pending', 'under_review'].includes(loan.status) && (
+            {canApprove && ['pending', 'under_review', 'deferred'].includes(loan.status) && (
               <Button size="sm" icon={Check} loading={actionBusy} onClick={() => handleDecision('approve')}>Approve</Button>
             )}
-            {canApprove && ['pending', 'under_review', 'approved'].includes(loan.status) && (
+            {canAppraise && ['pending', 'under_review', 'returned'].includes(loan.status) && (
+              <Button size="sm" variant="outline" icon={Clock} loading={actionBusy} onClick={() => handleDecision('defer')}>Defer</Button>
+            )}
+            {canAppraise && ['pending', 'under_review', 'deferred'].includes(loan.status) && (
+              <Button size="sm" variant="outline" icon={RotateCcw} loading={actionBusy} onClick={() => handleDecision('return')}>Return</Button>
+            )}
+            {canApprove && ['pending', 'under_review', 'deferred', 'returned', 'approved'].includes(loan.status) && (
               <Button size="sm" variant="outline" icon={X} loading={actionBusy} onClick={() => handleDecision('reject')}>Reject</Button>
             )}
             {canAppraise && ['pending', 'under_review', 'approved'].includes(loan.status) && !loan.detailsVerified && (
@@ -268,9 +332,11 @@ const LoanDetail = () => {
       <div className="flex flex-wrap gap-2">
         {[
           { key: 'schedule', label: 'Repayment Schedule' },
+          { key: 'statement', label: `Repayments (${loan.repayments?.length || 0}) & Statement` },
           { key: 'documents', label: 'Checklist & Documents' },
           { key: 'appraisal', label: 'Appraisal & Eligibility Report' },
           { key: 'security', label: `Collateral (${loan.collateral?.length || 0}) & Guarantors (${loan.guarantors?.length || 0})` },
+          { key: 'workflow', label: `Decision History (${loan.workflowHistory?.length || 0})` },
           ...(canAppraise ? [{ key: 'collections', label: `Follow-ups (${loan.followups?.length || 0}) & Restructure` }] : []),
         ].map((t) => (
           <button
@@ -316,6 +382,74 @@ const LoanDetail = () => {
         </Card>
       )}
 
+      {tab === 'statement' && (
+        <div className="space-y-4">
+          {statement?.clearance?.isCleared && (
+            <div className="rounded-2xl bg-[#ECFDF3] border border-[#ABEFC6] p-5 flex flex-wrap items-center justify-between gap-4">
+              <div>
+                <p className="text-xs font-bold uppercase tracking-wider text-[#067647]">
+                  Loan Settlement &amp; Clearance Certificate
+                </p>
+                <p className="font-display text-lg font-bold text-[#054F31] mt-1">
+                  Facility Fully Settled — {statement.clearance.clearanceCertificateNo}
+                </p>
+                <p className="text-xs text-[#067647] mt-1">
+                  Cleared on {formatDate(statement.clearance.clearedDate)} · {statement.clearance.releasedGuarantorsCount} guarantor pledge(s) released.
+                </p>
+              </div>
+              <Button size="sm" variant="outline" icon={Printer} onClick={() => window.print()}>
+                Print Clearance
+              </Button>
+            </div>
+          )}
+
+          {statement?.totals && (
+            <div className="grid grid-cols-2 sm:grid-cols-5 gap-3 tabular-nums">
+              <Card title="Principal Disbursed"><p className="text-base font-bold">{formatKES(statement.totals.totalDisbursed)}</p></Card>
+              <Card title="Principal Paid"><p className="text-base font-bold text-[#287A52]">{formatKES(statement.totals.totalPrincipalPaid)}</p></Card>
+              <Card title="Interest Paid"><p className="text-base font-bold">{formatKES(statement.totals.totalInterestPaid)}</p></Card>
+              <Card title="Penalties Assessed"><p className="text-base font-bold text-[#B42318]">{formatKES(statement.totals.totalPenaltiesAssessed)}</p></Card>
+              <Card title="Closing Balance"><p className="text-base font-bold text-[#493326]">{formatKES(statement.totals.closingBalance)}</p></Card>
+            </div>
+          )}
+
+          <Card title="Loan Ledger & Repayment History">
+            {!statement?.ledger?.length ? (
+              <p className="text-xs text-[#746C64]">No loan ledger postings recorded yet.</p>
+            ) : (
+              <div className="overflow-x-auto">
+                <table className="w-full text-left text-xs">
+                  <thead>
+                    <tr className="border-b bg-[#FAF7F1] uppercase text-[#746C64]">
+                      <th className="p-3">Date</th>
+                      <th className="p-3">Reference</th>
+                      <th className="p-3">Entry Type</th>
+                      <th className="p-3">Description</th>
+                      <th className="p-3 text-right">Debit</th>
+                      <th className="p-3 text-right">Credit</th>
+                      <th className="p-3 text-right">Running Balance</th>
+                    </tr>
+                  </thead>
+                  <tbody className="divide-y tabular-nums">
+                    {statement.ledger.map((row, idx) => (
+                      <tr key={`${row.reference}-${idx}`}>
+                        <td className="p-3 whitespace-nowrap">{formatDate(row.date)}</td>
+                        <td className="p-3 font-mono-id font-bold">{row.reference}</td>
+                        <td className="p-3"><Badge>{row.type}</Badge></td>
+                        <td className="p-3 text-[#4B433C]">{row.description}</td>
+                        <td className="p-3 text-right text-[#B42318]">{row.debit > 0 ? formatKES(row.debit) : '—'}</td>
+                        <td className="p-3 text-right text-[#287A52] font-semibold">{row.credit > 0 ? formatKES(row.credit) : '—'}</td>
+                        <td className="p-3 text-right font-bold">{formatKES(row.runningBalance)}</td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </Card>
+        </div>
+      )}
+
       {tab === 'documents' && (
         <div className="space-y-4">
           <div className="p-4 rounded-2xl bg-white border border-[#E8E1D8] flex flex-wrap items-center justify-between gap-2 text-xs">
@@ -329,7 +463,7 @@ const LoanDetail = () => {
                 </strong>
               </span>
               {(loan.nationalId || loan.kraPin) && (
-                <p className="font-mono text-[11px] text-[#79563F]">
+                <p className="font-mono-id text-xs text-[#79563F] dark:text-[#D7BE9D]">
                   {loan.nationalId ? `National ID: ${loan.nationalId}` : ''}
                   {loan.nationalId && loan.kraPin ? ' · ' : ''}
                   {loan.kraPin ? `KRA PIN: ${loan.kraPin}` : ''}
@@ -364,7 +498,7 @@ const LoanDetail = () => {
                 </div>
                 {(report.eligibility.reasons || []).map((r, i) => (
                   <div key={i} className="p-2.5 rounded-lg border border-[#E8E1D8] dark:border-ink-700 bg-[#FAF7F1] dark:bg-ink-900/60 text-[#292521] dark:text-ivory flex items-center gap-2">
-                    <span className={`px-2 py-0.5 rounded text-[10px] font-semibold uppercase ${r.pass ? 'bg-success-light text-success' : 'bg-warning-light text-warning'}`}>
+                    <span className={`px-2 py-0.5 rounded text-xs font-semibold uppercase ${r.pass ? 'bg-success-light text-success' : 'bg-warning-light text-warning'}`}>
                       {r.pass ? 'PASS' : 'WARNING'}
                     </span>
                     <span>{r.text}</span>
@@ -381,7 +515,7 @@ const LoanDetail = () => {
             ) : <p className="text-xs text-[#746C64]">No assessment report available yet.</p>}
           </Card>
 
-          {canAppraise && ['pending', 'under_review'].includes(loan.status) && (
+          {canAppraise && ['pending', 'under_review', 'deferred', 'returned'].includes(loan.status) && (
             <Card title="Loan Officer Appraisal & Forward for Authorization">
               <form onSubmit={submitAppraisal} className="space-y-3 text-sm">
                 <div className="grid grid-cols-2 gap-3">
@@ -460,6 +594,39 @@ const LoanDetail = () => {
         </div>
       )}
 
+      {tab === 'workflow' && (
+        <Card title="Loan Decision & Workflow Audit Trail">
+          {(loan.decisionNotes || loan.rejectedReason) && (
+            <div className="mb-4 p-3 rounded-xl bg-[#FAF7F1] border border-[#E8E1D8] text-xs space-y-1">
+              <p className="font-bold text-[#493326]">Latest Decision Remark</p>
+              <p className="text-[#292521]">{loan.rejectedReason || loan.decisionNotes}</p>
+              {loan.deferredUntil && (
+                <p className="text-[#9A5B13] font-semibold">Deferred until: {formatDate(loan.deferredUntil)}</p>
+              )}
+            </div>
+          )}
+          {!(loan.workflowHistory || []).length ? (
+            <p className="text-xs text-[#746C64]">No workflow events logged yet.</p>
+          ) : (
+            <div className="space-y-2.5 text-xs">
+              {loan.workflowHistory.map((item) => (
+                <div key={item.id} className="p-3 rounded-xl bg-[#FAF7F1] border border-[#E8E1D8] flex flex-wrap justify-between gap-2">
+                  <div>
+                    <p className="font-bold text-[#292521]">{item.action.replace(/_/g, ' ')}</p>
+                    <p className="text-[#5A524B]">
+                      By {item.actorName}{item.actorRole ? ` (${item.actorRole})` : ''}
+                    </p>
+                    {item.notes && <p className="text-[#292521] mt-1">{item.notes}</p>}
+                    {item.deferUntil && <p className="text-[#9A5B13] mt-0.5">Defer review date: {formatDate(item.deferUntil)}</p>}
+                  </div>
+                  <span className="font-mono-id text-[#746C64]">{formatDate(item.timestamp)}</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </Card>
+      )}
+
       {tab === 'collections' && canAppraise && (
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
           <Card title="Collection Follow-ups & Arrears Activity">
@@ -529,6 +696,60 @@ const LoanDetail = () => {
           <div className="flex justify-end gap-2">
             <Button type="button" variant="outline" onClick={() => setRejectOpen(false)}>Cancel</Button>
             <Button type="submit" loading={actionBusy}>Confirm Rejection</Button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal open={deferOpen} onClose={() => setDeferOpen(false)} title={`Defer Loan ${loan.loanNumber}`}>
+        <form onSubmit={submitDeferModal} className="space-y-4 text-sm">
+          <div>
+            <label htmlFor="defer-until-date" className="text-xs font-bold text-[#746C64]">Next Review Date (Optional)</label>
+            <input
+              id="defer-until-date"
+              type="date"
+              value={deferForm.deferUntil}
+              onChange={(e) => setDeferForm((f) => ({ ...f, deferUntil: e.target.value }))}
+              className="w-full px-3 py-2 border border-[#E8E1D8] rounded-xl text-xs mt-1"
+            />
+          </div>
+          <div>
+            <label htmlFor="defer-reason-text" className="text-xs font-bold text-[#746C64]">Deferral Reason (minimum 10 characters)</label>
+            <textarea
+              id="defer-reason-text"
+              required
+              minLength={10}
+              rows={3}
+              value={deferForm.reason}
+              onChange={(e) => setDeferForm((f) => ({ ...f, reason: e.target.value }))}
+              placeholder="e.g. Awaiting committee review on revised collateral valuation..."
+              className="w-full px-3 py-2 border border-[#E8E1D8] rounded-xl text-xs mt-1"
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setDeferOpen(false)}>Cancel</Button>
+            <Button type="submit" icon={Clock} loading={actionBusy}>Confirm Deferral</Button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal open={returnOpen} onClose={() => setReturnOpen(false)} title={`Return Loan ${loan.loanNumber} for Correction`}>
+        <form onSubmit={submitReturnModal} className="space-y-4 text-sm">
+          <div>
+            <label htmlFor="return-reason-text" className="text-xs font-bold text-[#746C64]">Instructions for Applicant</label>
+            <textarea
+              id="return-reason-text"
+              required
+              minLength={5}
+              rows={3}
+              value={returnReason}
+              onChange={(e) => setReturnReason(e.target.value)}
+              placeholder="e.g. Upload a clearer front/back copy of National ID or update loan purpose..."
+              className="w-full px-3 py-2 border border-[#E8E1D8] rounded-xl text-xs mt-1"
+            />
+          </div>
+          <div className="flex justify-end gap-2">
+            <Button type="button" variant="outline" onClick={() => setReturnOpen(false)}>Cancel</Button>
+            <Button type="submit" icon={RotateCcw} loading={actionBusy}>Return to Applicant</Button>
           </div>
         </form>
       </Modal>

@@ -2,7 +2,7 @@ import { useState, useEffect, useMemo } from 'react'
 import { toast } from 'react-toastify'
 import {
   Plus, Eye, Check, X, ShieldCheck, CheckCircle2, Clock,
-  AlertCircle, FileText,
+  AlertCircle, FileText, RotateCcw,
 } from 'lucide-react'
 import api from '../../services/api'
 import PageHeader from '../../components/common/PageHeader'
@@ -18,10 +18,11 @@ const buildMemberMilestones = (loan) => {
   const m = loan?.milestones || {}
   const raw = String(loan?.rawStatus || loan?.status || '').toUpperCase()
   const isRejected = raw === 'REJECTED'
+  const isDeferred = raw === 'DEFERRED' || Boolean(m.isDeferred)
   const isDisbursed = ['DISBURSED', 'ACTIVE', 'PAID_OFF', 'COMPLETED', 'DEFAULTED', 'RESTRUCTURED'].includes(raw)
   const isPaidOff = raw === 'PAID_OFF' || raw === 'COMPLETED'
   const isApproved = raw === 'APPROVED' || isDisbursed
-  const isReturned = !!m.isReturned
+  const isReturned = raw === 'RETURNED' || raw === 'DRAFT' || Boolean(m.isReturned)
   const docSummary = m.documentSummary || {}
   const uploadedCount = (loan?.uploadedDocuments?.length || 0) || ((docSummary.uploaded || 0) + (docSummary.complete || 0))
   const docsVerified = Boolean(loan?.detailsVerified) || (docSummary.complete || 0) > 0
@@ -48,8 +49,15 @@ const buildMemberMilestones = (loan) => {
     stageHolder = 'Loan Disbursed (Active)'
     nextAction = 'Your loan has been released. Check your repayment schedule below.'
   } else if (isReturned) {
-    stageHolder = 'Clarification Needed'
-    nextAction = 'An officer left notes on your submitted documents. Review the Officer / Decision Notes below.'
+    stageHolder = 'Returned for Correction'
+    nextAction = m.decisionNotes
+      ? `Action required: ${m.decisionNotes}`
+      : 'Please update your details or documents and resubmit this application.'
+  } else if (isDeferred) {
+    stageHolder = 'Application Deferred'
+    nextAction = m.decisionNotes
+      ? `Deferred: ${m.decisionNotes}${m.deferredUntil ? ` (Review date: ${formatDate(m.deferredUntil)})` : ''}`
+      : 'Your application has been deferred pending additional review.'
   } else if (isApproved && docsVerified) {
     stageHolder = 'Approved & Verified — Ready for Release'
     nextAction = 'Your documents are verified and your loan is approved for disbursement.'
@@ -84,18 +92,20 @@ const buildMemberMilestones = (loan) => {
             : 'current',
     },
     {
-      label: isRejected ? 'Application Rejected' : 'Administrator & Officer Review',
+      label: isRejected ? 'Application Rejected' : isDeferred ? 'Application Deferred' : 'Administrator & Officer Review',
       detail: isRejected
         ? (m.decisionNotes || 'Declined during Administrator review')
         : isReturned
-          ? 'Officer review note recorded'
-          : isApproved && docsVerified
-            ? 'Approved & documents verified'
-            : isApproved
-              ? 'Approved — finalizing verification'
-              : 'Under Administrator / Loan Officer review',
+          ? 'Returned for clarification — resubmit after updating'
+          : isDeferred
+            ? (m.decisionNotes || 'Deferred pending committee follow-up')
+            : isApproved && docsVerified
+              ? 'Approved & documents verified'
+              : isApproved
+                ? 'Approved — finalizing verification'
+                : 'Under Administrator / Loan Officer review',
       timestamp: isRejected ? (m.decidedAt || m.approvedAt) : (loan?.detailsVerifiedAt || m.approvedAt),
-      state: isRejected ? 'rejected' : isReturned ? 'attention' : isApproved ? 'done' : 'current',
+      state: isRejected ? 'rejected' : (isReturned || isDeferred) ? 'attention' : isApproved ? 'done' : 'current',
     },
     {
       label: 'Receive Loan / Disbursement',
@@ -133,6 +143,8 @@ const MemberLoans = () => {
   const [scheduleError, setScheduleError] = useState(null)
   const [loadingScheduleId, setLoadingScheduleId] = useState(null)
   const [guarantorBusyId, setGuarantorBusyId] = useState(null)
+  const [resubmitBusy, setResubmitBusy] = useState(false)
+  const [resubmitForm, setResubmitForm] = useState({ loanId: null, purpose: '', notes: '' })
   const [memberContext, setMemberContext] = useState(null)
   const [loadError, setLoadError] = useState(null)
 
@@ -199,6 +211,25 @@ const MemberLoans = () => {
     }
   }
 
+  const handleResubmit = async (e) => {
+    e.preventDefault()
+    if (!resubmitForm.loanId || resubmitBusy) return
+    setResubmitBusy(true)
+    try {
+      await api.patch(`/api/v1/loans/${resubmitForm.loanId}/resubmit`, {
+        purpose: resubmitForm.purpose?.trim() || undefined,
+        notes: resubmitForm.notes?.trim() || undefined,
+      })
+      toast.success('Loan application resubmitted for review')
+      setResubmitForm({ loanId: null, purpose: '', notes: '' })
+      loadAll()
+    } catch (err) {
+      toast.error(formatErrorMessage(parseApiError(err), 'Failed to resubmit application'))
+    } finally {
+      setResubmitBusy(false)
+    }
+  }
+
   return (
     <div className="space-y-6">
       <PageHeader
@@ -248,10 +279,10 @@ const MemberLoans = () => {
                   <th className="p-3">Actions</th>
                 </tr>
               </thead>
-              <tbody className="divide-y">
+              <tbody className="divide-y divide-[#E8E1D8] dark:divide-ink-700">
                 {myLoans.map((l) => (
-                  <tr key={l.id} className={selectedLoanId === l.id ? 'bg-[#FAF7F1]' : ''}>
-                    <td className="p-3 font-mono font-bold text-xs">{l.loanNumber}</td>
+                  <tr key={l.id} className={selectedLoanId === l.id ? 'bg-[#FAF7F1] dark:bg-ink-900/50' : ''}>
+                    <td className="p-3 font-mono-id font-bold text-xs">{l.loanNumber}</td>
                     <td className="p-3 text-xs">{l.product?.name || l.type}</td>
                     <td className="p-3 text-right font-bold tabular-nums">{formatKES(l.principalAmount)}</td>
                     <td className="p-3 text-right tabular-nums">{formatKES(l.totalRepayable)}</td>
@@ -291,10 +322,57 @@ const MemberLoans = () => {
               <h3 className="text-base font-bold text-[#292521] dark:text-ivory">
                 Application Progress: {trackedLoan.loanNumber} ({trackedLoan.product?.name || trackedLoan.type})
               </h3>
-              <button onClick={() => setSelectedLoanId(null)} className="text-xs font-bold text-[#746C64] hover:underline">
-                Close Details
-              </button>
+              <div className="flex flex-wrap items-center gap-2">
+                {['returned', 'deferred'].includes(trackedLoan.status) && (
+                  <Button
+                    size="sm"
+                    icon={RotateCcw}
+                    onClick={() => setResubmitForm({
+                      loanId: trackedLoan.id,
+                      purpose: trackedLoan.purpose || '',
+                      notes: '',
+                    })}
+                  >
+                    Resubmit Application
+                  </Button>
+                )}
+                <button onClick={() => setSelectedLoanId(null)} className="text-xs font-bold text-[#746C64] hover:underline">
+                  Close Details
+                </button>
+              </div>
             </div>
+            {resubmitForm.loanId === trackedLoan.id && (
+              <form onSubmit={handleResubmit} className="mb-4 p-4 rounded-xl bg-[#FAF7F1] dark:bg-ink-900/60 border border-[#79563F]/40 space-y-3 text-xs">
+                <p className="font-bold text-[#493326] dark:text-[#D7BE9D]">Update &amp; Resubmit Application</p>
+                <div>
+                  <label htmlFor="resubmit-purpose" className="block font-semibold text-[#5A524B] dark:text-ink-300 mb-1">Loan Purpose</label>
+                  <input
+                    id="resubmit-purpose"
+                    type="text"
+                    required
+                    minLength={5}
+                    value={resubmitForm.purpose}
+                    onChange={(e) => setResubmitForm((f) => ({ ...f, purpose: e.target.value }))}
+                    className="w-full px-3 py-2 border border-[#E8E1D8] dark:border-ink-700 rounded-xl bg-white dark:bg-ink-800 text-[#292521] dark:text-ivory"
+                  />
+                </div>
+                <div>
+                  <label htmlFor="resubmit-notes" className="block font-semibold text-[#5A524B] dark:text-ink-300 mb-1">Response / Clarification Note</label>
+                  <textarea
+                    id="resubmit-notes"
+                    rows={2}
+                    value={resubmitForm.notes}
+                    onChange={(e) => setResubmitForm((f) => ({ ...f, notes: e.target.value }))}
+                    placeholder="Explain what was updated or attached..."
+                    className="w-full px-3 py-2 border border-[#E8E1D8] dark:border-ink-700 rounded-xl bg-white dark:bg-ink-800 text-[#292521] dark:text-ivory"
+                  />
+                </div>
+                <div className="flex justify-end gap-2">
+                  <Button type="button" size="sm" variant="outline" onClick={() => setResubmitForm({ loanId: null, purpose: '', notes: '' })}>Cancel</Button>
+                  <Button type="submit" size="sm" icon={RotateCcw} loading={resubmitBusy}>Submit Revision</Button>
+                </div>
+              </form>
+            )}
             <div
                 className={`p-3 rounded-xl border flex flex-col sm:flex-row sm:items-center justify-between gap-2 mb-4 text-xs ${
                   trackedLoan.status === 'rejected'
@@ -312,12 +390,12 @@ const MemberLoans = () => {
               {(trackedLoan.nationalId || trackedLoan.kraPin) && (
                 <div className="mb-4 flex flex-wrap gap-3 text-xs">
                   {trackedLoan.nationalId && (
-                    <span className="px-2.5 py-1 rounded-lg bg-[#FAF7F1] border border-[#E8E1D8] font-mono text-[#493326]">
+                    <span className="px-2.5 py-1 rounded-lg bg-[#FAF7F1] dark:bg-ink-900 border border-[#E8E1D8] dark:border-ink-700 font-mono-id text-[#493326] dark:text-[#D7BE9D]">
                       ID Number: <strong>{trackedLoan.nationalId}</strong>
                     </span>
                   )}
                   {trackedLoan.kraPin && (
-                    <span className="px-2.5 py-1 rounded-lg bg-[#FAF7F1] border border-[#E8E1D8] font-mono text-[#493326]">
+                    <span className="px-2.5 py-1 rounded-lg bg-[#FAF7F1] dark:bg-ink-900 border border-[#E8E1D8] dark:border-ink-700 font-mono-id text-[#493326] dark:text-[#D7BE9D]">
                       KRA PIN: <strong>{trackedLoan.kraPin}</strong>
                     </span>
                   )}
@@ -342,7 +420,7 @@ const MemberLoans = () => {
                     <span className="font-bold text-[#493326] dark:text-[#D7BE9D] flex items-center gap-1.5">
                       <ShieldCheck size={14} /> Nominated Guarantors &amp; Consent Status
                     </span>
-                    <span className="text-[11px] font-semibold text-[#746C64]">
+                    <span className="text-xs font-semibold text-[#5A524B] dark:text-ink-300 tabular-nums">
                       Accepted: {trackedLoan.guarantorSummary?.accepted ?? 0} / {trackedLoan.guarantors.length}
                     </span>
                   </div>
@@ -351,9 +429,10 @@ const MemberLoans = () => {
                       <div key={g.id} className="p-2.5 rounded-lg bg-white dark:bg-ink-800 border border-[#E8E1D8] dark:border-ink-700 flex items-center justify-between gap-2">
                         <div>
                           <p className="font-bold text-[#292521] dark:text-ivory">
-                            {g.guarantor?.firstName} {g.guarantor?.lastName} ({g.guarantor?.memberNumber})
+                            {g.guarantor?.firstName} {g.guarantor?.lastName}{' '}
+                            <span className="font-mono-id font-medium">({g.guarantor?.memberNumber})</span>
                           </p>
-                          <p className="text-[11px] text-[#746C64]">
+                          <p className="text-xs text-[#5A524B] dark:text-ink-300 tabular-nums">
                             Cover: {formatKES(g.amountGuaranteed)}
                             {g.respondedAt ? ` · Responded ${formatDate(g.respondedAt)}` : ' · Awaiting member response'}
                           </p>
@@ -385,9 +464,9 @@ const MemberLoans = () => {
                         <Clock size={14} className="text-[#79563F] dark:text-[#D7BE9D]" />
                       )}
                     </div>
-                    <p className="text-[#746C64] dark:text-ink-300">{st.detail}</p>
+                    <p className="text-[#5A524B] dark:text-ink-300">{st.detail}</p>
                     {st.timestamp && (
-                      <p className="text-[11px] font-mono text-[#746C64] dark:text-ink-300 tabular-nums">{formatDate(st.timestamp)}</p>
+                      <p className="text-xs font-mono-id text-[#5A524B] dark:text-ink-300">{formatDate(st.timestamp)}</p>
                     )}
                   </div>
                 ))}
@@ -448,12 +527,13 @@ const MemberLoans = () => {
         ) : (
           <div className="space-y-2 text-xs">
             {guarantors.map((g) => (
-              <div key={g.id} className="flex flex-wrap justify-between items-center p-3 rounded-xl bg-[#FAF7F1] border gap-2">
+              <div key={g.id} className="flex flex-wrap justify-between items-center p-3 rounded-xl bg-[#FAF7F1] dark:bg-ink-900/60 border border-[#E8E1D8] dark:border-ink-700 gap-2">
                 <div>
-                  <p className="font-bold">
-                    Borrower: {g.loan?.member?.firstName} {g.loan?.member?.lastName} ({g.loan?.loanNumber})
+                  <p className="font-bold text-[#292521] dark:text-ivory">
+                    Borrower: {g.loan?.member?.firstName} {g.loan?.member?.lastName}{' '}
+                    <span className="font-mono-id font-semibold">({g.loan?.loanNumber})</span>
                   </p>
-                  <p className="text-[#746C64]">
+                  <p className="text-[#5A524B] dark:text-ink-300 tabular-nums">
                     Guaranteed Amount: {formatKES(g.amountGuaranteed)}
                     {g.respondedAt ? ` · Responded ${formatDate(g.respondedAt)}` : ''}
                   </p>

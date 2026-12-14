@@ -218,7 +218,7 @@ export default function CentralApprovalPage() {
                 )}
                 {selectedItem.reason && (
                   <div className="p-3 rounded-xl bg-[#FAF7F1] dark:bg-ink-900/60 border border-[#E8E1D8] dark:border-ink-700 text-[#292521] dark:text-ink-100 mt-2">
-                    <p className="font-semibold text-[11px] uppercase text-[#746C64] dark:text-ink-300 mb-1">Justification / Notes</p>
+                    <p className="font-semibold text-xs uppercase text-[#5A524B] dark:text-ink-300 mb-1">Justification / Notes</p>
                     {selectedItem.reason}
                   </div>
                 )}
@@ -226,7 +226,7 @@ export default function CentralApprovalPage() {
 
               {selectedItem.decision === 'PENDING' ? (
                 <div className="space-y-3 pt-2 border-t border-[#E8E1D8] dark:border-ink-700">
-                  <div className="p-2.5 rounded-xl bg-[#FAF7F1] dark:bg-ink-900/60 border border-[#E8E1D8] dark:border-ink-700 text-[11px] text-[#7A4B00] dark:text-[#FCD34D] flex gap-2">
+                  <div className="p-2.5 rounded-xl bg-[#FAF7F1] dark:bg-ink-900/60 border border-[#E8E1D8] dark:border-ink-700 text-xs text-[#7A4B00] dark:text-[#FCD34D] flex gap-2">
                     <ShieldAlert className="w-4 h-4 shrink-0 mt-0.5" />
                     <span>Maker-Checker enforced: You cannot authorize your own submitted request.</span>
                   </div>

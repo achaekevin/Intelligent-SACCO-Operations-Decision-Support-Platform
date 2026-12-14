@@ -640,14 +640,15 @@ const UnifiedLoanApplicationForm = ({
           {staffMode && (
             <div className="grid grid-cols-1 gap-2">
               <div className="flex flex-wrap items-center justify-between gap-2">
-                <label className="text-xs font-semibold text-[#292521] dark:text-ivory">
+                <label htmlFor="loan-borrower-member" className="text-xs font-semibold text-[#292521] dark:text-ivory">
                   Borrower Member <span className="text-[#B42318]">*</span>
                 </label>
                 {loadingMemberContext && (
-                  <span className="text-[11px] text-[#746C64]">Refreshing member financial profile...</span>
+                  <span className="text-xs text-[#5A524B] dark:text-ink-300">Refreshing member financial profile...</span>
                 )}
               </div>
               <select
+                id="loan-borrower-member"
                 required
                 value={selectedMemberId}
                 onChange={(e) => {
@@ -677,20 +678,20 @@ const UnifiedLoanApplicationForm = ({
               </div>
               <div className="grid grid-cols-2 sm:grid-cols-4 gap-3 text-xs">
                 <div>
-                  <p className="text-[#746C64]">Member Name</p>
+                  <p className="text-[#5A524B] dark:text-ink-300">Member Name</p>
                   <p className="font-bold text-[#292521] dark:text-ivory">{displayedContext.fullName || '—'}</p>
                 </div>
                 <div>
-                  <p className="text-[#746C64]">Member Number</p>
-                  <p className="font-mono font-bold text-[#493326] dark:text-[#D7BE9D]">{displayedContext.memberNumber || '—'}</p>
+                  <p className="text-[#5A524B] dark:text-ink-300">Member Number</p>
+                  <p className="font-mono-id font-bold text-[#493326] dark:text-[#D7BE9D]">{displayedContext.memberNumber || '—'}</p>
                 </div>
                 <div>
-                  <p className="text-[#746C64]">Registered Phone</p>
-                  <p className="font-mono font-semibold text-[#292521] dark:text-ivory">{displayedContext.phone || 'Not set'}</p>
+                  <p className="text-[#5A524B] dark:text-ink-300">Registered Phone</p>
+                  <p className="font-mono-id font-semibold text-[#292521] dark:text-ivory">{displayedContext.phone || 'Not set'}</p>
                 </div>
                 <div>
-                  <p className="text-[#746C64]">National ID</p>
-                  <p className="font-mono font-semibold text-[#292521] dark:text-ivory">{displayedContext.nationalId || 'Enter below'}</p>
+                  <p className="text-[#5A524B] dark:text-ink-300">National ID</p>
+                  <p className="font-mono-id font-semibold text-[#292521] dark:text-ivory">{displayedContext.nationalId || 'Enter below'}</p>
                 </div>
                 <div>
                   <p className="text-[#746C64]">Savings Balance</p>
@@ -717,10 +718,11 @@ const UnifiedLoanApplicationForm = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-4 items-start">
             <div>
-              <label className="block text-xs font-semibold text-[#292521] dark:text-ivory mb-1.5">
+              <label htmlFor="loan-product-id" className="block text-xs font-semibold text-[#292521] dark:text-ivory mb-1.5">
                 Loan Product <span className="text-[#B42318]">*</span>
               </label>
               <select
+                id="loan-product-id"
                 required
                 name="loanProductId"
                 value={form.loanProductId}
@@ -737,7 +739,7 @@ const UnifiedLoanApplicationForm = ({
                 ))}
               </select>
               {selectedProduct && (
-                <p className="text-[11px] text-[#746C64] mt-1">
+                <p className="text-xs text-[#5A524B] dark:text-ink-300 mt-1 tabular-nums">
                   Range: {formatKES(selectedProduct.minAmount)} – {formatKES(selectedProduct.maxAmount)}
                   {Number(selectedProduct.multiplierOfSavings || 0) > 0
                     ? ` · ${selectedProduct.multiplierOfSavings}x savings`
@@ -747,7 +749,7 @@ const UnifiedLoanApplicationForm = ({
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-[#292521] dark:text-ivory mb-1.5">
+              <label htmlFor="loan-principal-amount" className="block text-xs font-semibold text-[#292521] dark:text-ivory mb-1.5">
                 Requested Loan Amount (KSh) <span className="text-[#B42318]">*</span>
               </label>
               <div
@@ -761,6 +763,7 @@ const UnifiedLoanApplicationForm = ({
                   KSh
                 </span>
                 <input
+                  id="loan-principal-amount"
                   required
                   name="principalAmount"
                   type="number"
@@ -776,10 +779,10 @@ const UnifiedLoanApplicationForm = ({
                 />
               </div>
               {fieldErrors.principalAmount && (
-                <p className="text-[11px] text-[#B42318] mt-1 font-medium">{fieldErrors.principalAmount}</p>
+                <p className="text-xs text-[#B42318] mt-1 font-medium">{fieldErrors.principalAmount}</p>
               )}
               {quickAmounts.length > 0 && (
-                <div className="flex flex-wrap gap-1 mt-1.5">
+                <div className="flex flex-wrap gap-1.5 mt-1.5">
                   {quickAmounts.map((amt) => (
                     <button
                       key={amt}
@@ -788,7 +791,7 @@ const UnifiedLoanApplicationForm = ({
                         setFieldErrors((prev) => ({ ...prev, principalAmount: '' }))
                         setForm((prev) => ({ ...prev, principalAmount: String(amt) }))
                       }}
-                      className="px-2 py-0.5 rounded-md text-[11px] font-medium bg-[#FAF7F1] border border-[#E6DFD6] hover:border-[#5B1D24] text-[#493326]"
+                      className="px-2.5 py-1 rounded-md text-xs font-medium bg-[#FAF7F1] border border-[#E6DFD6] hover:border-[#5B1D24] text-[#493326] tabular-nums"
                     >
                       {formatKES(amt)}
                     </button>
@@ -798,10 +801,11 @@ const UnifiedLoanApplicationForm = ({
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-[#292521] dark:text-ivory mb-1.5">
+              <label htmlFor="loan-term-months" className="block text-xs font-semibold text-[#292521] dark:text-ivory mb-1.5">
                 Repayment Period (Months) <span className="text-[#B42318]">*</span>
               </label>
               <input
+                id="loan-term-months"
                 required
                 name="termMonths"
                 type="number"
@@ -815,21 +819,22 @@ const UnifiedLoanApplicationForm = ({
                 className={`${fieldErrors.termMonths ? ERR_INPUT_CLS : INPUT_CLS} tabular-nums`}
               />
               {fieldErrors.termMonths ? (
-                <p className="text-[11px] text-[#B42318] mt-1 font-medium">{fieldErrors.termMonths}</p>
+                <p className="text-xs text-[#B42318] mt-1 font-medium">{fieldErrors.termMonths}</p>
               ) : (
-                <p className="text-[11px] text-[#746C64] mt-1">
+                <p className="text-xs text-[#5A524B] dark:text-ink-300 mt-1 tabular-nums">
                   Allowed: {selectedProduct?.minTermMonths || 1}–{selectedProduct?.maxTermMonths || 60} months
                 </p>
               )}
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-[#292521] dark:text-ivory mb-1.5">
+              <label htmlFor="loan-national-id" className="block text-xs font-semibold text-[#292521] dark:text-ivory mb-1.5">
                 Kenyan National ID Number <span className="text-[#B42318]">*</span>
               </label>
               <div className="relative">
                 <CreditCard size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#746C64]" />
                 <input
+                  id="loan-national-id"
                   required
                   name="nationalId"
                   type="text"
@@ -855,23 +860,24 @@ const UnifiedLoanApplicationForm = ({
                       : fieldErrors.nationalId
                         ? ERR_INPUT_CLS
                         : INPUT_CLS
-                  } pl-9 font-mono tabular-nums`}
+                  } pl-9 font-mono-id`}
                 />
               </div>
               {fieldErrors.nationalId ? (
-                <p className="text-[11px] text-[#B42318] mt-1 font-medium">{fieldErrors.nationalId}</p>
+                <p className="text-xs text-[#B42318] mt-1 font-medium">{fieldErrors.nationalId}</p>
               ) : (
-                <p className="text-[11px] text-[#746C64] mt-1">Numeric 7 to 9 digit National ID.</p>
+                <p className="text-xs text-[#5A524B] dark:text-ink-300 mt-1">Numeric 7 to 9 digit National ID.</p>
               )}
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-[#292521] dark:text-ivory mb-1.5">
+              <label htmlFor="loan-kra-pin" className="block text-xs font-semibold text-[#292521] dark:text-ivory mb-1.5">
                 Kenyan KRA PIN Number <span className="text-[#B42318]">*</span>
               </label>
               <div className="relative">
                 <ShieldCheck size={15} className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 text-[#746C64]" />
                 <input
+                  id="loan-kra-pin"
                   required
                   name="kraPin"
                   type="text"
@@ -906,28 +912,29 @@ const UnifiedLoanApplicationForm = ({
                       : fieldErrors.kraPin
                         ? ERR_INPUT_CLS
                         : INPUT_CLS
-                  } pl-9 font-mono uppercase tabular-nums`}
+                  } pl-9 font-mono-id uppercase`}
                 />
               </div>
               {fieldErrors.kraPin ? (
-                <p className="text-[11px] text-[#B42318] mt-1 font-medium">{fieldErrors.kraPin}</p>
+                <p className="text-xs text-[#B42318] mt-1 font-medium">{fieldErrors.kraPin}</p>
               ) : (
-                <p className="text-[11px] text-[#746C64] mt-1">11 characters (A + 9 digits + letter).</p>
+                <p className="text-xs text-[#5A524B] dark:text-ink-300 mt-1">11 characters (A + 9 digits + letter).</p>
               )}
             </div>
 
             <div>
-              <label className="block text-xs font-semibold text-[#292521] dark:text-ivory mb-1.5">
+              <label htmlFor="loan-disbursement-method" className="block text-xs font-semibold text-[#292521] dark:text-ivory mb-1.5">
                 Disbursement Method
               </label>
-              <input type="text" readOnly value="SACCO Savings Account Credit" className={READONLY_INPUT_CLS} />
+              <input id="loan-disbursement-method" type="text" readOnly value="SACCO Savings Account Credit" className={READONLY_INPUT_CLS} />
             </div>
 
             <div className="sm:col-span-2 lg:col-span-3">
-              <label className="block text-xs font-semibold text-[#292521] dark:text-ivory mb-1.5">
+              <label htmlFor="loan-purpose" className="block text-xs font-semibold text-[#292521] dark:text-ivory mb-1.5">
                 Loan Purpose <span className="text-[#B42318]">*</span>
               </label>
               <input
+                id="loan-purpose"
                 required
                 name="purpose"
                 type="text"
@@ -939,12 +946,12 @@ const UnifiedLoanApplicationForm = ({
                 }}
                 className={fieldErrors.purpose ? ERR_INPUT_CLS : INPUT_CLS}
               />
-              {fieldErrors.purpose && <p className="text-[11px] text-[#B42318] mt-1 font-medium">{fieldErrors.purpose}</p>}
+              {fieldErrors.purpose && <p className="text-xs text-[#B42318] mt-1 font-medium">{fieldErrors.purpose}</p>}
             </div>
           </div>
 
           {profileNationalId && !hasVerifiedProfileId && (
-            <p className="text-[11px] text-[#9A5B13] bg-[#FEF6EB] border border-[#F5D0A9] rounded-lg px-3 py-2">
+            <p className="text-xs text-[#9A5B13] bg-[#FEF6EB] border border-[#F5D0A9] rounded-lg px-3 py-2">
               Saved ID ({profileNationalId}) does not meet Kenyan National ID format rules. Enter the authentic 7 to 9 digit National ID above to update the profile.
             </p>
           )}
@@ -954,25 +961,25 @@ const UnifiedLoanApplicationForm = ({
               <span className="text-xs font-bold text-[#493326] dark:text-[#D7BE9D] flex items-center gap-1.5 uppercase">
                 <Calculator size={14} /> Instant Loan Interest &amp; Repayment Breakdown
               </span>
-              <span className="text-xs font-semibold text-[#746C64] dark:text-ink-300">
+              <span className="text-xs font-semibold text-[#5A524B] dark:text-ink-300">
                 {liveQuote.annualRate}% p.a. ({liveQuote.interestMethod === 'flat' ? 'Flat Rate' : 'Reducing Balance'})
               </span>
             </div>
             <div className="grid grid-cols-2 sm:grid-cols-4 gap-3">
               <div className="p-2.5 rounded-lg bg-white dark:bg-ink-800 border border-[#E6DFD6] dark:border-ink-700">
-                <p className="text-[11px] text-[#746C64]">Principal</p>
+                <p className="text-xs text-[#5A524B] dark:text-ink-300">Principal</p>
                 <p className="font-bold text-[#292521] dark:text-ivory tabular-nums">{formatKES(liveQuote.principal)}</p>
               </div>
               <div className="p-2.5 rounded-lg bg-white dark:bg-ink-800 border border-[#E6DFD6] dark:border-ink-700">
-                <p className="text-[11px] text-[#746C64]">Calculated Interest</p>
+                <p className="text-xs text-[#5A524B] dark:text-ink-300">Calculated Interest</p>
                 <p className="font-bold text-[#79563F] dark:text-[#D7BE9D] tabular-nums">{formatKES(liveQuote.totalInterest)}</p>
               </div>
               <div className="p-2.5 rounded-lg bg-white dark:bg-ink-800 border border-[#E6DFD6] dark:border-ink-700">
-                <p className="text-[11px] text-[#746C64]">Total Repayable</p>
+                <p className="text-xs text-[#5A524B] dark:text-ink-300">Total Repayable</p>
                 <p className="font-bold text-[#292521] dark:text-ivory tabular-nums">{formatKES(liveQuote.totalRepayable)}</p>
               </div>
               <div className="p-2.5 rounded-lg bg-white dark:bg-ink-800 border border-[#E6DFD6] dark:border-ink-700">
-                <p className="text-[11px] text-[#746C64]">Est. Monthly Installment</p>
+                <p className="text-xs text-[#5A524B] dark:text-ink-300">Est. Monthly Installment</p>
                 <p className="font-bold text-[#287A52] dark:text-[#4ADE80] tabular-nums">{formatKES(liveQuote.monthlyInstallment)}</p>
               </div>
             </div>
@@ -993,9 +1000,10 @@ const UnifiedLoanApplicationForm = ({
             ].map(({ idx, title, slot, setSlot }) => (
               <div key={idx} className="p-4 rounded-xl bg-[#FAF7F1] dark:bg-ink-800/50 border border-[#E6DFD6] dark:border-ink-700 space-y-3">
                 <div>
-                  <label className="block text-xs font-semibold text-[#292521] dark:text-ivory mb-1.5">{title}</label>
+                  <label htmlFor={`loan-guarantor-${idx}`} className="block text-xs font-semibold text-[#292521] dark:text-ivory mb-1.5">{title}</label>
                   <div className="flex gap-2">
                     <input
+                      id={`loan-guarantor-${idx}`}
                       type="text"
                       name={`guarantor${idx}MemberNumber`}
                       value={slot.memberNumber}
@@ -1003,7 +1011,7 @@ const UnifiedLoanApplicationForm = ({
                         const val = e.target.value.toUpperCase()
                         setSlot((prev) => ({ ...prev, memberNumber: val, verified: null, error: '' }))
                       }}
-                      className={`${INPUT_CLS} font-mono uppercase flex-1`}
+                      className={`${INPUT_CLS} font-mono-id uppercase flex-1`}
                     />
                     <Button
                       type="button"
@@ -1018,7 +1026,7 @@ const UnifiedLoanApplicationForm = ({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-[#292521] dark:text-ivory mb-1.5">
+                  <label htmlFor={`loan-guarantor-amount-${idx}`} className="block text-xs font-semibold text-[#292521] dark:text-ivory mb-1.5">
                     Proposed Guaranteed Amount (KSh)
                   </label>
                   <div className="flex rounded-xl border border-[#E2DDD6] dark:border-ink-700 bg-white dark:bg-ink-900 overflow-hidden focus-within:ring-2 focus-within:ring-[#5B1D24]/25 focus-within:border-[#5B1D24]">
@@ -1026,6 +1034,7 @@ const UnifiedLoanApplicationForm = ({
                       KSh
                     </span>
                     <input
+                      id={`loan-guarantor-amount-${idx}`}
                       type="number"
                       min="1"
                       step="any"
@@ -1034,7 +1043,7 @@ const UnifiedLoanApplicationForm = ({
                       className="w-full px-3 py-2 text-xs tabular-nums bg-transparent text-[#292521] dark:text-ivory focus:outline-none"
                     />
                   </div>
-                  <p className="text-[11px] text-[#746C64] mt-1">Leave blank to split the principal evenly.</p>
+                  <p className="text-xs text-[#5A524B] dark:text-ink-300 mt-1">Leave blank to split the principal evenly.</p>
                 </div>
 
                 {slot.error && <p className="text-xs font-medium text-[#B42318]">{slot.error}</p>}
@@ -1066,8 +1075,9 @@ const UnifiedLoanApplicationForm = ({
 
           <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3 items-end">
             <div>
-              <label className="block text-xs font-semibold text-[#292521] dark:text-ivory mb-1.5">Document Category</label>
+              <label htmlFor="loan-doc-category" className="block text-xs font-semibold text-[#292521] dark:text-ivory mb-1.5">Document Category</label>
               <select
+                id="loan-doc-category"
                 value={docCategory}
                 onChange={(e) => setDocCategory(e.target.value)}
                 className={INPUT_CLS}
@@ -1080,8 +1090,9 @@ const UnifiedLoanApplicationForm = ({
 
             {docCategory === 'SUPPORTING_DOC' && (
               <div>
-                <label className="block text-xs font-semibold text-[#292521] dark:text-ivory mb-1.5">Document Title</label>
+                <label htmlFor="loan-doc-custom-label" className="block text-xs font-semibold text-[#292521] dark:text-ivory mb-1.5">Document Title</label>
                 <input
+                  id="loan-doc-custom-label"
                   type="text"
                   value={docCustomLabel}
                   onChange={(e) => setDocCustomLabel(e.target.value)}
@@ -1117,7 +1128,7 @@ const UnifiedLoanApplicationForm = ({
                     <FileText size={14} className="text-[#5B1D24] shrink-0" />
                     <span className="font-semibold text-[#493326] shrink-0">{qd.documentLabel}:</span>
                     <span className="truncate text-[#292521]">{qd.file.name}</span>
-                    <span className="text-[11px] text-[#746C64] shrink-0">({formatFileSize(qd.file.size)})</span>
+                    <span className="text-xs text-[#5A524B] dark:text-ink-300 shrink-0">({formatFileSize(qd.file.size)})</span>
                   </div>
                   <button
                     type="button"
@@ -1146,12 +1157,12 @@ const UnifiedLoanApplicationForm = ({
               <p className="font-bold text-[#292521] dark:text-ivory">{displayedContext?.fullName || '—'}</p>
             </div>
             <div>
-              <p className="text-[#746C64]">Membership No.</p>
-              <p className="font-mono font-bold text-[#493326]">{displayedContext?.memberNumber || '—'}</p>
+              <p className="text-[#5A524B] dark:text-ink-300">Membership No.</p>
+              <p className="font-mono-id font-bold text-[#493326] dark:text-[#D7BE9D]">{displayedContext?.memberNumber || '—'}</p>
             </div>
             <div>
-              <p className="text-[#746C64]">National ID / KRA PIN</p>
-              <p className="font-mono font-semibold text-[#292521]">{form.nationalId} · {form.kraPin}</p>
+              <p className="text-[#5A524B] dark:text-ink-300">National ID / KRA PIN</p>
+              <p className="font-mono-id font-semibold text-[#292521] dark:text-ivory">{form.nationalId} · {form.kraPin}</p>
             </div>
             <div>
               <p className="text-[#746C64]">Loan Product</p>

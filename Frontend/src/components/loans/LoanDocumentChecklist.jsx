@@ -164,8 +164,8 @@ const LoanDocumentChecklist = ({ loanId, canReview = false, canUpload = true, on
   })
 
   return (
-    <Card title={`Identity Verification &amp; Attachments (${data.productName || 'Loan'})`}>
-      <p className="text-xs text-[#746C64] dark:text-ink-300 mb-3">
+    <Card title={`Identity Verification & Attachments (${data.productName || 'Loan'})`}>
+      <p className="text-xs text-[#5A524B] dark:text-ink-300 mb-3">
         Choose one document to verify your identity (<strong>National ID Card</strong> or <strong>KRA PIN Form</strong>). You may also attach additional supporting documents below if you wish.
       </p>
       {uploadError && <div className="mb-3"><InlineErrorAlert error={uploadError} /></div>}
@@ -201,7 +201,7 @@ const LoanDocumentChecklist = ({ loanId, canReview = false, canUpload = true, on
                 <div className="flex flex-wrap items-center gap-2">
                   <FileText size={14} className="text-[#493326] dark:text-[#D7BE9D]" />
                   <span className="font-bold text-[#292521] dark:text-ivory">{doc.documentLabel}</span>
-                  <span className="text-[11px] text-[#746C64]">
+                  <span className="text-xs text-[#5A524B] dark:text-ink-300">
                     {doc.isRequired ? '(Upload ID or KRA)' : '(Optional Attachment)'}
                   </span>
                   <Badge>{STATUS_LABELS[doc.status] || doc.status}</Badge>
@@ -209,7 +209,7 @@ const LoanDocumentChecklist = ({ loanId, canReview = false, canUpload = true, on
 
                 {isUnifiedIdentity && canUpload && !canReview && (
                   <div className="flex flex-wrap items-center gap-2 pt-1">
-                    <span className="text-[11px] font-semibold text-[#746C64]">Select which one to upload:</span>
+                    <span className="text-xs font-semibold text-[#5A524B] dark:text-ink-300">Select which one to upload:</span>
                     {[
                       { key: 'NATIONAL_ID', label: 'National ID Card' },
                       { key: 'KRA_PIN', label: 'KRA PIN Form' },
@@ -218,7 +218,7 @@ const LoanDocumentChecklist = ({ loanId, canReview = false, canUpload = true, on
                         key={opt.key}
                         type="button"
                         onClick={() => setIdentityChoice(opt.key)}
-                        className={`px-2.5 py-1 rounded-lg border text-[11px] font-semibold transition-colors ${
+                        className={`px-2.5 py-1 rounded-lg border text-xs font-semibold transition-colors ${
                           identityChoice === opt.key
                             ? 'bg-[#493326] text-white border-[#493326]'
                             : 'bg-white dark:bg-ink-800 text-[#493326] dark:text-ink-200 border-[#E8E1D8] dark:border-ink-600'
@@ -231,8 +231,8 @@ const LoanDocumentChecklist = ({ loanId, canReview = false, canUpload = true, on
                 )}
 
                 {doc.fileName && (
-                  <p className="text-[#746C64] dark:text-ink-300">
-                    Attached: <span className="font-mono text-[#292521] dark:text-ivory">{doc.fileName}</span>
+                  <p className="text-[#5A524B] dark:text-ink-300">
+                    Attached: <span className="font-mono-id text-[#292521] dark:text-ivory">{doc.fileName}</span>
                     {doc.uploadedAt ? ` · Uploaded ${formatDate(doc.uploadedAt)}` : ''}
                   </p>
                 )}
@@ -314,7 +314,7 @@ const LoanDocumentChecklist = ({ loanId, canReview = false, canUpload = true, on
                   key={preset}
                   type="button"
                   onClick={() => setCustomLabel(preset)}
-                  className="px-2 py-0.5 rounded-md bg-[#FAF7F1] dark:bg-ink-900 border border-[#E8E1D8] dark:border-ink-700 text-[11px] font-medium text-[#493326] dark:text-ink-200 hover:border-[#79563F]"
+                  className="px-2.5 py-1 rounded-md bg-[#FAF7F1] dark:bg-ink-900 border border-[#E8E1D8] dark:border-ink-700 text-xs font-medium text-[#493326] dark:text-ink-200 hover:border-[#79563F] transition-colors"
                 >
                   + {preset}
                 </button>

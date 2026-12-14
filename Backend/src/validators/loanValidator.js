@@ -152,10 +152,14 @@ export const disburseLoanSchema = Joi.object({
 export const repayLoanSchema = Joi.object({
   amount: Joi.number().positive().required().label('Repayment amount'),
   paymentMethod: Joi.string()
-    .valid('cash', 'mpesa', 'bank_transfer', 'account_debit')
+    .valid('cash', 'mpesa', 'bank_transfer', 'account_debit', 'cheque')
     .default('cash'),
   externalReference: Joi.string().max(100).optional().allow('', null),
   notes: Joi.string().max(500).optional().allow('', null),
+});
+
+export const reverseRepaymentSchema = Joi.object({
+  reason: Joi.string().trim().min(5).max(500).required().label('Reversal reason'),
 });
 
 export const addGuarantorSchema = Joi.object({
@@ -218,11 +222,28 @@ export const reviewDocumentSchema = Joi.object({
   notes: Joi.string().max(500).optional().allow('', null),
 });
 
+export const deferLoanSchema = Joi.object({
+  reason: Joi.string().trim().min(10).max(1000).required(),
+  deferUntil: Joi.date().iso().optional().allow(null, ''),
+});
+
+export const returnLoanSchema = Joi.object({
+  reason: Joi.string().trim().min(5).max(1000).required(),
+});
+
+export const resubmitLoanSchema = Joi.object({
+  purpose: Joi.string().trim().min(5).max(500).optional(),
+  amount: Joi.number().positive().max(100000000).optional(),
+  principalAmount: Joi.number().positive().max(100000000).optional(),
+  termMonths: Joi.number().integer().min(1).max(120).optional(),
+  notes: Joi.string().trim().max(1000).optional().allow('', null),
+});
+
 export const loanListQuerySchema = Joi.object({
   page: Joi.number().integer().min(1).default(1),
   limit: Joi.number().integer().min(1).default(20).custom((val) => Math.min(val, 100)),
   status: Joi.string()
-    .valid('pending', 'under_review', 'approved', 'rejected', 'disbursed', 'completed', 'defaulted', 'restructured', 'SUBMITTED', 'VERIFIED', 'APPROVED', 'REJECTED', 'DISBURSED', 'ACTIVE', 'PAID_OFF', 'DEFAULTED', 'RESTRUCTURED')
+    .valid('pending', 'under_review', 'deferred', 'returned', 'approved', 'rejected', 'disbursed', 'completed', 'defaulted', 'restructured', 'DRAFT', 'SUBMITTED', 'VERIFIED', 'DEFERRED', 'RETURNED', 'APPROVED', 'REJECTED', 'DISBURSED', 'ACTIVE', 'PAID_OFF', 'DEFAULTED', 'RESTRUCTURED')
     .optional(),
   intakeChannel: Joi.string().valid('STAFF_ASSISTED', 'MEMBER_PORTAL').optional(),
   memberId: Joi.string().uuid().optional(),
