@@ -33,9 +33,13 @@ const MemberTransactions = () => {
   }, [loadTx])
 
   const cols = [
-    { key: 'reference', label: 'Ref', render: (r) => r.reference || r.id },
+    {
+      key: 'reference',
+      label: 'Ref',
+      render: (r) => <span className="font-mono-id text-xs font-medium">{r.reference || r.id}</span>,
+    },
     { key: 'type', label: 'Type' },
-    { key: 'amount', label: 'Amount', render: (r) => formatKES(r.amount) },
+    { key: 'amount', label: 'Amount', align: 'right', render: (r) => formatKES(r.amount) },
     { key: 'channel', label: 'Channel', render: (r) => r.channel || 'cash' },
     { key: 'date', label: 'Date', render: (r) => formatDate(r.date) },
     { key: 'status', label: 'Status', render: (r) => <Badge>{r.status}</Badge> },

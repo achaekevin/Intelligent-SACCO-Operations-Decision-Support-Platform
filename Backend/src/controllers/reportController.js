@@ -77,7 +77,10 @@ class ReportsController {
   async memberStatement(req, res, next) {
     try {
       const { format = 'json' } = req.query;
-      const memberId = req.params.memberId || req.ownedMemberId || req.user.memberId;
+      const isMember = String(req.user?.role || '').toLowerCase() === 'member';
+      const memberId = isMember
+        ? (req.ownedMemberId || req.user.memberId)
+        : (req.params.memberId || req.query.memberId || req.ownedMemberId || req.user.memberId);
       
       if (format === 'pdf') {
         const buffer = await reportService.memberStatementPDF(memberId, req.user.organizationId, req.query);

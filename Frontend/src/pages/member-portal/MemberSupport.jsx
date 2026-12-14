@@ -6,6 +6,7 @@ import PageHeader from '../../components/common/PageHeader'
 import Card from '../../components/common/Card'
 import Button from '../../components/common/Button'
 import Badge from '../../components/common/Badge'
+import { SkeletonLine } from '../../components/loaders/Skeleton'
 import InlineErrorAlert from '../../components/errors/InlineErrorAlert'
 import { formatDateTime } from '../../utils/format'
 import { formatErrorMessage, parseApiError } from '../../utils/apiError'
@@ -81,21 +82,31 @@ const MemberSupport = () => {
 
   return (
     <div className="space-y-6">
-      <PageHeader title="Complaints &amp; Member Support" subtitle="Submit inquiries, dispute transactions, or track resolution status" />
+      <PageHeader title="Complaints & Member Support" subtitle="Submit inquiries, dispute transactions, or track resolution status" />
       {loadError && <InlineErrorAlert error={loadError} onRetry={loadTickets} />}
 
       <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
         <Card title="Submit Support Request / Complaint">
           <form onSubmit={submitTicket} noValidate className="space-y-3 text-sm">
             {submitError && <InlineErrorAlert error={submitError} />}
-            <div className="grid grid-cols-2 gap-3">
-              <select value={form.category} onChange={(e) => setForm({ ...form, category: e.target.value })} className="px-3 py-2 border border-[#E8E1D8] rounded-xl">
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <select
+                aria-label="Ticket category"
+                value={form.category}
+                onChange={(e) => setForm({ ...form, category: e.target.value })}
+                className="px-3 py-2 border border-[#E8E1D8] dark:border-ink-600 bg-white dark:bg-ink-900 text-[#292521] dark:text-ivory rounded-xl"
+              >
                 <option value="SAVINGS">Savings &amp; Deposits</option>
                 <option value="LOANS">Loans &amp; Guarantors</option>
                 <option value="MPESA">M-Pesa Integration</option>
                 <option value="GENERAL">General Inquiry</option>
               </select>
-              <select value={form.priority} onChange={(e) => setForm({ ...form, priority: e.target.value })} className="px-3 py-2 border border-[#E8E1D8] rounded-xl">
+              <select
+                aria-label="Ticket priority"
+                value={form.priority}
+                onChange={(e) => setForm({ ...form, priority: e.target.value })}
+                className="px-3 py-2 border border-[#E8E1D8] dark:border-ink-600 bg-white dark:bg-ink-900 text-[#292521] dark:text-ivory rounded-xl"
+              >
                 <option value="LOW">Low Priority</option>
                 <option value="MEDIUM">Medium Priority</option>
                 <option value="HIGH">High Priority</option>
@@ -104,19 +115,23 @@ const MemberSupport = () => {
             <div>
               <input
                 required
+                aria-label="Ticket subject"
                 placeholder="Subject (min 3 characters)"
                 value={form.subject}
                 onChange={(e) => {
                   setForm({ ...form, subject: e.target.value })
                   if (fieldErrors.subject) setFieldErrors((prev) => ({ ...prev, subject: '' }))
                 }}
-                className={`w-full px-3 py-2 border rounded-xl ${fieldErrors.subject ? 'border-[#B42318] bg-[#FEF3F2]' : 'border-[#E8E1D8]'}`}
+                className={`w-full px-3 py-2 border rounded-xl bg-white dark:bg-ink-900 text-[#292521] dark:text-ivory ${
+                  fieldErrors.subject ? 'border-[#B42318] bg-[#FEF3F2] dark:bg-[#5E1A14]/30' : 'border-[#E8E1D8] dark:border-ink-600'
+                }`}
               />
               {fieldErrors.subject && <p className="text-xs text-[#B42318] mt-1">{fieldErrors.subject}</p>}
             </div>
             <div>
               <textarea
                 required
+                aria-label="Ticket description"
                 rows={4}
                 placeholder="Describe your concern or request in detail (min 10 characters)..."
                 value={form.description}
@@ -124,7 +139,9 @@ const MemberSupport = () => {
                   setForm({ ...form, description: e.target.value })
                   if (fieldErrors.description) setFieldErrors((prev) => ({ ...prev, description: '' }))
                 }}
-                className={`w-full px-3 py-2 border rounded-xl ${fieldErrors.description ? 'border-[#B42318] bg-[#FEF3F2]' : 'border-[#E8E1D8]'}`}
+                className={`w-full px-3 py-2 border rounded-xl bg-white dark:bg-ink-900 text-[#292521] dark:text-ivory ${
+                  fieldErrors.description ? 'border-[#B42318] bg-[#FEF3F2] dark:bg-[#5E1A14]/30' : 'border-[#E8E1D8] dark:border-ink-600'
+                }`}
               />
               {fieldErrors.description && <p className="text-xs text-[#B42318] mt-1">{fieldErrors.description}</p>}
             </div>
@@ -135,23 +152,31 @@ const MemberSupport = () => {
         <Card title="My Support History">
           {loading ? (
             <div className="space-y-3 py-2">
-              <div className="h-16 rounded-xl bg-[#FAF7F1] animate-pulse" />
-              <div className="h-16 rounded-xl bg-[#FAF7F1] animate-pulse" />
+              <div className="p-3 rounded-xl bg-[#FAF7F1] dark:bg-ink-900/60 border border-[#E8E1D8] dark:border-ink-700 space-y-2">
+                <SkeletonLine className="w-1/3" />
+                <SkeletonLine className="w-2/3" />
+              </div>
+              <div className="p-3 rounded-xl bg-[#FAF7F1] dark:bg-ink-900/60 border border-[#E8E1D8] dark:border-ink-700 space-y-2">
+                <SkeletonLine className="w-1/4" />
+                <SkeletonLine className="w-3/4" />
+              </div>
             </div>
           ) : tickets.length === 0 ? (
-            <p className="text-xs text-[#746C64] py-4 flex items-center gap-2"><HelpCircle size={15} /> {loadError ? 'Support tickets unavailable until connection is restored.' : 'You have no open tickets.'}</p>
+            <p className="text-xs text-[#5A524B] dark:text-ink-300 py-4 flex items-center gap-2">
+              <HelpCircle size={15} /> {loadError ? 'Support tickets unavailable until connection is restored.' : 'You have no open tickets.'}
+            </p>
           ) : (
             <div className="space-y-3 text-xs">
               {tickets.map((t) => (
-                <div key={t.id} className="p-3 rounded-xl bg-[#FAF7F1] border space-y-1">
+                <div key={t.id} className="p-3 rounded-xl bg-[#FAF7F1] dark:bg-ink-900/60 border border-[#E8E1D8] dark:border-ink-700 space-y-1">
                   <div className="flex justify-between font-bold">
-                    <span className="font-mono text-[#79563F]">{t.ticket_number} · {t.category}</span>
+                    <span className="font-mono-id text-[#79563F] dark:text-[#D7BE9D]">{t.ticket_number} · {t.category}</span>
                     <Badge>{t.status}</Badge>
                   </div>
-                  <p className="font-bold text-sm text-[#292521]">{t.subject}</p>
-                  <p className="text-[#746C64]">{t.description}</p>
-                  {t.resolution_notes && <p className="text-[#287A52] font-semibold mt-1">Resolution: {t.resolution_notes}</p>}
-                  <p className="text-[11px] text-[#746C64]">{formatDateTime(t.created_at)}</p>
+                  <p className="font-bold text-sm text-[#292521] dark:text-ivory">{t.subject}</p>
+                  <p className="text-[#5A524B] dark:text-ink-300">{t.description}</p>
+                  {t.resolution_notes && <p className="text-[#287A52] dark:text-[#A7F3D0] font-semibold mt-1">Resolution: {t.resolution_notes}</p>}
+                  <p className="text-xs text-[#5A524B] dark:text-ink-300 tabular-nums">{formatDateTime(t.created_at)}</p>
                 </div>
               ))}
             </div>

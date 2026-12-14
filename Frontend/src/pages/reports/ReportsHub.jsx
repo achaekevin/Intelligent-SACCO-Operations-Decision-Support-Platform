@@ -411,32 +411,32 @@ const ReportsHub = () => {
             <div className="space-y-4">
               <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 text-xs">
                 <div className="p-3 rounded-xl bg-[#FAF7F1] dark:bg-ink-900 border border-[#E8E1D8] dark:border-ink-700">
-                  <p className="text-[#746C64]">PAR &gt; 30 Days Ratio</p>
-                  <p className={`text-lg font-bold mt-1 ${(reportPreview.payload.portfolio?.par30RatioPercent || 0) <= 5 ? 'text-[#287A52]' : 'text-[#B42318]'}`}>
+                  <p className="text-[#5A524B] dark:text-ink-300">PAR &gt; 30 Days Ratio</p>
+                  <p className={`text-lg font-bold tabular-nums mt-1 ${(reportPreview.payload.portfolio?.par30RatioPercent || 0) <= 5 ? 'text-[#287A52]' : 'text-[#B42318]'}`}>
                     {reportPreview.payload.portfolio?.par30RatioPercent ?? 0}%
                   </p>
-                  <p className="text-[11px] text-[#746C64]">SASRA target &le; 5%</p>
+                  <p className="text-xs text-[#5A524B] dark:text-ink-300">SASRA target &le; 5%</p>
                 </div>
                 <div className="p-3 rounded-xl bg-[#FAF7F1] dark:bg-ink-900 border border-[#E8E1D8] dark:border-ink-700">
-                  <p className="text-[#746C64]">Statutory Liquidity Ratio</p>
-                  <p className={`text-lg font-bold mt-1 ${(reportPreview.payload.liquidity?.liquidityRatioPercent || 0) >= 15 ? 'text-[#287A52]' : 'text-[#A36A21]'}`}>
+                  <p className="text-[#5A524B] dark:text-ink-300">Statutory Liquidity Ratio</p>
+                  <p className={`text-lg font-bold tabular-nums mt-1 ${(reportPreview.payload.liquidity?.liquidityRatioPercent || 0) >= 15 ? 'text-[#287A52]' : 'text-[#A36A21]'}`}>
                     {reportPreview.payload.liquidity?.liquidityRatioPercent ?? 0}%
                   </p>
-                  <p className="text-[11px] text-[#746C64]">Minimum &ge; 15%</p>
+                  <p className="text-xs text-[#5A524B] dark:text-ink-300">Minimum &ge; 15%</p>
                 </div>
                 <div className="p-3 rounded-xl bg-[#FAF7F1] dark:bg-ink-900 border border-[#E8E1D8] dark:border-ink-700">
-                  <p className="text-[#746C64]">Core Capital / Total Assets</p>
-                  <p className={`text-lg font-bold mt-1 ${(reportPreview.payload.capitalAdequacy?.coreCapitalToAssetsPercent || 0) >= 10 ? 'text-[#287A52]' : 'text-[#A36A21]'}`}>
+                  <p className="text-[#5A524B] dark:text-ink-300">Core Capital / Total Assets</p>
+                  <p className={`text-lg font-bold tabular-nums mt-1 ${(reportPreview.payload.capitalAdequacy?.coreCapitalToAssetsPercent || 0) >= 10 ? 'text-[#287A52]' : 'text-[#A36A21]'}`}>
                     {reportPreview.payload.capitalAdequacy?.coreCapitalToAssetsPercent ?? 0}%
                   </p>
-                  <p className="text-[11px] text-[#746C64]">Minimum &ge; 10%</p>
+                  <p className="text-xs text-[#5A524B] dark:text-ink-300">Minimum &ge; 10%</p>
                 </div>
                 <div className="p-3 rounded-xl bg-[#FAF7F1] dark:bg-ink-900 border border-[#E8E1D8] dark:border-ink-700">
-                  <p className="text-[#746C64]">Required Provisioning</p>
-                  <p className="text-lg font-bold text-[#493326] dark:text-sand-300 mt-1">
+                  <p className="text-[#5A524B] dark:text-ink-300">Required Provisioning</p>
+                  <p className="text-lg font-bold text-[#493326] dark:text-sand-300 mt-1 tabular-nums">
                     KES {Number(reportPreview.payload.portfolio?.totalProvisionRequired || 0).toLocaleString()}
                   </p>
-                  <p className="text-[11px] text-[#746C64]">{reportPreview.payload.portfolio?.totalLoans || 0} active/overdue loans</p>
+                  <p className="text-xs text-[#5A524B] dark:text-ink-300 tabular-nums">{reportPreview.payload.portfolio?.totalLoans || 0} active/overdue loans</p>
                 </div>
               </div>
 

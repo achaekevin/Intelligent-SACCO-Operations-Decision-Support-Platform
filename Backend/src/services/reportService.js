@@ -2,7 +2,7 @@ import ExcelJS from 'exceljs';
 import PDFDocument from 'pdfkit';
 import { Op } from 'sequelize';
 import { Member, SavingsAccount, SavingsTransaction, Loan, LoanRepayment } from '../models/index.js';
-import { getDbSchema, safeScalar } from '../utils/schemaHelper.js';
+import { getDbSchema, safeQuery, safeScalar } from '../utils/schemaHelper.js';
 import memberSnakeService from './memberSnakeService.js';
 import savingsSnakeService from './savingsSnakeService.js';
 import loanSnakeService from './loanSnakeService.js';
@@ -365,19 +365,201 @@ class ReportService {
   // ─── Member Statement ─────────────────────────────────────────────
   async getMemberStatement(memberId, organizationId, query = {}) {
     const schema = await getDbSchema();
+    const startDate = query.startDate ? String(query.startDate).slice(0, 10) : null;
+    const endDate = query.endDate ? String(query.endDate).slice(0, 10) : null;
+    const category = String(query.category || 'all').toLowerCase();
+
     if (schema.isSnakeCase) {
       const profile = await memberSnakeService.getFullProfile(memberId, organizationId);
+      const [depRows, wdrRows, repRows, shareAccRows, shareTxRows, divRows] = await Promise.all([
+        safeQuery(
+          `SELECT d.id, d.transaction_reference AS reference, 'deposit' AS type, 'savings' AS category,
+                  d.amount, d.payment_method, COALESCE(NULLIF(d.status, ''), 'COMPLETED') AS status,
+                  COALESCE(d.narrative, 'Savings Deposit') AS description, sa.account_number, d.created_at AS createdAt
+           FROM deposits d
+           JOIN savings_accounts sa ON sa.id = d.savings_account_id
+           WHERE sa.member_id = ?
+           ORDER BY d.created_at ASC`,
+          [memberId]
+        ),
+        safeQuery(
+          `SELECT w.id, w.transaction_reference AS reference, 'withdrawal' AS type, 'savings' AS category,
+                  w.amount, w.payment_method, COALESCE(NULLIF(w.status, ''), 'COMPLETED') AS status,
+                  COALESCE(w.narrative, 'Savings Withdrawal') AS description, sa.account_number, w.created_at AS createdAt
+           FROM withdrawals w
+           JOIN savings_accounts sa ON sa.id = w.savings_account_id
+           WHERE sa.member_id = ?
+           ORDER BY w.created_at ASC`,
+          [memberId]
+        ),
+        safeQuery(
+          `SELECT lr.id, lr.receipt_number AS reference,
+                  IF(lr.amount_paid < 0, 'repayment_reversal', 'loan_repayment') AS type,
+                  'repayments' AS category,
+                  lr.amount_paid AS amount, lr.principal_paid, lr.interest_paid, lr.penalty_paid,
+                  lr.payment_method, 'COMPLETED' AS status,
+                  CONCAT('Loan Repayment (', l.loan_number, ')') AS description,
+                  l.loan_number, lr.payment_date AS createdAt
+           FROM loan_repayments lr
+           JOIN loans l ON l.id = lr.loan_id
+           WHERE l.member_id = ?
+           ORDER BY lr.payment_date ASC`,
+          [memberId]
+        ),
+        safeQuery(
+          `SELECT id, account_number AS accountNumber, total_shares AS totalShares,
+                  share_value AS shareValue, total_amount AS totalAmount, status, created_at AS createdAt
+           FROM share_accounts WHERE member_id = ?`,
+          [memberId]
+        ),
+        safeQuery(
+          `SELECT st.id, st.reference, LOWER(st.transaction_type) AS type, 'shares' AS category,
+                  st.total_amount AS amount, st.shares_count, st.price_per_share,
+                  CONCAT('Share ', LOWER(st.transaction_type), ' (', st.shares_count, ' shares)') AS description,
+                  'COMPLETED' AS status, sh.account_number, st.created_at AS createdAt
+           FROM share_transactions st
+           JOIN share_accounts sh ON sh.id = st.share_account_id
+           WHERE sh.member_id = ?
+           ORDER BY st.created_at ASC`,
+          [memberId]
+        ),
+        safeQuery(
+          `SELECT dv.id, CONCAT('DIV-', dv.financial_year) AS reference, 'dividend' AS type, 'dividends' AS category,
+                  dv.net_dividend AS amount, dv.gross_dividend AS grossDividend, dv.withholding_tax AS withholdingTax,
+                  dv.dividend_rate AS dividendRate, dv.financial_year AS financialYear,
+                  dv.status, COALESCE(dv.paid_at, dv.created_at) AS createdAt,
+                  CONCAT('FY ', dv.financial_year, ' Dividend @ ', dv.dividend_rate, '% (Net)') AS description
+           FROM dividends dv
+           JOIN share_accounts sh ON sh.id = dv.share_account_id
+           WHERE sh.member_id = ?
+           ORDER BY COALESCE(dv.paid_at, dv.created_at) ASC`,
+          [memberId]
+        ),
+      ]);
+
+      const savingsAccounts = profile.accounts.map((a) => ({
+        ...a,
+        accountType: a.product?.name || a.accountType || 'Savings',
+      }));
+      const loans = profile.loans.map((l) => ({
+        ...l,
+        principalBalance: l.outstandingBalance,
+      }));
+      const shareAccounts = shareAccRows.map((s) => ({
+        ...s,
+        totalShares: parseFloat(s.totalShares || 0),
+        shareValue: parseFloat(s.shareValue || 0),
+        totalAmount: parseFloat(s.totalAmount || 0),
+      }));
+
+      const currentSavingsTotal = savingsAccounts.reduce((s, a) => s + parseFloat(a.balance || 0), 0);
+      const savingsEvents = [...depRows, ...wdrRows].map((t) => {
+        const amt = parseFloat(t.amount || 0);
+        const signed = t.type === 'deposit' ? amt : -amt;
+        return { ...t, signedSavingsDelta: String(t.status).toUpperCase() === 'REVERSED' ? 0 : signed };
+      });
+
+      const inRange = (dVal) => {
+        if (!dVal) return true;
+        const iso = new Date(dVal).toISOString().slice(0, 10);
+        if (startDate && iso < startDate) return false;
+        if (endDate && iso > endDate) return false;
+        return true;
+      };
+
+      const afterEndSavingsDelta = endDate
+        ? savingsEvents
+            .filter((t) => new Date(t.createdAt).toISOString().slice(0, 10) > endDate)
+            .reduce((s, t) => s + t.signedSavingsDelta, 0)
+        : 0;
+      const inPeriodSavingsDelta = savingsEvents
+        .filter((t) => inRange(t.createdAt))
+        .reduce((s, t) => s + t.signedSavingsDelta, 0);
+
+      const closingSavingsBalance = Number((currentSavingsTotal - afterEndSavingsDelta).toFixed(2));
+      const openingSavingsBalance = Number((closingSavingsBalance - inPeriodSavingsDelta).toFixed(2));
+
+      const loanDisbEvents = loans
+        .filter((l) => l.disbursedAt)
+        .map((l) => ({
+          id: `disb-${l.id}`,
+          reference: l.loanNumber,
+          type: 'loan_disbursement',
+          category: 'loans',
+          amount: parseFloat(l.principalAmount || 0),
+          status: l.status,
+          description: `Loan Disbursed (${l.loanNumber})`,
+          createdAt: l.disbursedAt,
+        }));
+
+      let allEvents = [
+        ...depRows.map((d) => ({ ...d, debit: 0, credit: parseFloat(d.amount || 0) })),
+        ...wdrRows.map((w) => ({ ...w, debit: parseFloat(w.amount || 0), credit: 0 })),
+        ...loanDisbEvents.map((l) => ({ ...l, debit: l.amount, credit: 0 })),
+        ...repRows.map((r) => ({
+          ...r,
+          debit: parseFloat(r.amount) < 0 ? Math.abs(parseFloat(r.amount)) : 0,
+          credit: parseFloat(r.amount) >= 0 ? parseFloat(r.amount) : 0,
+        })),
+        ...shareTxRows.map((st) => ({
+          ...st,
+          debit: st.type === 'redemption' ? parseFloat(st.amount || 0) : 0,
+          credit: st.type !== 'redemption' ? parseFloat(st.amount || 0) : 0,
+        })),
+        ...divRows.map((dv) => ({
+          ...dv,
+          debit: 0,
+          credit: parseFloat(dv.amount || 0),
+        })),
+      ].filter((e) => inRange(e.createdAt));
+
+      if (category && category !== 'all' && category !== 'transactions') {
+        allEvents = allEvents.filter((e) => e.category === category);
+      }
+      allEvents.sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt));
+
+      let runningBal = openingSavingsBalance;
+      const ledger = allEvents.map((ev) => {
+        if (ev.category === 'savings' && String(ev.status).toUpperCase() !== 'REVERSED') {
+          runningBal = Number((runningBal + ev.credit - ev.debit).toFixed(2));
+        }
+        return {
+          ...ev,
+          amount: parseFloat(ev.amount || 0),
+          debit: Number(parseFloat(ev.debit || 0).toFixed(2)),
+          credit: Number(parseFloat(ev.credit || 0).toFixed(2)),
+          runningSavingsBalance: ev.category === 'savings' ? runningBal : null,
+        };
+      });
+
+      const totalCredits = Number(ledger.reduce((s, r) => s + r.credit, 0).toFixed(2));
+      const totalDebits = Number(ledger.reduce((s, r) => s + r.debit, 0).toFixed(2));
+      const totalShareCapital = Number(shareAccounts.reduce((s, sa) => s + sa.totalAmount, 0).toFixed(2));
+      const totalLoansOutstanding = Number(loans.reduce((s, l) => s + parseFloat(l.principalBalance || 0), 0).toFixed(2));
+      const totalDividendsNet = Number(divRows.reduce((s, d) => s + parseFloat(d.amount || 0), 0).toFixed(2));
+
       return {
         member: profile.member,
-        savingsAccounts: profile.accounts.map((a) => ({
-          ...a,
-          accountType: a.product?.name || a.accountType || 'Savings',
-        })),
-        transactions: profile.recentTransactions,
-        loans: profile.loans.map((l) => ({
-          ...l,
-          principalBalance: l.outstandingBalance,
-        })),
+        savingsAccounts,
+        shareAccounts,
+        loans,
+        repayments: repRows.filter((r) => inRange(r.createdAt)),
+        shareTransactions: shareTxRows.filter((s) => inRange(s.createdAt)),
+        dividends: divRows.filter((d) => inRange(d.createdAt)),
+        transactions: ledger.slice().reverse(),
+        ledger,
+        summary: {
+          period: { startDate, endDate },
+          category,
+          openingSavingsBalance,
+          closingSavingsBalance,
+          totalCredits,
+          totalDebits,
+          totalSavings: Number(currentSavingsTotal.toFixed(2)),
+          totalShareCapital,
+          totalLoansOutstanding,
+          totalDividendsNet,
+        },
       };
     }
     const member = await Member.findOne({ where: { id: memberId, organizationId } });
@@ -389,24 +571,47 @@ class ReportService {
 
     const [savingsAccounts, transactions, loans] = await Promise.all([
       SavingsAccount.findAll({ where: { memberId, organizationId } }),
-      SavingsTransaction.findAll({ 
+      SavingsTransaction.findAll({
         where: { memberId, organizationId, ...dateWhere },
-        order: [['createdAt', 'DESC']],
-        limit: 100
+        order: [['createdAt', 'ASC']],
+        limit: 200,
       }),
-      Loan.findAll({ 
+      Loan.findAll({
         where: { memberId, organizationId },
-        include: [{ model: LoanRepayment, as: 'repayments', limit: 5, order: [['dueDate', 'DESC']] }]
+        include: [{ model: LoanRepayment, as: 'repayments', limit: 10, order: [['dueDate', 'DESC']] }],
       }),
     ]);
 
-    return { member, savingsAccounts, transactions, loans };
+    return {
+      member,
+      savingsAccounts,
+      shareAccounts: [],
+      transactions,
+      ledger: transactions,
+      loans,
+      repayments: [],
+      shareTransactions: [],
+      dividends: [],
+      summary: {
+        period: { startDate, endDate },
+        category,
+        openingSavingsBalance: 0,
+        closingSavingsBalance: savingsAccounts.reduce((s, a) => s + parseFloat(a.balance || 0), 0),
+        totalCredits: 0,
+        totalDebits: 0,
+        totalSavings: savingsAccounts.reduce((s, a) => s + parseFloat(a.balance || 0), 0),
+        totalShareCapital: 0,
+        totalLoansOutstanding: loans.reduce((s, l) => s + parseFloat(l.principalBalance || 0), 0),
+        totalDividendsNet: 0,
+      },
+    };
   }
 
-  async memberStatementPDF(memberId, organizationId, query) {
+  async memberStatementPDF(memberId, organizationId, query = {}) {
     return new Promise(async (resolve, reject) => {
       try {
-        const { member, savingsAccounts, transactions, loans } = await this.getMemberStatement(memberId, organizationId, query);
+        const statement = await this.getMemberStatement(memberId, organizationId, query);
+        const { member, savingsAccounts, shareAccounts = [], loans, ledger = [], summary = {} } = statement;
         const doc = new PDFDocument({ margin: 40, size: 'A4' });
         const buffers = [];
         doc.on('data', (c) => buffers.push(c));
@@ -414,57 +619,81 @@ class ReportService {
         doc.on('error', reject);
 
         // Header
-        doc.fontSize(18).fillColor('#16a34a').text('Imara SACCO', { align: 'center' });
-        doc.fontSize(14).fillColor('#374151').text('Member Statement', { align: 'center' });
-        doc.moveDown();
+        doc.fontSize(18).fillColor('#493326').text('Imara SACCO Management Platform', { align: 'center' });
+        doc.fontSize(13).fillColor('#79563F').text('Official Member Financial Statement', { align: 'center' });
+        doc.moveDown(0.8);
 
-        // Member Info
-        doc.fontSize(10).fillColor('#6b7280');
-        doc.text(`Member: ${member.firstName} ${member.lastName}`, 40);
-        doc.text(`Member No: ${member.memberNumber}`);
-        doc.text(`Phone: ${member.phone}`);
-        doc.text(`Email: ${member.email || 'N/A'}`);
-        doc.text(`Statement Date: ${new Date().toLocaleDateString('en-KE')}`);
-        doc.moveDown();
+        // Member & Period Info
+        const periodLabel = summary.period?.startDate || summary.period?.endDate
+          ? `${summary.period.startDate || 'Inception'} to ${summary.period.endDate || new Date().toISOString().slice(0, 10)}`
+          : 'All Historical Periods';
+        doc.fontSize(9.5).fillColor('#292521');
+        doc.text(`Member: ${member.firstName} ${member.lastName} (${member.memberNumber})`, 40);
+        doc.text(`Phone: ${member.phone || 'N/A'} | Email: ${member.email || 'N/A'}`);
+        doc.text(`Statement Period: ${periodLabel} | Generated: ${new Date().toLocaleDateString('en-KE')}`);
+        doc.moveDown(0.8);
 
-        // Savings Summary
-        doc.fontSize(12).fillColor('#16a34a').text('Savings Summary', { underline: true });
-        doc.moveDown(0.5);
-        savingsAccounts.forEach(acc => {
-          doc.fontSize(10).fillColor('#374151').text(`${acc.accountType}: ${this._formatKES(acc.balance)}`, { indent: 20 });
-        });
-        doc.moveDown();
+        // Balances Box
+        doc.fontSize(11).fillColor('#493326').text('Account Balances Summary', { underline: true });
+        doc.moveDown(0.3);
+        doc.fontSize(9).fillColor('#292521');
+        doc.text(`Opening Savings Balance: ${this._formatKES(summary.openingSavingsBalance || 0)} | Closing Savings Balance: ${this._formatKES(summary.closingSavingsBalance || 0)}`);
+        doc.text(`Share Capital Holdings: ${this._formatKES(summary.totalShareCapital || 0)} | Outstanding Loans: ${this._formatKES(summary.totalLoansOutstanding || 0)}`);
+        doc.text(`Period Credits: ${this._formatKES(summary.totalCredits || 0)} | Period Debits: ${this._formatKES(summary.totalDebits || 0)}`);
+        doc.moveDown(0.8);
+
+        // Savings Accounts
+        doc.fontSize(11).fillColor('#493326').text('Savings Accounts', { underline: true });
+        doc.moveDown(0.3);
+        if (savingsAccounts.length > 0) {
+          savingsAccounts.forEach((acc) => {
+            doc.fontSize(9).fillColor('#292521').text(`${acc.accountNumber || ''} (${acc.accountType}): ${this._formatKES(acc.balance)}`, { indent: 12 });
+          });
+        } else {
+          doc.fontSize(9).fillColor('#746C64').text('No savings accounts found.', { indent: 12 });
+        }
+        doc.moveDown(0.6);
+
+        // Share Capital
+        if (shareAccounts.length > 0) {
+          doc.fontSize(11).fillColor('#493326').text('Share Capital Accounts', { underline: true });
+          doc.moveDown(0.3);
+          shareAccounts.forEach((sa) => {
+            doc.fontSize(9).fillColor('#292521').text(`${sa.accountNumber}: ${sa.totalShares} shares @ ${this._formatKES(sa.shareValue)} = ${this._formatKES(sa.totalAmount)}`, { indent: 12 });
+          });
+          doc.moveDown(0.6);
+        }
 
         // Loans Summary
-        doc.fontSize(12).fillColor('#1e40af').text('Loans Summary', { underline: true });
-        doc.moveDown(0.5);
+        doc.fontSize(11).fillColor('#493326').text('Loans Summary', { underline: true });
+        doc.moveDown(0.3);
         if (loans.length > 0) {
-          loans.forEach(loan => {
-            doc.fontSize(10).fillColor('#374151').text(
-              `${loan.loanNumber}: ${this._formatKES(loan.principalBalance)} remaining (Status: ${loan.status})`,
-              { indent: 20 }
+          loans.forEach((loan) => {
+            doc.fontSize(9).fillColor('#292521').text(
+              `${loan.loanNumber}: Principal ${this._formatKES(loan.principalAmount)} | Balance ${this._formatKES(loan.principalBalance)} | Status: ${loan.status}`,
+              { indent: 12 }
             );
           });
         } else {
-          doc.fontSize(10).fillColor('#6b7280').text('No active loans', { indent: 20 });
+          doc.fontSize(9).fillColor('#746C64').text('No loan facilities recorded.', { indent: 12 });
         }
-        doc.moveDown();
+        doc.moveDown(0.8);
 
-        // Recent Transactions
-        doc.fontSize(12).fillColor('#7c3aed').text('Recent Transactions', { underline: true });
-        doc.moveDown(0.5);
-        if (transactions.length > 0) {
-          transactions.slice(0, 20).forEach(txn => {
-            const amount = txn.type === 'deposit' ? `+${this._formatKES(txn.amount)}` : `-${this._formatKES(txn.amount)}`;
-            const color = txn.type === 'deposit' ? '#16a34a' : '#dc2626';
-            doc.fontSize(9).fillColor('#374151').text(
-              `${new Date(txn.createdAt).toLocaleDateString('en-KE')} - ${txn.type} - `,
-              { continued: true, indent: 20 }
+        // Chronological Statement Ledger
+        doc.fontSize(11).fillColor('#493326').text('Statement Transactions Ledger', { underline: true });
+        doc.moveDown(0.4);
+        if (ledger.length > 0) {
+          ledger.slice(0, 60).forEach((entry) => {
+            const dt = entry.createdAt ? new Date(entry.createdAt).toISOString().slice(0, 10) : '';
+            const cr = entry.credit > 0 ? `+${this._formatKES(entry.credit)}` : '';
+            const dr = entry.debit > 0 ? `-${this._formatKES(entry.debit)}` : '';
+            doc.fontSize(8.5).fillColor('#292521').text(
+              `${dt} | ${entry.reference || 'TXN'} | ${entry.description || entry.type} | ${cr || dr || this._formatKES(entry.amount)}`,
+              { indent: 10 }
             );
-            doc.fillColor(color).text(amount);
           });
         } else {
-          doc.fontSize(10).fillColor('#6b7280').text('No transactions in selected period', { indent: 20 });
+          doc.fontSize(9).fillColor('#746C64').text('No transactions matched the selected period/category.', { indent: 12 });
         }
 
         doc.end();
