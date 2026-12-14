@@ -155,7 +155,7 @@ const MemberRegister = () => {
   }
 
   return (
-    <div className="relative min-h-screen w-full overflow-hidden bg-[#F8F6F2] flex items-center justify-center px-4 py-8 sm:py-12">
+    <div className="relative min-h-dvh w-full overflow-hidden bg-[#F8F6F2] flex items-center justify-center px-4 py-8 sm:py-12">
       <div className="pointer-events-none absolute top-0 left-0 right-0 h-2 bg-brand-gradient" />
 
       <div className="relative z-10 w-full max-w-2xl">
@@ -195,7 +195,7 @@ const MemberRegister = () => {
                   Welcome to Imara SACCO! Your member account is active.
                 </p>
                 {registeredInfo.memberNumber && (
-                  <p className="text-xs font-mono text-[#493326] pt-1">
+                  <p className="text-xs font-mono-id text-[#493326] pt-1">
                     Member Number: {registeredInfo.memberNumber} · Email: {registeredInfo.email}
                   </p>
                 )}
@@ -246,8 +246,9 @@ const MemberRegister = () => {
               <div className="grid grid-cols-1 md:grid-cols-2 gap-4 items-start">
                 {/* First Name */}
                 <div className="min-w-0">
-                  <label className="block text-sm font-medium text-[#292521] mb-2">First Name</label>
+                  <label htmlFor="reg-firstName" className="block text-sm font-medium text-[#292521] mb-2">First Name</label>
                   <input
+                    id="reg-firstName"
                     {...register('firstName')}
                     type="text"
                     placeholder="e.g. Wanjiku"
@@ -258,8 +259,9 @@ const MemberRegister = () => {
 
                 {/* Last Name */}
                 <div className="min-w-0">
-                  <label className="block text-sm font-medium text-[#292521] mb-2">Last Name</label>
+                  <label htmlFor="reg-lastName" className="block text-sm font-medium text-[#292521] mb-2">Last Name</label>
                   <input
+                    id="reg-lastName"
                     {...register('lastName')}
                     type="text"
                     placeholder="e.g. Kamau"
@@ -270,10 +272,11 @@ const MemberRegister = () => {
 
                 {/* Email */}
                 <div className="min-w-0">
-                  <label className="block text-sm font-medium text-[#292521] mb-2">Email Address</label>
+                  <label htmlFor="reg-email" className="block text-sm font-medium text-[#292521] mb-2">Email Address</label>
                   <div className="relative">
                     <Mail className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-[#746C64]" />
                     <input
+                      id="reg-email"
                       {...register('email')}
                       type="email"
                       placeholder="name@example.com"
@@ -285,14 +288,15 @@ const MemberRegister = () => {
 
                 {/* Phone */}
                 <div className="min-w-0">
-                  <label className="block text-sm font-medium text-[#292521] mb-2">Phone Number</label>
+                  <label htmlFor="reg-phone" className="block text-sm font-medium text-[#292521] mb-2">Phone Number</label>
                   <div className="relative">
                     <Phone className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-[#746C64]" />
                     <input
+                      id="reg-phone"
                       {...register('phone')}
                       type="tel"
                       placeholder="0712345678"
-                      className="w-full bg-[#FAF7F1] border border-[#E8E1D8] rounded-xl pl-11 pr-4 py-3 text-[#292521] focus:outline-none focus:ring-2 focus:ring-[#79563F] focus:border-[#79563F] focus:bg-white transition"
+                      className="w-full bg-[#FAF7F1] border border-[#E8E1D8] rounded-xl pl-11 pr-4 py-3 text-[#292521] font-mono-id focus:outline-none focus:ring-2 focus:ring-[#79563F] focus:border-[#79563F] focus:bg-white transition"
                     />
                   </div>
                   {errors.phone && <p className="mt-1 text-sm text-[#B42318]">{errors.phone.message}</p>}
@@ -300,16 +304,17 @@ const MemberRegister = () => {
 
                 {/* National ID */}
                 <div className="min-w-0">
-                  <label className="block text-sm font-medium text-[#292521] mb-2">National ID</label>
+                  <label htmlFor="reg-nationalId" className="block text-sm font-medium text-[#292521] mb-2">National ID</label>
                   <div className="relative">
                     <CreditCard className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-5 h-5 text-[#746C64]" />
                     <input
+                      id="reg-nationalId"
                       {...register('nationalId')}
                       type="text"
                       inputMode="numeric"
                       maxLength={9}
                       placeholder="e.g. 31849205 (7-9 digits)"
-                      className="w-full bg-[#FAF7F1] border border-[#E8E1D8] rounded-xl pl-11 pr-4 py-3 text-[#292521] focus:outline-none focus:ring-2 focus:ring-[#79563F] focus:border-[#79563F] focus:bg-white transition"
+                      className="w-full bg-[#FAF7F1] border border-[#E8E1D8] rounded-xl pl-11 pr-4 py-3 text-[#292521] font-mono-id focus:outline-none focus:ring-2 focus:ring-[#79563F] focus:border-[#79563F] focus:bg-white transition"
                     />
                   </div>
                   {errors.nationalId && <p className="mt-1 text-sm text-[#B42318]">{errors.nationalId.message}</p>}
@@ -317,8 +322,9 @@ const MemberRegister = () => {
 
                 {/* Date of Birth */}
                 <div className="min-w-0">
-                  <label className="block text-sm font-medium text-[#292521] mb-2">Date of Birth</label>
+                  <label htmlFor="reg-dob" className="block text-sm font-medium text-[#292521] mb-2">Date of Birth</label>
                   <input
+                    id="reg-dob"
                     {...register('dateOfBirth')}
                     type="date"
                     max={todayMaxDate}
@@ -329,10 +335,11 @@ const MemberRegister = () => {
 
                 {/* Address */}
                 <div className="md:col-span-2 min-w-0">
-                  <label className="block text-sm font-medium text-[#292521] mb-2">Physical Address</label>
+                  <label htmlFor="reg-address" className="block text-sm font-medium text-[#292521] mb-2">Physical Address</label>
                   <div className="relative">
                     <MapPin className="pointer-events-none absolute left-3 top-3.5 w-5 h-5 text-[#746C64]" />
                     <textarea
+                      id="reg-address"
                       {...register('address')}
                       rows="2"
                       placeholder="e.g. Kisii Town, Kisii County"
@@ -344,9 +351,10 @@ const MemberRegister = () => {
 
                 {/* Password */}
                 <div className="min-w-0">
-                  <label className="block text-sm font-medium text-[#292521] mb-2">Password</label>
+                  <label htmlFor="reg-password" className="block text-sm font-medium text-[#292521] mb-2">Password</label>
                   <div className="relative">
                     <input
+                      id="reg-password"
                       {...register('password')}
                       type={showPassword ? 'text' : 'password'}
                       autoComplete="new-password"
@@ -367,9 +375,10 @@ const MemberRegister = () => {
 
                 {/* Confirm Password */}
                 <div className="min-w-0">
-                  <label className="block text-sm font-medium text-[#292521] mb-2">Confirm Password</label>
+                  <label htmlFor="reg-confirmPassword" className="block text-sm font-medium text-[#292521] mb-2">Confirm Password</label>
                   <div className="relative">
                     <input
+                      id="reg-confirmPassword"
                       {...register('confirmPassword')}
                       type={showConfirmPassword ? 'text' : 'password'}
                       autoComplete="new-password"

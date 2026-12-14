@@ -4,7 +4,7 @@ import { yupResolver } from '@hookform/resolvers/yup'
 import * as yup from 'yup'
 import { useDispatch } from 'react-redux'
 import { toast } from 'react-toastify'
-import { UserCheck, Mail, Phone, KeyRound, ShieldCheck, ShieldOff, Copy } from 'lucide-react'
+import { UserCheck, Mail, Phone, KeyRound, ShieldCheck, ShieldOff, Copy, Monitor, LogOut } from 'lucide-react'
 import { useNavigate } from 'react-router-dom'
 import PageHeader from '../../components/common/PageHeader'
 import { FormField, TextInput } from '../../components/forms/FormField'
@@ -12,7 +12,7 @@ import Button from '../../components/common/Button'
 import { useAuth } from '../../hooks/useAuth'
 import { updateProfile, updateProfileState } from '../../redux/slices/authSlice'
 import { ROLE_LABELS } from '../../constants/roles'
-import { initials } from '../../utils/format'
+import { initials, formatDateTime } from '../../utils/format'
 import api from '../../services/api'
 import { formatErrorMessage, parseApiError } from '../../utils/apiError'
 
@@ -35,6 +35,20 @@ const Profile = () => {
   const [mfaCode, setMfaCode] = useState('')
   const [disablePwd, setDisablePwd] = useState('')
   const [mfaBusy, setMfaBusy] = useState(false)
+  const [sessions, setSessions] = useState([])
+  const [sessionsLoading, setSessionsLoading] = useState(false)
+
+  const loadSessions = async () => {
+    setSessionsLoading(true)
+    try {
+      const res = await api.get('/api/v1/auth/sessions')
+      setSessions(res.data?.data || [])
+    } catch {
+      setSessions([])
+    } finally {
+      setSessionsLoading(false)
+    }
+  }
 
   useEffect(() => {
     api.get('/api/v1/auth/me').then((res) => {
@@ -42,7 +56,28 @@ const Profile = () => {
         setMfaEnabled(res.data.data.mfaEnabled)
       }
     }).catch(() => {})
+    loadSessions()
   }, [])
+
+  const revokeMySession = async (sessionId) => {
+    try {
+      await api.delete(`/api/v1/auth/sessions/${sessionId}`)
+      toast.success('Session signed out')
+      loadSessions()
+    } catch (err) {
+      toast.error(formatErrorMessage(err, 'Failed to terminate session'))
+    }
+  }
+
+  const revokeAllOtherSessions = async () => {
+    try {
+      const res = await api.post('/api/v1/auth/sessions/revoke-others')
+      toast.success(res.data?.message || 'Signed out other sessions')
+      loadSessions()
+    } catch (err) {
+      toast.error(formatErrorMessage(err, 'Failed to revoke other sessions'))
+    }
+  }
 
   const startMfaSetup = async () => {
     setMfaBusy(true)
@@ -260,7 +295,7 @@ const Profile = () => {
                 <Copy size={13} /> Copy
               </button>
             </div>
-            <p className="text-[11px] text-[#746C64] break-all">URI: {mfaSetupData.otpauthUrl}</p>
+            <p className="text-xs text-[#5A524B] dark:text-ink-300 break-all">URI: {mfaSetupData.otpauthUrl}</p>
             <div className="flex flex-wrap items-center gap-3">
               <input
                 type="text"
@@ -306,6 +341,49 @@ const Profile = () => {
               </Button>
             </div>
           </form>
+        )}
+      </div>
+
+      <div className="bg-white dark:bg-ink-800 border border-[#E8E1D8] dark:border-ink-700 rounded-2xl p-6 shadow-card space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h3 className="font-display font-bold text-[#292521] dark:text-ivory flex items-center gap-2">
+              <Monitor size={18} className="text-[#493326]" />
+              Active Sessions &amp; Devices
+            </h3>
+            <p className="text-xs text-[#5A524B] dark:text-ink-300 mt-0.5">
+              Review active login sessions on your account and revoke unfamiliar devices.
+            </p>
+          </div>
+          {sessions.length > 1 && (
+            <Button size="sm" variant="outline" icon={LogOut} onClick={revokeAllOtherSessions}>
+              Sign Out Other Sessions
+            </Button>
+          )}
+        </div>
+        {sessionsLoading ? (
+          <p className="text-xs text-[#746C64]">Loading active sessions...</p>
+        ) : sessions.length === 0 ? (
+          <p className="text-xs text-[#746C64]">No active tracked sessions found.</p>
+        ) : (
+          <div className="space-y-2 text-xs">
+            {sessions.map((s) => (
+              <div key={s.id} className="p-3 rounded-xl bg-[#FAF7F1] dark:bg-ink-900/60 border border-[#E8E1D8] dark:border-ink-700 flex flex-wrap justify-between items-center gap-2">
+                <div>
+                  <p className="font-bold text-[#292521] dark:text-ivory">
+                    IP: {s.ipAddress || 'Unknown'} {s.isCurrent ? '(Current Session)' : ''}
+                  </p>
+                  <p className="text-[#5A524B] dark:text-ink-300 truncate max-w-md">{s.userAgent || 'Browser / API client'}</p>
+                  <p className="text-[#746C64]">Signed in {formatDateTime(s.createdAt)}</p>
+                </div>
+                {!s.isCurrent && (
+                  <Button size="sm" variant="outline" onClick={() => revokeMySession(s.id)}>
+                    Revoke
+                  </Button>
+                )}
+              </div>
+            ))}
+          </div>
         )}
       </div>
     </div>

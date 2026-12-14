@@ -38,7 +38,7 @@ const VerifyEmail = () => {
   }, [searchParams])
 
   return (
-    <div className="relative min-h-screen w-full overflow-hidden bg-[#F8F6F2] flex items-center justify-center p-4">
+    <div className="relative min-h-dvh w-full overflow-hidden bg-[#F8F6F2] flex items-center justify-center p-4">
       <div className="pointer-events-none absolute top-0 left-0 right-0 h-2 bg-brand-gradient" />
 
       <div className="relative z-10 w-full max-w-md">

@@ -132,9 +132,9 @@ const AnimatedLogin = () => {
   };
 
   return (
-    <div className="min-h-screen w-full grid grid-cols-1 lg:grid-cols-2 bg-[#F8F6F2] dark:bg-ink-900">
+    <div className="min-h-dvh w-full grid grid-cols-1 lg:grid-cols-2 bg-[#F8F6F2] dark:bg-ink-900">
       {/* Left Section - Image & Brand Showcase */}
-      <div className="relative overflow-hidden flex flex-col justify-between p-6 sm:p-8 lg:p-12 min-h-[200px] sm:min-h-[240px] lg:min-h-screen bg-[#493326]">
+      <div className="relative overflow-hidden flex flex-col justify-between p-6 sm:p-8 lg:p-12 min-h-[200px] sm:min-h-[240px] lg:min-h-dvh bg-[#493326]">
         {/* Background Image Scoped Exclusively to Left Section */}
         <div className="absolute inset-0">
           <img
@@ -157,7 +157,7 @@ const AnimatedLogin = () => {
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.6 }}
         >
-          <Link to="/" className="flex items-center gap-2.5 focus:outline-none">
+          <Link to="/" className="flex items-center gap-2.5 rounded-md focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#D7BE9D]">
             <div className="w-10 h-10 bg-[#FAF7F1] border border-[#D7BE9D] rounded-lg flex items-center justify-center">
               <ImaraLogo size={24} variant="editorial" />
             </div>
@@ -326,10 +326,11 @@ const AnimatedLogin = () => {
               animate={{ opacity: 1, x: 0 }}
               transition={{ delay: 0.3 }}
             >
-              <label className="block text-xs font-medium text-[#292521] dark:text-ink-200 mb-1">Email address</label>
+              <label htmlFor="login-email" className="block text-xs font-medium text-[#292521] dark:text-ink-200 mb-1">Email address</label>
               <div className="relative group">
                 <Mail className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#746C64] group-focus-within:text-[#79563F] transition-colors" />
                 <input
+                  id="login-email"
                   {...emailRegister}
                   type="email"
                   placeholder=""
@@ -354,10 +355,11 @@ const AnimatedLogin = () => {
               animate={{ opacity: 1, x: 0 }}
               transition={{ delay: 0.4 }}
             >
-              <label className="block text-xs font-medium text-[#292521] dark:text-ink-200 mb-1">Password</label>
+              <label htmlFor="login-password" className="block text-xs font-medium text-[#292521] dark:text-ink-200 mb-1">Password</label>
               <div className="relative group">
                 <Lock className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#746C64] group-focus-within:text-[#79563F] transition-colors" />
                 <input
+                  id="login-password"
                   {...passwordRegister}
                   type={showPassword ? 'text' : 'password'}
                   placeholder=""
@@ -400,12 +402,13 @@ const AnimatedLogin = () => {
             {/* Optional Two-Factor Authenticator Code */}
             {mfaRequired && (
               <div>
-                <label className="block text-xs font-medium text-[#292521] dark:text-ink-200 mb-1">
+                <label htmlFor="login-otp" className="block text-xs font-medium text-[#292521] dark:text-ink-200 mb-1">
                   Authenticator 6-digit Code
                 </label>
                 <div className="relative">
                   <Shield className="pointer-events-none absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-[#746C64]" />
                   <input
+                    id="login-otp"
                     {...register('otpCode')}
                     type="text"
                     inputMode="numeric"

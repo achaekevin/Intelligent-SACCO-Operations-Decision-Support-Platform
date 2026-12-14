@@ -148,7 +148,7 @@ const Login = () => {
   }
 
   return (
-    <div className="h-screen w-full relative overflow-hidden">
+    <div className="min-h-dvh w-full relative overflow-hidden">
       {/* Background Image - Kenyan Shillings Savings */}
       <div 
         className="absolute inset-0 bg-cover bg-center contrast-125 brightness-95 saturate-110"
@@ -171,7 +171,7 @@ const Login = () => {
               </div>
               <div>
                 <h2 className="text-white font-bold text-sm md:text-base">Imara SACCO</h2>
-                <p className="text-[#FAF7F1]/80 text-[10px]">Empowering Community Finance</p>
+                <p className="text-[#FAF7F1]/90 text-xs">Empowering Community Finance</p>
               </div>
             </div>
 
@@ -198,7 +198,7 @@ const Login = () => {
                 </div>
                 <div className="flex-1 min-w-0">
                   <h3 className="text-white font-semibold text-xs md:text-sm">{feature.title}</h3>
-                  <p className="text-[#FAF7F1]/80 text-[10px] md:text-xs truncate">{feature.description}</p>
+                  <p className="text-[#FAF7F1]/90 text-xs truncate">{feature.description}</p>
                 </div>
               </div>
             ))}
@@ -215,9 +215,9 @@ const Login = () => {
                   <div className="w-7 h-7 rounded-lg bg-[#79563F] flex items-center justify-center">
                     <partner.icon className="w-4 h-4 text-[#FAF7F1]" />
                   </div>
-                  <h3 className="text-white font-semibold text-[10px] flex-1 truncate">{partner.name}</h3>
+                  <h3 className="text-white font-semibold text-xs flex-1 truncate">{partner.name}</h3>
                 </div>
-                <p className="text-[#D7BE9D] text-[9px] truncate">
+                <p className="text-[#D7BE9D] text-xs truncate tabular-nums">
                   {kenyanCounties[countyIndices[idx]]}, {(partner.baseMembers + Math.floor(Math.random() * 1000)).toLocaleString()}+
                 </p>
               </div>

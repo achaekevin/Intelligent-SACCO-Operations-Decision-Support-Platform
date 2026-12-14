@@ -12,9 +12,40 @@ import { getDbSchema, safeQuery, safeScalar, ensureGovernanceTables } from '../u
 import { generateSecureTempPassword } from '../utils/security.js';
 import { redisSet, redisDel } from '../config/redis.js';
 import tokenService from '../services/tokenService.js';
+import authService from '../services/authService.js';
 import emailService from '../services/emailService.js';
 import logger from '../utils/logger.js';
 import Joi from 'joi';
+
+const deactivateUserSessions = async (userId, schema) => {
+  if (schema.tables.has('user_sessions')) {
+    await safeQuery(`UPDATE user_sessions SET is_active = 0 WHERE user_id = ? AND is_active = 1`, [userId]);
+  }
+  if (schema.tables.has('refresh_tokens')) {
+    await safeQuery(`UPDATE refresh_tokens SET is_revoked = 1 WHERE user_id = ? AND is_revoked = 0`, [userId]);
+  }
+};
+
+const writeUserSecurityAudit = async (actorId, action, entityId, oldValues, newValues, ip = '') => {
+  try {
+    await sequelize.query(
+      `INSERT INTO audit_logs (id, user_id, action, entity_name, entity_id, old_values, new_values, ip_address, created_at)
+       VALUES (UUID(), ?, ?, 'users', ?, ?, ?, ?, NOW())`,
+      {
+        replacements: [
+          actorId || null,
+          action,
+          entityId || null,
+          oldValues ? JSON.stringify(oldValues) : null,
+          newValues ? JSON.stringify(newValues) : null,
+          String(ip || '').slice(0, 45),
+        ],
+      }
+    );
+  } catch (e) {
+    logger.warn(`User security audit skipped (${action}): ${e.message}`);
+  }
+};
 
 const createUserSchema = Joi.object({
   firstName:   Joi.string().min(2).max(100).required(),
@@ -282,6 +313,19 @@ router.put('/:id', authorize(...admins), validate(updateUserSchema), auditLog('u
           ],
         }
       );
+      if (nextStatus !== 'ACTIVE') {
+        await deactivateUserSessions(u.id, schema);
+      }
+      if (nextRole !== u.role || nextStatus !== u.status || (req.body.branchId !== undefined && req.body.branchId !== u.branch_id)) {
+        await writeUserSecurityAudit(
+          req.user.id,
+          'USER_ROLE_OR_STATUS_CHANGED',
+          u.id,
+          { role: u.role, status: u.status, branchId: u.branch_id },
+          { role: nextRole, status: nextStatus, branchId: req.body.branchId !== undefined ? req.body.branchId : u.branch_id, email: u.email, organizationId: req.user.organizationId },
+          req.ip
+        );
+      }
       return successResponse(res, { message: 'User updated.', data: { id: u.id, role: nextRole, status: String(nextStatus).toLowerCase() } });
     }
     const user = await User.findOne({ where: { id: req.params.id, organizationId: req.user.organizationId } });
@@ -306,9 +350,20 @@ router.patch('/:id/suspend', authorize(...admins), auditLog('update', 'user'), a
     const schema = await getDbSchema();
     if (schema.isSnakeCase) {
       if (req.params.id === req.user.id) return badRequestResponse(res, 'You cannot suspend yourself.');
+      const [target] = await safeQuery(`SELECT id, email, role, status FROM users WHERE id = ? AND organization_id = ? LIMIT 1`, [req.params.id, req.user.organizationId]);
+      if (!target) return notFoundResponse(res, 'User not found.');
       await sequelize.query(`UPDATE users SET status = 'INACTIVE', updated_at = NOW() WHERE id = ? AND organization_id = ?`, {
         replacements: [req.params.id, req.user.organizationId],
       });
+      await deactivateUserSessions(req.params.id, schema);
+      await writeUserSecurityAudit(
+        req.user.id,
+        'STAFF_DEACTIVATED',
+        target.id,
+        { status: target.status, role: target.role },
+        { status: 'INACTIVE', email: target.email, reason: req.body?.reason || 'Deactivated by administrator', organizationId: req.user.organizationId },
+        req.ip
+      );
       return successResponse(res, { message: 'User deactivated.' });
     }
     const user = await User.findOne({ where: { id: req.params.id, organizationId: req.user.organizationId } });
@@ -341,6 +396,14 @@ router.patch('/:id/activate', authorize(...admins), auditLog('update', 'user'), 
       });
       await redisDel(`revoked_user:${req.params.id}`);
       await redisDel(`login_fail:${req.params.id}`);
+      await writeUserSecurityAudit(
+        req.user.id,
+        'STAFF_REACTIVATED',
+        req.params.id,
+        { status: 'INACTIVE' },
+        { status: 'ACTIVE', organizationId: req.user.organizationId },
+        req.ip
+      );
       return successResponse(res, { message: 'User activated.' });
     }
     const user = await User.findOne({ where: { id: req.params.id, organizationId: req.user.organizationId } });
@@ -405,6 +468,14 @@ router.delete('/:id', authorize(ROLES.SACCO_ADMIN), auditLog('delete', 'user'), 
 
       await redisSet(`revoked_user:${target.id}`, { email: target.email, revokedAt: new Date().toISOString() }, 60 * 60 * 24 * 30);
       await tokenService.clearCachedPermissions(target.id);
+      await writeUserSecurityAudit(
+        req.user.id,
+        'STAFF_PERMANENTLY_DELETED',
+        target.id,
+        { email: target.email },
+        { revokedBy: req.user.id, email: target.email, organizationId: req.user.organizationId },
+        req.ip
+      );
       logger.info(`User ${target.email} (${target.id}) permanently deleted by ${req.user.email}`);
       return successResponse(res, { message: `User ${target.first_name || ''} ${target.last_name || ''} (${target.email}) permanently deleted and access revoked.`.trim() });
     }
@@ -416,6 +487,39 @@ router.delete('/:id', authorize(ROLES.SACCO_ADMIN), auditLog('delete', 'user'), 
     await redisSet(`revoked_user:${user.id}`, { email: user.email, revokedAt: new Date().toISOString() }, 60 * 60 * 24 * 30);
     await tokenService.clearCachedPermissions(user.id);
     return successResponse(res, { message: 'User permanently deleted.' });
+  } catch (err) { next(err); }
+});
+
+router.get('/:id/sessions', authorize(ROLES.SACCO_ADMIN), async (req, res, next) => {
+  try {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      const [u] = await safeQuery(`SELECT id FROM users WHERE id = ? AND organization_id = ? LIMIT 1`, [req.params.id, req.user.organizationId]);
+      if (!u) return notFoundResponse(res, 'User not found.');
+    }
+    const sessions = await authService.listSessions(req.params.id, null);
+    return successResponse(res, { data: sessions });
+  } catch (err) { next(err); }
+});
+
+router.delete('/:id/sessions/:sessionId', authorize(ROLES.SACCO_ADMIN), auditLog('session_revoke', 'users'), async (req, res, next) => {
+  try {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      const [u] = await safeQuery(`SELECT id, email FROM users WHERE id = ? AND organization_id = ? LIMIT 1`, [req.params.id, req.user.organizationId]);
+      if (!u) return notFoundResponse(res, 'User not found.');
+      const result = await authService.revokeSession(req.params.id, req.params.sessionId);
+      await writeUserSecurityAudit(
+        req.user.id,
+        'STAFF_SESSION_REVOKED',
+        req.params.id,
+        null,
+        { sessionId: req.params.sessionId, targetEmail: u.email, organizationId: req.user.organizationId },
+        req.ip
+      );
+      return successResponse(res, { message: 'Session terminated by administrator.', data: result });
+    }
+    return successResponse(res, { message: 'Session terminated.' });
   } catch (err) { next(err); }
 });
 

@@ -1,7 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useSelector } from 'react-redux'
 import { toast } from 'react-toastify'
-import { Users, Shield, Plus, UserCheck, UserX, Save, Trash2, AlertTriangle, CheckCircle2, X } from 'lucide-react'
+import { Users, Shield, Plus, UserCheck, UserX, Save, Trash2, AlertTriangle, CheckCircle2, X, Monitor } from 'lucide-react'
 import api from '../../services/api'
 import PageHeader from '../../components/common/PageHeader'
 import Card from '../../components/common/Card'
@@ -10,6 +10,7 @@ import Badge from '../../components/common/Badge'
 import Modal from '../../components/modals/Modal'
 import { ROLE_LABELS } from '../../constants/roles'
 import { formatErrorMessage } from '../../utils/apiError'
+import { formatDateTime } from '../../utils/format'
 
 const INITIAL_FORM = {
   firstName: '',
@@ -36,6 +37,9 @@ const UsersAndRoles = () => {
   const [createdBanner, setCreatedBanner] = useState(null)
   const [deleteTarget, setDeleteTarget] = useState(null)
   const [deleting, setDeleting] = useState(false)
+  const [sessionsTarget, setSessionsTarget] = useState(null)
+  const [targetSessions, setTargetSessions] = useState([])
+  const [sessionsBusy, setSessionsBusy] = useState(false)
   const [form, setForm] = useState(INITIAL_FORM)
 
   const loadAll = async () => {
@@ -112,7 +116,7 @@ const UsersAndRoles = () => {
       toast.error(msg)
       return
     }
-    if (!/^\+?[\d\s\-]{9,15}$/.test(phone)) {
+    if (!/^\+?[\d\s-]{9,15}$/.test(phone)) {
       const msg = 'Enter a valid phone number (9 to 15 digits, e.g. +254712345678).'
       setFormError(msg)
       toast.error(msg)
@@ -181,6 +185,31 @@ const UsersAndRoles = () => {
       toast.error(err.response?.data?.message || 'Failed to delete user')
     } finally {
       setDeleting(false)
+    }
+  }
+
+  const openUserSessions = async (u) => {
+    setSessionsTarget(u)
+    setSessionsBusy(true)
+    try {
+      const res = await api.get(`/api/v1/users/${u.id}/sessions`)
+      setTargetSessions(res.data?.data || [])
+    } catch (err) {
+      toast.error(formatErrorMessage(err, 'Failed to load user sessions'))
+      setTargetSessions([])
+    } finally {
+      setSessionsBusy(false)
+    }
+  }
+
+  const revokeStaffSession = async (sessionId) => {
+    if (!sessionsTarget) return
+    try {
+      await api.delete(`/api/v1/users/${sessionsTarget.id}/sessions/${sessionId}`)
+      toast.success('Staff session revoked')
+      openUserSessions(sessionsTarget)
+    } catch (err) {
+      toast.error(formatErrorMessage(err, 'Failed to revoke session'))
     }
   }
 
@@ -390,7 +419,7 @@ const UsersAndRoles = () => {
                         <td className="p-3 font-bold">
                           {u.firstName} {u.lastName}
                           {isSelf && (
-                            <span className="ml-2 text-[10px] font-semibold px-2 py-0.5 rounded-full bg-[#F1ECE4] text-[#493326]">
+                            <span className="ml-2 text-xs font-semibold px-2 py-0.5 rounded-full bg-[#F1ECE4] text-[#493326]">
                               You
                             </span>
                           )}
@@ -410,6 +439,13 @@ const UsersAndRoles = () => {
                                 className="text-xs font-bold text-[#493326] dark:text-[#D7BE9D] hover:underline flex items-center gap-1 cursor-pointer"
                               >
                                 {u.status === 'active' ? <><UserX size={14} /> Deactivate</> : <><UserCheck size={14} /> Activate</>}
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() => openUserSessions(u)}
+                                className="text-xs font-bold text-[#79563F] hover:underline flex items-center gap-1 cursor-pointer"
+                              >
+                                <Monitor size={14} /> Sessions
                               </button>
                               <button
                                 type="button"
@@ -493,6 +529,31 @@ const UsersAndRoles = () => {
             <p className="text-xs text-[#746C64] dark:text-ink-300">
               Account: <strong className="text-[#292521] dark:text-ivory">{deleteTarget.firstName} {deleteTarget.lastName}</strong> ({deleteTarget.email})
             </p>
+          )}
+        </div>
+      </Modal>
+
+      <Modal
+        open={Boolean(sessionsTarget)}
+        onClose={() => setSessionsTarget(null)}
+        title={`Active Sessions — ${sessionsTarget?.firstName || ''} ${sessionsTarget?.lastName || ''}`}
+      >
+        <div className="space-y-3 text-xs">
+          {sessionsBusy ? (
+            <p className="text-[#746C64]">Loading active sessions...</p>
+          ) : targetSessions.length === 0 ? (
+            <p className="text-[#746C64]">No active sessions for this user.</p>
+          ) : (
+            targetSessions.map((s) => (
+              <div key={s.id} className="p-3 rounded-xl bg-[#FAF7F1] border border-[#E8E1D8] flex items-center justify-between gap-2">
+                <div>
+                  <p className="font-bold text-[#292521]">IP: {s.ipAddress || 'Unknown'}</p>
+                  <p className="text-[#5A524B] truncate max-w-xs">{s.userAgent || 'Unknown client'}</p>
+                  <p className="text-[#746C64]">Started {formatDateTime(s.createdAt)}</p>
+                </div>
+                <Button size="sm" variant="outline" onClick={() => revokeStaffSession(s.id)}>Revoke</Button>
+              </div>
+            ))
           )}
         </div>
       </Modal>
