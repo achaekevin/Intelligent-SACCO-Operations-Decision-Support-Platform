@@ -543,6 +543,7 @@ class AuthService {
         throw err;
       }
 
+      await redisDel(`login_fail:${u.id}`);
       await tokenService.clearCachedPermissions(u.id);
       return { id: u.id, email: u.email, firstName: u.first_name, lastName: u.last_name, role: u.role };
     }

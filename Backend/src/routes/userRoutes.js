@@ -10,7 +10,7 @@ import { ConflictError } from '../utils/errors.js';
 import { ROLES } from '../constants/index.js';
 import { getDbSchema, safeQuery, safeScalar, ensureGovernanceTables } from '../utils/schemaHelper.js';
 import { generateSecureTempPassword } from '../utils/security.js';
-import { redisSet } from '../config/redis.js';
+import { redisSet, redisDel } from '../config/redis.js';
 import tokenService from '../services/tokenService.js';
 import emailService from '../services/emailService.js';
 import logger from '../utils/logger.js';
@@ -157,6 +157,16 @@ router.post('/', authorize(...admins), validate(createUserSchema), auditLog('cre
         }
       );
 
+      const prevRevoked = await safeQuery(
+        `SELECT user_id FROM revoked_users WHERE LOWER(email) = ?`,
+        [email.toLowerCase()]
+      );
+      for (const rev of prevRevoked) {
+        if (rev?.user_id) {
+          await redisDel(`revoked_user:${rev.user_id}`);
+          await redisDel(`login_fail:${rev.user_id}`);
+        }
+      }
       await sequelize.query(
         `DELETE FROM revoked_users WHERE LOWER(email) = ?`,
         { replacements: [email.toLowerCase()] }
@@ -322,9 +332,15 @@ router.patch('/:id/activate', authorize(...admins), auditLog('update', 'user'), 
   try {
     const schema = await getDbSchema();
     if (schema.isSnakeCase) {
+      await ensureGovernanceTables();
       await sequelize.query(`UPDATE users SET status = 'ACTIVE', updated_at = NOW() WHERE id = ? AND organization_id = ?`, {
         replacements: [req.params.id, req.user.organizationId],
       });
+      await sequelize.query(`DELETE FROM revoked_users WHERE user_id = ? AND organization_id = ?`, {
+        replacements: [req.params.id, req.user.organizationId],
+      });
+      await redisDel(`revoked_user:${req.params.id}`);
+      await redisDel(`login_fail:${req.params.id}`);
       return successResponse(res, { message: 'User activated.' });
     }
     const user = await User.findOne({ where: { id: req.params.id, organizationId: req.user.organizationId } });
