@@ -3,7 +3,7 @@ const ChartCard = ({ title, subtitle, action, children, height = 300 }) => (
     <div className="flex items-start justify-between mb-4">
       <div>
         <h3 className="font-semibold text-[#292521] dark:text-ivory text-sm">{title}</h3>
-        {subtitle && <p className="text-xs text-[#746C64] dark:text-ink-400 mt-0.5">{subtitle}</p>}
+        {subtitle && <p className="text-xs text-[#5A524B] dark:text-ink-300 mt-0.5">{subtitle}</p>}
       </div>
       {action}
     </div>

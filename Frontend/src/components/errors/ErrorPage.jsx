@@ -134,11 +134,11 @@ const ErrorPage = ({
   return (
     <div
       className={`${
-        compact ? 'py-10' : 'min-h-screen'
+        compact ? 'py-10' : 'min-h-dvh'
       } flex flex-col items-center justify-center bg-[#F8F6F2] dark:bg-ink-900 px-4 py-10`}
     >
       <div className="w-full max-w-xl bg-white dark:bg-ink-800 border border-[#E8E1D8] dark:border-ink-700 rounded-2xl shadow-card overflow-hidden">
-        <div className="bg-gradient-to-r from-[#493326] to-[#79563F] px-6 py-5 flex items-center justify-between gap-4">
+        <div className="bg-[#493326] border-b border-[#614432] px-6 py-5 flex items-center justify-between gap-4">
           <div className="flex items-center gap-3">
             <div className="w-9 h-9 rounded-lg bg-[#FAF7F1] flex items-center justify-center shrink-0">
               <ImaraLogo size={20} variant="editorial" />
@@ -202,13 +202,14 @@ const ErrorPage = ({
               {referenceId && (
                 <div className="flex items-center gap-2">
                   <span>Reference ID:</span>
-                  <code className="px-2 py-0.5 rounded bg-[#FAF7F1] dark:bg-ink-900 border border-[#E8E1D8] dark:border-ink-700 font-mono font-semibold text-[#493326] dark:text-[#D7BE9D]">
+                  <code className="px-2 py-0.5 rounded bg-[#FAF7F1] dark:bg-ink-900 border border-[#E8E1D8] dark:border-ink-700 font-mono-id font-semibold text-[#493326] dark:text-[#D7BE9D]">
                     {referenceId}
                   </code>
                   <button
                     type="button"
                     onClick={handleCopyRef}
-                    className="inline-flex items-center gap-1 text-[#79563F] hover:text-[#493326] font-medium"
+                    className="inline-flex items-center gap-1 px-2 py-0.5 rounded text-[#614432] dark:text-[#D7BE9D] hover:text-[#493326] dark:hover:text-white font-medium"
+                    aria-label="Copy reference ID"
                     title="Copy reference ID"
                   >
                     {copied ? <Check size={13} /> : <Copy size={13} />}

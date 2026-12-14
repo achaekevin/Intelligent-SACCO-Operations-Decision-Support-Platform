@@ -10,10 +10,10 @@ const StatCard = ({ label, value, icon: Icon, trend, trendValue, accent = 'bronz
     teal: 'bg-[#FAF7F1] text-[#493326] border border-[#E8E1D8] dark:bg-bronze-900/40 dark:text-sand-300 dark:border-ink-700',
     sand: 'bg-[#F1ECE4] text-[#79563F] border border-[#E8E1D8] dark:bg-bronze-800/40 dark:text-sand-300 dark:border-ink-700',
     gold: 'bg-[#F1ECE4] text-[#79563F] border border-[#E8E1D8] dark:bg-bronze-800/40 dark:text-sand-300 dark:border-ink-700',
-    success: 'bg-success-light text-success',
-    warning: 'bg-warning-light text-warning',
-    info: 'bg-info-light text-info',
-    danger: 'bg-danger-light text-danger',
+    success: 'bg-success-light text-success dark:bg-[#1E4631] dark:text-[#A7F3D0]',
+    warning: 'bg-warning-light text-warning dark:bg-[#4E3410] dark:text-[#FDE68A]',
+    info: 'bg-info-light text-info dark:bg-[#243442] dark:text-[#BFDBFE]',
+    danger: 'bg-danger-light text-danger dark:bg-[#5E1A14] dark:text-[#FECACA]',
   }
 
   const handleClick = () => {
@@ -24,20 +24,30 @@ const StatCard = ({ label, value, icon: Icon, trend, trendValue, accent = 'bronz
     }
   }
 
-  const isClickable = onClick || href
+  const handleKeyDown = (e) => {
+    if (e.key === 'Enter' || e.key === ' ') {
+      e.preventDefault()
+      handleClick()
+    }
+  }
+
+  const isClickable = Boolean(onClick || href)
 
   return (
     <div
-      onClick={handleClick}
+      onClick={isClickable ? handleClick : undefined}
+      onKeyDown={isClickable ? handleKeyDown : undefined}
+      role={isClickable ? 'button' : undefined}
+      tabIndex={isClickable ? 0 : undefined}
       className={classNames(
-        'bg-white dark:bg-ink-800 rounded-2xl p-5 shadow-card transition-all border border-[#E8E1D8] dark:border-ink-700 relative overflow-hidden',
-        isClickable && 'cursor-pointer hover:shadow-card-hover hover:border-[#D7BE9D] dark:hover:border-bronze-500'
+        'bg-white dark:bg-ink-800 rounded-2xl p-5 shadow-card transition-all duration-200 border border-[#E8E1D8] dark:border-ink-700 relative overflow-hidden',
+        isClickable &&
+          'cursor-pointer hover:shadow-card-hover hover:border-[#D7BE9D] dark:hover:border-bronze-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#79563F] dark:focus-visible:ring-[#D7BE9D]'
       )}
     >
-      <div className="absolute top-0 left-0 h-1 w-full bg-[#D7BE9D]" />
-      <div className="flex items-start justify-between">
-        <div>
-          <p className="text-xs font-medium text-[#746C64] dark:text-ink-300 uppercase tracking-wide">{label}</p>
+      <div className="flex items-start justify-between gap-3">
+        <div className="min-w-0">
+          <p className="text-xs font-medium text-[#5A524B] dark:text-ink-300 uppercase tracking-wide">{label}</p>
           <p className="text-2xl font-display font-bold text-[#292521] dark:text-ivory mt-2 tabular-nums">{value}</p>
         </div>
         {Icon && (
@@ -49,8 +59,8 @@ const StatCard = ({ label, value, icon: Icon, trend, trendValue, accent = 'bronz
       {trendValue && (
         <div className="flex items-center gap-1 mt-3">
           {isUp ? <ArrowUpRight size={14} className="text-success" /> : <ArrowDownRight size={14} className="text-danger" />}
-          <span className={classNames('text-xs font-semibold', isUp ? 'text-success' : 'text-danger')}>{trendValue}</span>
-          <span className="text-xs text-[#746C64] dark:text-ink-300">vs last month</span>
+          <span className={classNames('text-xs font-semibold tabular-nums', isUp ? 'text-success' : 'text-danger')}>{trendValue}</span>
+          <span className="text-xs text-[#5A524B] dark:text-ink-300">vs last month</span>
         </div>
       )}
     </div>

@@ -6,7 +6,7 @@ const EmptyState = ({ icon: Icon = Inbox, title = 'Nothing here yet', descriptio
       <Icon size={26} className="text-[#79563F] dark:text-[#D7BE9D]" />
     </div>
     <h3 className="font-semibold text-[#292521] dark:text-ivory">{title}</h3>
-    {description && <p className="text-sm text-[#746C64] dark:text-ink-400 mt-1 max-w-sm">{description}</p>}
+    {description && <p className="text-sm text-[#5A524B] dark:text-ink-300 mt-1 max-w-sm">{description}</p>}
     {action && <div className="mt-4">{action}</div>}
   </div>
 )

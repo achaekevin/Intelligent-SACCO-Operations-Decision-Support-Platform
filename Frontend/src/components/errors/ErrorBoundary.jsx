@@ -74,9 +74,9 @@ class ErrorBoundary extends React.Component {
 
     if (this.props.standalone) {
       return (
-        <div className="min-h-screen flex items-center justify-center bg-[#F8F6F2] px-4 py-10">
+        <div className="min-h-dvh flex items-center justify-center bg-[#F8F6F2] px-4 py-10">
           <div className="max-w-lg w-full bg-white border border-[#E8E1D8] rounded-2xl shadow-card overflow-hidden">
-            <div className="bg-gradient-to-r from-[#493326] to-[#79563F] px-6 py-4 text-white">
+            <div className="bg-[#493326] border-b border-[#614432] px-6 py-4 text-white">
               <p className="text-xs uppercase tracking-wider text-[#D7BE9D] font-semibold">
                 Imara SACCO Recovery
               </p>
@@ -95,7 +95,7 @@ class ErrorBoundary extends React.Component {
               {this.state.referenceId && (
                 <p className="text-xs text-[#746C64]">
                   Reference ID:{' '}
-                  <code className="px-2 py-0.5 rounded bg-[#FAF7F1] border border-[#E8E1D8] font-mono font-semibold text-[#493326]">
+                  <code className="px-2 py-0.5 rounded bg-[#FAF7F1] border border-[#E8E1D8] font-mono-id font-semibold text-[#493326]">
                     {this.state.referenceId}
                   </code>
                 </p>

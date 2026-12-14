@@ -37,7 +37,7 @@ const Sidebar = () => {
       )}
       <aside
         className={classNames(
-          'fixed lg:sticky top-0 left-0 h-screen z-40 flex flex-col',
+          'fixed lg:sticky top-0 left-0 h-dvh z-40 flex flex-col',
           'bg-[#493326] text-[#FAF7F1] border-r border-[#3A271C] transition-all duration-200 ease-out',
           sidebarCollapsed ? 'lg:w-[76px]' : 'lg:w-64',
           'w-64',

@@ -43,10 +43,11 @@ const Navbar = () => {
         >
           <Menu size={22} />
         </button>
-        <div className="hidden md:flex items-center gap-2 bg-[#FAF7F1] border border-[#E8E1D8] dark:bg-ink-700/50 dark:border-ink-600 rounded-lg px-3 py-2 w-full max-w-sm">
-          <Search size={16} className="text-[#746C64] dark:text-ink-300" />
+        <div className="hidden md:flex items-center gap-2 bg-[#FAF7F1] border border-[#E8E1D8] dark:bg-ink-700/50 dark:border-ink-600 rounded-lg px-3 py-2 w-full max-w-sm focus-within:border-[#79563F] focus-within:ring-2 focus-within:ring-[#D7BE9D]/40 dark:focus-within:ring-bronze-800 transition-colors">
+          <Search size={16} className="text-[#5A524B] dark:text-ink-300" />
           <input
             type="text"
+            aria-label="Search members, loans, and transactions"
             placeholder="Search members, loans, transactions..."
             className="bg-transparent text-sm outline-none w-full placeholder:text-[#746C64] dark:placeholder:text-ink-300 text-[#292521] dark:text-ink-100"
           />
@@ -82,12 +83,16 @@ const Navbar = () => {
                 <span className="text-xs text-[#79563F] dark:text-[#D7BE9D] font-medium">{unread} unread</span>
               </div>
               <div className="max-h-72 overflow-y-auto">
-                {notifications.slice(0, 5).map((n) => (
-                  <div key={n.id} className="px-4 py-3 border-b border-[#E8E1D8] dark:border-ink-700/60 hover:bg-[#FAF7F1] dark:hover:bg-ink-700/40">
-                    <p className="text-sm font-medium text-[#292521] dark:text-ivory">{n.title}</p>
-                    <p className="text-xs text-[#746C64] dark:text-ink-300 mt-0.5">{n.date}</p>
-                  </div>
-                ))}
+                {notifications.length === 0 ? (
+                  <p className="px-4 py-4 text-xs text-[#5A524B] dark:text-ink-300 text-center">No notifications</p>
+                ) : (
+                  notifications.slice(0, 5).map((n) => (
+                    <div key={n.id} className="px-4 py-3 border-b border-[#E8E1D8] dark:border-ink-700/60 hover:bg-[#FAF7F1] dark:hover:bg-ink-700/40">
+                      <p className="text-sm font-medium text-[#292521] dark:text-ivory">{n.title}</p>
+                      <p className="text-xs text-[#5A524B] dark:text-ink-300 mt-0.5">{n.date}</p>
+                    </div>
+                  ))
+                )}
               </div>
               <button
                 onClick={() => { navigate('/notifications'); setNotifOpen(false) }}
@@ -119,6 +124,7 @@ const Navbar = () => {
             <div className="absolute right-0 mt-2 w-56 z-50 bg-white dark:bg-ink-800 rounded-xl shadow-card-hover border border-[#E8E1D8] dark:border-ink-700 overflow-hidden py-1" role="menu">
               <button
                 type="button"
+                role="menuitem"
                 onClick={() => { navigate('/profile'); setProfileOpen(false) }}
                 className="w-full flex items-center gap-2 px-4 py-2 text-sm text-[#292521] dark:text-ink-100 hover:bg-[#FAF7F1] dark:hover:bg-ink-700/50"
               >
@@ -126,6 +132,7 @@ const Navbar = () => {
               </button>
               <button
                 type="button"
+                role="menuitem"
                 onClick={() => { navigate('/profile/change-password'); setProfileOpen(false) }}
                 className="w-full flex items-center gap-2 px-4 py-2 text-sm text-[#292521] dark:text-ink-100 hover:bg-[#FAF7F1] dark:hover:bg-ink-700/50"
               >
@@ -133,6 +140,7 @@ const Navbar = () => {
               </button>
               <button
                 type="button"
+                role="menuitem"
                 onClick={() => { navigate('/settings'); setProfileOpen(false) }}
                 className="w-full flex items-center gap-2 px-4 py-2 text-sm text-[#292521] dark:text-ink-100 hover:bg-[#FAF7F1] dark:hover:bg-ink-700/50"
               >
@@ -141,6 +149,7 @@ const Navbar = () => {
               <hr className="my-1 border-[#E8E1D8] dark:border-ink-700" />
               <button
                 type="button"
+                role="menuitem"
                 onClick={() => { setProfileOpen(false); logout(); navigate('/login') }}
                 className="w-full flex items-center gap-2 px-4 py-2.5 text-sm text-danger hover:bg-danger-light dark:hover:bg-ink-700/50"
               >

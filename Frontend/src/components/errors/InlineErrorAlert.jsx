@@ -38,20 +38,20 @@ const InlineErrorAlert = ({
           )}
           {refId && (
             <p className="text-xs text-[#7A271A]">
-              Reference ID: <code className="font-mono font-semibold">{refId}</code>
+              Reference ID: <code className="font-mono-id font-semibold">{refId}</code>
             </p>
           )}
         </div>
       </div>
 
-      <div className="flex items-center gap-2 shrink-0">
+      <div className="flex items-center gap-2 shrink-0 flex-wrap">
         {typeof onVerifyStatus === 'function' && (
-          <Button type="button" variant="outline" onClick={onVerifyStatus} className="text-xs py-1.5 px-3">
+          <Button type="button" variant="outline" size="sm" onClick={onVerifyStatus}>
             {verifyLabel}
           </Button>
         )}
         {typeof onRetry === 'function' && !showUnknownGuidance && (
-          <Button type="button" variant="secondary" icon={RefreshCw} onClick={onRetry} className="text-xs py-1.5 px-3">
+          <Button type="button" variant="secondary" size="sm" icon={RefreshCw} onClick={onRetry}>
             Retry
           </Button>
         )}

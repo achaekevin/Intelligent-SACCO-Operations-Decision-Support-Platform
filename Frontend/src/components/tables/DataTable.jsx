@@ -5,12 +5,9 @@ import jsPDF from 'jspdf'
 import autoTable from 'jspdf-autotable'
 import { SkeletonTable } from '../loaders/Skeleton'
 import EmptyState from '../common/EmptyState'
+import Button from '../common/Button'
 import { classNames } from '../../utils/format'
 
-/**
- * Generic data table.
- * columns: [{ key, label, render?: (row) => node, sortable?: bool }]
- */
 const DataTable = ({ columns, data, loading, title = 'records', pageSize = 8, exportable = true }) => {
   const [search, setSearch] = useState('')
   const [sortKey, setSortKey] = useState(null)
@@ -68,23 +65,24 @@ const DataTable = ({ columns, data, loading, title = 'records', pageSize = 8, ex
   return (
     <div className="bg-white dark:bg-ink-800 rounded-2xl shadow-card border border-[#E8E1D8] dark:border-ink-700 overflow-hidden">
       <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 p-4 border-b border-[#E8E1D8] dark:border-ink-700">
-        <div className="flex items-center gap-2 bg-[#FAF7F1] border border-[#E8E1D8] dark:bg-ink-700/50 dark:border-ink-600 rounded-lg px-3 py-2 w-full sm:max-w-xs">
-          <Search size={16} className="text-[#746C64] shrink-0" />
+        <div className="flex items-center gap-2 bg-[#FAF7F1] border border-[#E8E1D8] dark:bg-ink-700/50 dark:border-ink-600 rounded-lg px-3 py-2 w-full sm:max-w-xs focus-within:border-[#79563F] focus-within:ring-2 focus-within:ring-[#D7BE9D]/40 dark:focus-within:ring-bronze-800 transition-colors">
+          <Search size={16} className="text-[#5A524B] dark:text-ink-300 shrink-0" />
           <input
             value={search}
             onChange={(e) => { setSearch(e.target.value); setPage(1) }}
             placeholder={`Search ${title}...`}
-            className="bg-transparent text-sm outline-none w-full placeholder:text-[#746C64] text-[#292521] dark:text-ink-100"
+            aria-label={`Search ${title}`}
+            className="bg-transparent text-sm outline-none w-full placeholder:text-[#746C64] dark:placeholder:text-ink-300 text-[#292521] dark:text-ink-100"
           />
         </div>
         {exportable && (
-          <div className="flex items-center gap-2">
-            <button onClick={exportExcel} className="flex items-center gap-1.5 text-xs font-medium px-3 py-2 rounded-lg border border-[#E8E1D8] dark:border-ink-600 text-[#292521] dark:text-ink-200 hover:bg-[#FAF7F1] dark:hover:bg-ink-700">
-              <FileSpreadsheet size={14} /> Excel
-            </button>
-            <button onClick={exportPdf} className="flex items-center gap-1.5 text-xs font-medium px-3 py-2 rounded-lg border border-[#E8E1D8] dark:border-ink-600 text-[#292521] dark:text-ink-200 hover:bg-[#FAF7F1] dark:hover:bg-ink-700">
-              <Download size={14} /> PDF
-            </button>
+          <div className="flex items-center gap-2 flex-wrap">
+            <Button type="button" variant="outline" size="sm" icon={FileSpreadsheet} onClick={exportExcel}>
+              Excel
+            </Button>
+            <Button type="button" variant="outline" size="sm" icon={Download} onClick={exportPdf}>
+              PDF
+            </Button>
           </div>
         )}
       </div>
@@ -97,24 +95,44 @@ const DataTable = ({ columns, data, loading, title = 'records', pageSize = 8, ex
             <table className="w-full text-sm tabular-nums">
               <thead>
                 <tr className="bg-[#FAF7F1] dark:bg-ink-700/30 text-left">
-                  {columns.map((col) => (
-                    <th key={col.key} className="px-4 py-3 font-semibold text-[#746C64] dark:text-ink-300 text-xs uppercase tracking-wide whitespace-nowrap">
-                      <button
-                        className={classNames('flex items-center gap-1', col.sortable !== false && 'hover:text-[#493326] dark:hover:text-[#D7BE9D]')}
-                        onClick={() => col.sortable !== false && toggleSort(col.key)}
+                  {columns.map((col) => {
+                    const isSorted = sortKey === col.key
+                    return (
+                      <th
+                        key={col.key}
+                        aria-sort={col.sortable !== false && isSorted ? (sortDir === 'asc' ? 'ascending' : 'descending') : undefined}
+                        className={classNames(
+                          'px-4 py-3 font-semibold text-[#5A524B] dark:text-ink-300 text-xs uppercase tracking-wide whitespace-nowrap',
+                          col.align === 'right' && 'text-right'
+                        )}
                       >
-                        {col.label}
-                        {sortKey === col.key && (sortDir === 'asc' ? <ChevronUp size={13} /> : <ChevronDown size={13} />)}
-                      </button>
-                    </th>
-                  ))}
+                        <button
+                          type="button"
+                          className={classNames(
+                            'inline-flex items-center gap-1 rounded focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#79563F]',
+                            col.sortable !== false && 'hover:text-[#493326] dark:hover:text-[#D7BE9D]'
+                          )}
+                          onClick={() => col.sortable !== false && toggleSort(col.key)}
+                        >
+                          {col.label}
+                          {isSorted && (sortDir === 'asc' ? <ChevronUp size={13} /> : <ChevronDown size={13} />)}
+                        </button>
+                      </th>
+                    )
+                  })}
                 </tr>
               </thead>
               <tbody>
                 {paged.map((row, i) => (
                   <tr key={row.id || i} className="border-t border-[#E8E1D8] dark:border-ink-700/60 hover:bg-[#FAF7F1]/70 dark:hover:bg-ink-700/30">
                     {columns.map((col) => (
-                      <td key={col.key} className="px-4 py-3 text-[#292521] dark:text-ink-100 whitespace-nowrap">
+                      <td
+                        key={col.key}
+                        className={classNames(
+                          'px-4 py-3 text-[#292521] dark:text-ink-100 whitespace-nowrap',
+                          col.align === 'right' && 'text-right'
+                        )}
+                      >
                         {col.render ? col.render(row) : row[col.key]}
                       </td>
                     ))}
@@ -124,23 +142,27 @@ const DataTable = ({ columns, data, loading, title = 'records', pageSize = 8, ex
             </table>
           </div>
 
-          <div className="flex items-center justify-between px-4 py-3 border-t border-[#E8E1D8] dark:border-ink-700">
-            <p className="text-xs text-[#746C64] dark:text-ink-300">
+          <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-t border-[#E8E1D8] dark:border-ink-700">
+            <p className="text-xs text-[#5A524B] dark:text-ink-300 tabular-nums">
               Showing {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, sorted.length)} of {sorted.length}
             </p>
             <div className="flex items-center gap-1">
               <button
+                type="button"
                 disabled={page === 1}
                 onClick={() => setPage((p) => Math.max(1, p - 1))}
-                className="p-1.5 rounded-lg border border-[#E8E1D8] dark:border-ink-600 disabled:opacity-40 text-[#292521] dark:text-ink-200 hover:bg-[#FAF7F1] dark:hover:bg-ink-700"
+                aria-label="Previous page"
+                className="p-1.5 rounded-lg border border-[#E8E1D8] dark:border-ink-600 disabled:opacity-40 text-[#292521] dark:text-ink-200 hover:bg-[#FAF7F1] dark:hover:bg-ink-700 transition-colors"
               >
                 <ChevronLeft size={14} />
               </button>
-              <span className="text-xs text-[#746C64] dark:text-ink-300 px-2 tabular-nums">{page} / {totalPages}</span>
+              <span className="text-xs text-[#5A524B] dark:text-ink-300 px-2 tabular-nums">{page} / {totalPages}</span>
               <button
+                type="button"
                 disabled={page === totalPages}
                 onClick={() => setPage((p) => Math.min(totalPages, p + 1))}
-                className="p-1.5 rounded-lg border border-[#E8E1D8] dark:border-ink-600 disabled:opacity-40 text-[#292521] dark:text-ink-200 hover:bg-[#FAF7F1] dark:hover:bg-ink-700"
+                aria-label="Next page"
+                className="p-1.5 rounded-lg border border-[#E8E1D8] dark:border-ink-600 disabled:opacity-40 text-[#292521] dark:text-ink-200 hover:bg-[#FAF7F1] dark:hover:bg-ink-700 transition-colors"
               >
                 <ChevronRight size={14} />
               </button>
