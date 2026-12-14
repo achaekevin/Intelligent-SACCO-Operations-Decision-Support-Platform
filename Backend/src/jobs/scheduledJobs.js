@@ -167,5 +167,30 @@ export const initJobs = () => {
     }
   }, { timezone: process.env.TZ || 'Africa/Nairobi' });
 
+  // Nightly automated database backup & checksum verification (02:00 daily)
+  cron.schedule('0 2 * * *', async () => {
+    logger.info('[JOB] Nightly organization backup started');
+    try {
+      const schema = await getDbSchema();
+      if (!schema.isSnakeCase) return;
+      const backupService = (await import('../services/backupService.js')).default;
+      const orgIds = await getActiveOrganizationIds();
+      for (const orgId of orgIds) {
+        try {
+          const created = await backupService.createBackup(orgId, {
+            createdBy: null,
+            scope: 'FULL_ORGANIZATION',
+            notes: 'Automated nightly scheduled backup',
+          });
+          await backupService.verifyBackup(created.id, orgId, null);
+        } catch (orgErr) {
+          logger.error(`[JOB] Scheduled backup failed for org ${orgId}:`, orgErr.message);
+        }
+      }
+    } catch (err) {
+      logger.error('[JOB] Scheduled backup runner error:', err.message);
+    }
+  }, { timezone: process.env.TZ || 'Africa/Nairobi' });
+
   logger.info('All scheduled jobs initialised');
 };

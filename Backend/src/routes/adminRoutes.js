@@ -1,9 +1,6 @@
 import { Router } from 'express';
 import crypto from 'crypto';
 import fs from 'fs';
-import path from 'path';
-import zlib from 'zlib';
-import { fileURLToPath } from 'url';
 import { sequelize } from '../models/index.js';
 import { authenticate, authorize, tenantIsolation } from '../middlewares/auth.js';
 import { auditLog } from '../middlewares/auditLog.js';
@@ -11,14 +8,12 @@ import { successResponse, createdResponse } from '../utils/response.js';
 import { ROLES } from '../constants/index.js';
 import { getDbSchema, safeQuery, safeScalar, ensureGovernanceTables } from '../utils/schemaHelper.js';
 import validate from '../middlewares/validate.js';
-import { sanitizeTextFields, encryptBackupBuffer, resolveContainedPath } from '../utils/security.js';
+import { sanitizeTextFields, resolveContainedPath } from '../utils/security.js';
 import { adminSettingsSchema, backupCreateSchema, workflowUpdateSchema } from '../validators/operationsValidator.js';
 import { AppError, NotFoundError, ForbiddenError } from '../utils/errors.js';
 import { findDiagnosticByReferenceId, listDiagnostics } from '../utils/errorDiagnostics.js';
+import backupService, { BACKUP_ARCHIVE_DIR } from '../services/backupService.js';
 import logger from '../utils/logger.js';
-
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
-const BACKUP_ARCHIVE_DIR = path.join(__dirname, '../../backups');
 
 const router = Router();
 router.use(authenticate, tenantIsolation, authorize(ROLES.SACCO_ADMIN));
@@ -342,14 +337,20 @@ router.get('/security-summary', async (req, res, next) => {
     );
     const recentDenied = await safeQuery(
       `SELECT al.id, al.action, al.entity_name, al.new_values, al.ip_address, al.created_at, u.email
-       FROM audit_logs al INNER JOIN users u ON u.id = al.user_id
-       WHERE u.organization_id = ? AND al.action IN ('access_denied','login_failed')
+       FROM audit_logs al LEFT JOIN users u ON u.id = al.user_id
+       WHERE (u.organization_id = ? OR (al.user_id IS NULL AND JSON_UNQUOTE(JSON_EXTRACT(al.new_values, '$.organizationId')) = ?))
+         AND al.action IN ('access_denied','login_failed','STAFF_DEACTIVATED','STAFF_PERMANENTLY_DELETED')
        ORDER BY al.created_at DESC LIMIT 25`,
+      [orgId, orgId]
+    );
+    const activeSessions = await safeScalar(
+      `SELECT COUNT(*) AS total FROM user_sessions us INNER JOIN users u ON u.id = us.user_id
+       WHERE u.organization_id = ? AND us.is_active = 1 AND us.expires_at > NOW()`,
       [orgId]
     );
     return successResponse(res, {
       data: {
-        metrics: { failedLogins24h: failed24h, accessDenied24h, lockedUsers },
+        metrics: { failedLogins24h: failed24h, accessDenied24h, lockedUsers, activeSessions },
         loginHistory,
         securityAlerts: recentDenied,
       },
@@ -385,75 +386,52 @@ router.get('/backups', async (req, res, next) => {
   try {
     await ensureGovernanceTables();
     const rows = await safeQuery(
-      `SELECT b.*, u.email AS created_by_email
-       FROM backup_logs b LEFT JOIN users u ON u.id = b.created_by
-       WHERE b.organization_id = ? ORDER BY b.created_at DESC LIMIT 30`,
+      `SELECT b.* FROM backup_logs b WHERE b.organization_id = ? ORDER BY b.created_at DESC LIMIT 30`,
       [req.user.organizationId]
     );
-    return successResponse(res, { data: rows });
+    const uids = Array.from(new Set(rows.map((r) => r.created_by).filter(Boolean)));
+    const uRows = uids.length > 0
+      ? await safeQuery(`SELECT id, email FROM users WHERE id IN (${uids.map(() => '?').join(',')})`, uids)
+      : [];
+    const emailMap = new Map(uRows.map((u) => [u.id, u.email]));
+    return successResponse(res, {
+      data: rows.map((r) => ({ ...r, created_by_email: emailMap.get(r.created_by) || null })),
+    });
+  } catch (err) { next(err); }
+});
+
+router.get('/backups/runbook', async (req, res, next) => {
+  try {
+    const retentionCount = await backupService.getRetentionPolicy(req.user.organizationId);
+    return successResponse(res, { data: backupService.getRecoveryDocumentation(retentionCount) });
   } catch (err) { next(err); }
 });
 
 router.post('/backups', validate(backupCreateSchema), sanitizeTextFields(['notes']), auditLog('create', 'backup'), async (req, res, next) => {
   try {
-    await ensureGovernanceTables();
-    const orgId = req.user.organizationId;
-    const scope = req.body.scope || 'FULL_ORGANIZATION';
-    const counts = {
-      members: await safeScalar(`SELECT COUNT(*) AS total FROM members WHERE organization_id = ?`, [orgId]),
-      savingsAccounts: await safeScalar(`SELECT COUNT(*) AS total FROM savings_accounts sa JOIN members m ON m.id = sa.member_id WHERE m.organization_id = ?`, [orgId]),
-      loans: await safeScalar(`SELECT COUNT(*) AS total FROM loans l JOIN members m ON m.id = l.member_id WHERE m.organization_id = ?`, [orgId]),
-      journalEntries: await safeScalar(`SELECT COUNT(*) AS total FROM journal_entries WHERE organization_id = ?`, [orgId]),
-      auditLogs: await safeScalar(`SELECT COUNT(*) AS total FROM audit_logs al INNER JOIN users u ON u.id = al.user_id WHERE u.organization_id = ?`, [orgId]),
-    };
-
-    const payload = {
-      generatedAt: new Date().toISOString(),
-      scope,
-      counts,
-      organization: (await safeQuery(`SELECT * FROM organizations WHERE id = ?`, [orgId]))[0] || null,
-      branches: await safeQuery(`SELECT * FROM branches WHERE organization_id = ?`, [orgId]),
-      settings: await safeQuery(`SELECT setting_key, setting_value, data_type FROM organization_settings WHERE organization_id = ?`, [orgId]),
-      usersSummary: await safeQuery(`SELECT id, email, first_name, last_name, role, status, mfa_enabled, last_login_at FROM users WHERE organization_id = ?`, [orgId]),
-      members: scope === 'FINANCIAL_ONLY' ? [] : await safeQuery(`SELECT * FROM members WHERE organization_id = ?`, [orgId]),
-      savingsProducts: await safeQuery(`SELECT * FROM savings_products WHERE organization_id = ?`, [orgId]),
-      savingsAccounts: scope === 'MEMBERS_ONLY' ? [] : await safeQuery(`SELECT sa.* FROM savings_accounts sa JOIN members m ON m.id = sa.member_id WHERE m.organization_id = ?`, [orgId]),
-      loanProducts: await safeQuery(`SELECT * FROM loan_products WHERE organization_id = ?`, [orgId]),
-      loans: scope === 'MEMBERS_ONLY' ? [] : await safeQuery(`SELECT l.* FROM loans l JOIN members m ON m.id = l.member_id WHERE m.organization_id = ?`, [orgId]),
-      chartOfAccounts: scope === 'MEMBERS_ONLY' ? [] : await safeQuery(`SELECT * FROM chart_of_accounts WHERE organization_id = ?`, [orgId]),
-      journalEntries: scope === 'MEMBERS_ONLY' ? [] : await safeQuery(`SELECT * FROM journal_entries WHERE organization_id = ?`, [orgId]),
-    };
-
-    const jsonBuf = Buffer.from(JSON.stringify(payload, null, 2), 'utf8');
-    const gzipped = zlib.gzipSync(jsonBuf);
-    const { encrypted, data: archiveBuf } = encryptBackupBuffer(gzipped);
-    const checksum = crypto.createHash('sha256').update(archiveBuf).digest('hex');
-
-    const id = crypto.randomUUID();
-    const ref = `BKP-${new Date().toISOString().slice(0, 10).replace(/-/g, '')}-${String(crypto.randomInt(1000, 10000))}`;
-    const fileName = `${ref.toLowerCase()}.json.gz${encrypted ? '.enc' : ''}`;
-
-    fs.mkdirSync(BACKUP_ARCHIVE_DIR, { recursive: true });
-    const filePath = resolveContainedPath(BACKUP_ARCHIVE_DIR, fileName);
-    fs.writeFileSync(filePath, archiveBuf);
-
-    const recordMeta = { ...counts, sha256: checksum, encrypted, sizeBytes: archiveBuf.length };
-
-    await sequelize.query(
-      `INSERT INTO backup_logs (id, organization_id, backup_ref, scope, record_counts, status, created_by, file_name, notes, created_at)
-       VALUES (?, ?, ?, ?, ?, 'COMPLETED', ?, ?, ?, NOW())`,
-      {
-        replacements: [
-          id, orgId, ref, scope, JSON.stringify(recordMeta), req.user.id, fileName,
-          req.body.notes || (encrypted ? 'Encrypted compressed archive snapshot' : 'Compressed archive snapshot'),
-        ],
-      }
-    );
-    await writeAudit(req.user.id, 'BACKUP_CREATED', 'backup_logs', id, { backupRef: ref, counts: recordMeta });
-    return createdResponse(res, {
-      message: `Backup archive ${ref} created (${archiveBuf.length} bytes).`,
-      data: { id, backupRef: ref, fileName, scope, recordCounts: recordMeta, encrypted, status: 'COMPLETED' },
+    const created = await backupService.createBackup(req.user.organizationId, {
+      createdBy: req.user.id,
+      scope: req.body.scope || 'FULL_ORGANIZATION',
+      notes: req.body.notes || '',
     });
+    return createdResponse(res, {
+      message: `Backup archive ${created.backupRef} created (${created.recordCounts?.sizeBytes || 0} bytes).`,
+      data: created,
+    });
+  } catch (err) { next(err); }
+});
+
+router.post('/backups/:id/verify', auditLog('verify', 'backup'), async (req, res, next) => {
+  try {
+    const result = await backupService.verifyBackup(req.params.id, req.user.organizationId, req.user.id);
+    return successResponse(res, { message: `Backup archive ${result.backupRef} verified.`, data: result });
+  } catch (err) { next(err); }
+});
+
+router.post('/backups/:id/verify-restore', auditLog('verify_restore', 'backup'), async (req, res, next) => {
+  try {
+    const report = await backupService.verifyIsolatedRestore(req.params.id, req.user.organizationId, req.user.id);
+    return successResponse(res, { message: `Isolated restore drill completed for ${report.backupRef}.`, data: report });
   } catch (err) { next(err); }
 });
 
