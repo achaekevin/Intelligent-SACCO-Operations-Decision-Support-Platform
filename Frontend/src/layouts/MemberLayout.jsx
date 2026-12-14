@@ -50,7 +50,7 @@ const MemberLayout = () => {
 
   return (
     <div className={theme === 'dark' ? 'dark' : ''}>
-      <div className="flex min-h-screen bg-cream dark:bg-ink-900">
+      <div className="flex min-h-dvh bg-cream dark:bg-ink-900">
         {mobileSidebarOpen && (
           <div
             className="fixed inset-0 bg-[#292521]/50 z-30 lg:hidden"
@@ -62,7 +62,7 @@ const MemberLayout = () => {
         {/* Member Portal Sidebar (matches Staff Sidebar shell) */}
         <aside
           className={classNames(
-            'fixed lg:sticky top-0 left-0 h-screen z-40 flex flex-col shrink-0',
+            'fixed lg:sticky top-0 left-0 h-dvh z-40 flex flex-col shrink-0',
             'bg-[#493326] text-[#FAF7F1] border-r border-[#3A271C] transition-all duration-200 ease-out',
             sidebarCollapsed ? 'lg:w-[76px]' : 'lg:w-64',
             'w-64',
@@ -152,7 +152,7 @@ const MemberLayout = () => {
               </button>
               <div className="flex items-center gap-2">
                 <span className="text-sm font-semibold text-[#292521] dark:text-ivory">Member Portal</span>
-                <span className="hidden sm:inline-block px-2 py-0.5 rounded-full text-[11px] font-medium bg-[#FAF7F1] border border-[#E8E1D8] text-[#79563F] dark:bg-ink-700 dark:border-ink-600 dark:text-[#D7BE9D]">
+                <span className="hidden sm:inline-block px-2.5 py-0.5 rounded-full text-xs font-medium bg-[#FAF7F1] border border-[#E8E1D8] text-[#614432] dark:bg-ink-700 dark:border-ink-600 dark:text-[#D7BE9D]">
                   Self-Service
                 </span>
               </div>
@@ -227,12 +227,16 @@ const MemberLayout = () => {
                 {profileOpen && (
                   <div className="absolute right-0 mt-2 w-52 z-50 bg-white dark:bg-ink-800 rounded-xl shadow-card-hover border border-[#E8E1D8] dark:border-ink-700 overflow-hidden py-1" role="menu">
                     <button
+                      type="button"
+                      role="menuitem"
                       onClick={() => { navigate('/portal/profile'); setProfileOpen(false) }}
                       className="w-full flex items-center gap-2 px-4 py-2 text-sm text-[#292521] dark:text-ink-100 hover:bg-[#FAF7F1] dark:hover:bg-ink-700/50"
                     >
                       <User size={16} /> My Profile &amp; 2FA
                     </button>
                     <button
+                      type="button"
+                      role="menuitem"
                       onClick={() => { navigate('/portal/support'); setProfileOpen(false) }}
                       className="w-full flex items-center gap-2 px-4 py-2 text-sm text-[#292521] dark:text-ink-100 hover:bg-[#FAF7F1] dark:hover:bg-ink-700/50"
                     >
@@ -240,6 +244,8 @@ const MemberLayout = () => {
                     </button>
                     <hr className="my-1 border-[#E8E1D8] dark:border-ink-700" />
                     <button
+                      type="button"
+                      role="menuitem"
                       onClick={() => { setProfileOpen(false); handleLogout() }}
                       className="w-full flex items-center gap-2 px-4 py-2 text-sm text-danger hover:bg-danger-light dark:hover:bg-ink-700/50"
                     >

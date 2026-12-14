@@ -64,6 +64,11 @@ html.dark ::-webkit-scrollbar-thumb { @apply bg-ink-600; }
   outline-offset: 2px;
 }
 
+html.dark :focus-visible {
+  outline: 2px solid #D7BE9D;
+  outline-offset: 2px;
+}
+
 /* Skeleton loader shimmer */
 @keyframes shimmer {
   0% { background-position: -400px 0; }
@@ -126,6 +131,9 @@ html.dark .skeleton {
 
 /* Reduced motion */
 @media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto !important;
+  }
   *, *::before, *::after {
     animation-duration: 0.001ms !important;
     animation-iteration-count: 1 !important;
@@ -140,7 +148,26 @@ table {
   font-variant-numeric: tabular-nums;
 }
 
-/* Landing Page Scoped Glassmorphism Surfaces (with solid fallbacks) */
+.font-mono-id {
+  font-family: 'JetBrains Mono', monospace;
+  font-variant-numeric: tabular-nums slashed-zero;
+}
+
+/* Landing Page Scoped Readability & Glassmorphism Surfaces */
+.landing-readable {
+  font-family: 'IBM Plex Sans', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  -webkit-font-smoothing: auto;
+  -moz-osx-font-smoothing: auto;
+  color: #1F1B18;
+  line-height: 1.55;
+}
+.landing-readable h1,
+.landing-readable h2,
+.landing-readable h3,
+.landing-readable h4 {
+  font-family: 'Sora', 'Segoe UI', system-ui, -apple-system, sans-serif;
+}
+
 .landing-glass-nav {
   background-color: #FAF7F1;
 }
@@ -149,57 +176,57 @@ table {
 }
 .landing-glass-ivory {
   background-color: #FFFFFF;
-  border: 1px solid #E8E1D8;
+  border: 1px solid #E2D9CE;
 }
 .landing-glass-stat {
   background-color: #FAF7F1;
-  border: 1px solid #E8E1D8;
+  border: 1px solid #E2D9CE;
 }
 .landing-glass-pill {
   background-color: #FAF7F1;
   border: 1px solid #D7BE9D;
 }
 .landing-glass-champagne {
-  background-color: rgba(58, 39, 28, 0.88);
-  border: 1px solid rgba(215, 190, 157, 0.4);
+  background-color: rgba(58, 39, 28, 0.92);
+  border: 1px solid rgba(215, 190, 157, 0.45);
 }
 
 @supports ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
   .landing-glass-nav-top {
-    background-color: rgba(248, 246, 242, 0.78);
+    background-color: rgba(250, 247, 241, 0.94);
     -webkit-backdrop-filter: blur(14px) saturate(150%);
     backdrop-filter: blur(14px) saturate(150%);
   }
   .landing-glass-nav {
-    background-color: rgba(250, 247, 241, 0.72);
+    background-color: rgba(250, 247, 241, 0.96);
     -webkit-backdrop-filter: blur(16px) saturate(160%);
     backdrop-filter: blur(16px) saturate(160%);
-    box-shadow: 0 8px 24px -12px rgba(41, 37, 33, 0.16), inset 0 -1px 0 rgba(215, 190, 157, 0.4);
+    box-shadow: 0 8px 24px -12px rgba(41, 37, 33, 0.16), inset 0 -1px 0 rgba(215, 190, 157, 0.5);
   }
   .landing-glass-ivory {
-    background-color: rgba(255, 255, 255, 0.66);
-    border-color: rgba(255, 255, 255, 0.74);
-    -webkit-backdrop-filter: blur(14px) saturate(150%);
-    backdrop-filter: blur(14px) saturate(150%);
-    box-shadow: 0 12px 30px -10px rgba(73, 51, 38, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.88);
+    background-color: rgba(255, 255, 255, 0.9);
+    border-color: rgba(215, 190, 157, 0.65);
+    -webkit-backdrop-filter: blur(14px) saturate(140%);
+    backdrop-filter: blur(14px) saturate(140%);
+    box-shadow: 0 12px 30px -10px rgba(73, 51, 38, 0.08), inset 0 1px 0 rgba(255, 255, 255, 0.92);
   }
   .landing-glass-stat {
-    background-color: rgba(255, 255, 255, 0.62);
-    border-color: rgba(255, 255, 255, 0.72);
-    -webkit-backdrop-filter: blur(14px) saturate(155%);
-    backdrop-filter: blur(14px) saturate(155%);
-    box-shadow: 0 10px 26px -8px rgba(73, 51, 38, 0.09), inset 0 1px 0 rgba(255, 255, 255, 0.86);
+    background-color: rgba(255, 255, 255, 0.9);
+    border-color: rgba(215, 190, 157, 0.65);
+    -webkit-backdrop-filter: blur(14px) saturate(145%);
+    backdrop-filter: blur(14px) saturate(145%);
+    box-shadow: 0 10px 26px -8px rgba(73, 51, 38, 0.09), inset 0 1px 0 rgba(255, 255, 255, 0.92);
   }
   .landing-glass-pill {
-    background-color: rgba(250, 247, 241, 0.74);
-    border-color: rgba(255, 255, 255, 0.78);
-    -webkit-backdrop-filter: blur(12px) saturate(160%);
-    backdrop-filter: blur(12px) saturate(160%);
-    box-shadow: 0 4px 14px rgba(25, 18, 14, 0.14), inset 0 1px 0 rgba(255, 255, 255, 0.85);
+    background-color: rgba(250, 247, 241, 0.94);
+    border-color: rgba(215, 190, 157, 0.8);
+    -webkit-backdrop-filter: blur(12px) saturate(150%);
+    backdrop-filter: blur(12px) saturate(150%);
+    box-shadow: 0 4px 14px rgba(25, 18, 14, 0.12), inset 0 1px 0 rgba(255, 255, 255, 0.9);
   }
   .landing-glass-champagne {
-    background-color: rgba(41, 37, 33, 0.44);
-    border-color: rgba(215, 190, 157, 0.36);
+    background-color: rgba(41, 37, 33, 0.52);
+    border-color: rgba(215, 190, 157, 0.42);
     -webkit-backdrop-filter: blur(14px) saturate(150%);
     backdrop-filter: blur(14px) saturate(150%);
     box-shadow: 0 10px 24px -8px rgba(25, 18, 14, 0.35), inset 0 1px 0 rgba(255, 255, 255, 0.16);

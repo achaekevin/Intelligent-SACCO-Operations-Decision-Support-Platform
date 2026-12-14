@@ -24,7 +24,7 @@ const AuthLayout = () => {
   if (isFullScreenPage) {
     return (
       <div className={theme === 'dark' ? 'dark' : ''}>
-        <div className="min-h-screen flex flex-col">
+        <div className="min-h-dvh flex flex-col">
           <div className="flex-1">
             <ErrorBoundary scope="route" resetKey={location.pathname}>
               <Outlet />
@@ -38,7 +38,7 @@ const AuthLayout = () => {
   // Traditional split layout for password recovery / reset pages
   return (
     <div className={theme === 'dark' ? 'dark' : ''}>
-      <div className="min-h-screen grid lg:grid-cols-2 bg-[#F8F6F2] dark:bg-ink-900">
+      <div className="min-h-dvh grid lg:grid-cols-2 bg-[#F8F6F2] dark:bg-ink-900">
         <div className="hidden lg:flex flex-col justify-between bg-[#493326] text-[#FAF7F1] p-10">
           <div className="flex items-center gap-2.5">
             <div className="w-10 h-10 rounded-lg bg-[#FAF7F1] flex items-center justify-center">
@@ -71,7 +71,7 @@ const AuthLayout = () => {
           </div>
         </div>
 
-        <div className="flex flex-col min-h-screen lg:min-h-0">
+        <div className="flex flex-col min-h-dvh lg:min-h-0">
           <div className="flex-1 flex items-center justify-center p-6 sm:p-10">
             <div className="w-full max-w-sm">
               <ErrorBoundary scope="route" resetKey={location.pathname}>

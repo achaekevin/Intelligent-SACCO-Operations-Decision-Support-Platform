@@ -1,6 +1,7 @@
 import { useEffect } from 'react'
 import { Routes, Route, useNavigate } from 'react-router-dom'
-import { useSelector } from 'react-redux'
+import { useSelector, useDispatch } from 'react-redux'
+import { MotionConfig } from 'framer-motion'
 import { ToastContainer } from 'react-toastify'
 import 'react-toastify/dist/ReactToastify.css'
 import ProtectedRoute from './routes/ProtectedRoute'
@@ -8,6 +9,7 @@ import { ROLES, ROUTE_ACCESS } from './constants/roles'
 import NetworkStatusBanner from './components/errors/NetworkStatusBanner'
 import StatusErrorPage from './pages/errors/StatusErrorPage'
 import { installGlobalAxiosInterceptors, setAppNavigator } from './services/api'
+import { logout } from './redux/slices/authSlice'
 
 // Layouts
 import AuthLayout from './layouts/AuthLayout'
@@ -132,6 +134,7 @@ import AnalyticsCenterPage from './pages/enterprise/AnalyticsCenterPage'
 
 function App() {
   const navigate = useNavigate()
+  const dispatch = useDispatch()
   const { theme } = useSelector((s) => s.ui || {})
 
   useEffect(() => {
@@ -140,8 +143,19 @@ function App() {
     return () => setAppNavigator(null)
   }, [navigate])
 
+  useEffect(() => {
+    const syncLogoutAcrossTabs = (event) => {
+      if (event.key === 'accessToken' && !event.newValue) {
+        dispatch(logout())
+        navigate('/login', { replace: true })
+      }
+    }
+    window.addEventListener('storage', syncLogoutAcrossTabs)
+    return () => window.removeEventListener('storage', syncLogoutAcrossTabs)
+  }, [dispatch, navigate])
+
   return (
-    <>
+    <MotionConfig reducedMotion="user">
       <Routes>
       {/* Auth */}
       <Route element={<AuthLayout />}>
@@ -181,6 +195,7 @@ function App() {
         <Route path="/members/register" element={<ProtectedRoute allowedRoles={ROUTE_ACCESS.members}><RegisterMember /></ProtectedRoute>} />
         <Route path="/members/:id" element={<ProtectedRoute allowedRoles={ROUTE_ACCESS.members}><ViewMember /></ProtectedRoute>} />
         <Route path="/members/:id/edit" element={<ProtectedRoute allowedRoles={ROUTE_ACCESS.members}><EditMember /></ProtectedRoute>} />
+        <Route path="/members/:id/statement" element={<ProtectedRoute allowedRoles={ROUTE_ACCESS.members}><MemberStatements /></ProtectedRoute>} />
 
         <Route path="/branches" element={<ProtectedRoute allowedRoles={ROUTE_ACCESS.branches}><BranchList /></ProtectedRoute>} />
         <Route path="/branches/create" element={<ProtectedRoute allowedRoles={ROUTE_ACCESS.branches}><CreateBranch /></ProtectedRoute>} />
@@ -282,7 +297,7 @@ function App() {
     </Routes>
     <NetworkStatusBanner />
     <ToastContainer position="top-right" autoClose={3500} theme={theme || 'light'} />
-    </>
+    </MotionConfig>
   )
 }
 
