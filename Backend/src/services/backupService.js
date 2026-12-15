@@ -138,7 +138,7 @@ class BackupService {
         chartOfAccounts: includeFinancial ? await safeQuery(`SELECT * FROM chart_of_accounts WHERE organization_id = ?`, [organizationId]) : [],
         journalEntries: includeFinancial ? await safeQuery(`SELECT * FROM journal_entries WHERE organization_id = ?`, [organizationId]) : [],
         journalEntryLines: includeFinancial ? await safeQuery(`SELECT jel.* FROM journal_entry_lines jel JOIN journal_entries je ON je.id = jel.journal_entry_id WHERE je.organization_id = ?`, [organizationId]) : [],
-        generalLedger: includeFinancial ? await safeQuery(`SELECT * FROM general_ledger WHERE organization_id = ?`, [organizationId]) : [],
+        generalLedger: includeFinancial ? await safeQuery(`SELECT gl.* FROM general_ledger gl JOIN journal_entries je ON je.id = gl.journal_entry_id WHERE je.organization_id = ?`, [organizationId]) : [],
         reconciliations: includeFinancial ? await safeQuery(`SELECT * FROM reconciliations WHERE organization_id = ?`, [organizationId]) : [],
         financialPeriods: includeFinancial ? await safeQuery(`SELECT * FROM financial_periods WHERE organization_id = ?`, [organizationId]) : [],
       };
@@ -284,8 +284,8 @@ class BackupService {
 
     const jeTotals = (payload.journalEntryLines || []).reduce(
       (acc, l) => ({
-        debit: acc.debit + parseFloat(l.debit_amount || 0),
-        credit: acc.credit + parseFloat(l.credit_amount || 0),
+        debit: acc.debit + parseFloat(l.debit ?? l.debit_amount ?? 0),
+        credit: acc.credit + parseFloat(l.credit ?? l.credit_amount ?? 0),
       }),
       { debit: 0, credit: 0 }
     );
