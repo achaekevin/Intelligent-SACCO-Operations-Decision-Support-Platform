@@ -124,13 +124,13 @@ const PublicProductEstimatorSection = ({
   const fees = catalog.fees || EMPTY_PUBLIC_PRODUCTS.fees;
 
   const [selectedLoanId, setSelectedLoanId] = useState('');
-  const [amountInput, setAmountInput] = useState('150000');
+  const [amountInput, setAmountInput] = useState('');
   const [termInput, setTermInput] = useState('12');
 
   const [selectedSavingsId, setSelectedSavingsId] = useState('');
-  const [monthlyContribution, setMonthlyContribution] = useState('5000');
-  const [openingBalance, setOpeningBalance] = useState('10000');
-  const [savingsMonths, setSavingsMonths] = useState('24');
+  const [monthlyContribution, setMonthlyContribution] = useState('');
+  const [openingBalance, setOpeningBalance] = useState('');
+  const [savingsMonths, setSavingsMonths] = useState('12');
 
   const selectedLoan = useMemo(() => {
     return loanProducts.find((p) => p.id === selectedLoanId) || loanProducts[0];
@@ -142,11 +142,13 @@ const PublicProductEstimatorSection = ({
 
   const handleSelectLoanProduct = (product) => {
     setSelectedLoanId(product.id);
-    const minAmt = Number(product.minAmount || 5000);
-    const maxAmt = Number(product.maxAmount || 2000000);
-    const currentAmt = Number(amountInput) || 150000;
-    if (currentAmt < minAmt) setAmountInput(String(minAmt));
-    else if (currentAmt > maxAmt) setAmountInput(String(maxAmt));
+    if (amountInput !== '') {
+      const minAmt = Number(product.minAmount || 5000);
+      const maxAmt = Number(product.maxAmount || 2000000);
+      const currentAmt = Number(amountInput) || minAmt;
+      if (currentAmt < minAmt) setAmountInput(String(minAmt));
+      else if (currentAmt > maxAmt) setAmountInput(String(maxAmt));
+    }
 
     const minTerm = Number(product.minTermMonths || 1);
     const maxTerm = Number(product.maxTermMonths || 48);
@@ -160,7 +162,12 @@ const PublicProductEstimatorSection = ({
   const minLoanTerm = Number(selectedLoan?.minTermMonths || 1);
   const maxLoanTerm = Number(selectedLoan?.maxTermMonths || 60);
 
-  const clampedAmount = Math.min(maxLoanAmount, Math.max(minLoanAmount, Number(amountInput) || minLoanAmount));
+  const parsedAmount = Number(amountInput);
+  const hasAmountInput = amountInput !== '' && Number.isFinite(parsedAmount) && parsedAmount > 0;
+  const clampedAmount = hasAmountInput
+    ? Math.min(maxLoanAmount, Math.max(minLoanAmount, parsedAmount))
+    : 0;
+  const sliderAmount = hasAmountInput ? clampedAmount : minLoanAmount;
   const clampedTerm = Math.min(maxLoanTerm, Math.max(minLoanTerm, Math.round(Number(termInput) || minLoanTerm)));
 
   const quote = useMemo(() => {
@@ -372,7 +379,7 @@ const PublicProductEstimatorSection = ({
                       min={minLoanAmount}
                       max={maxLoanAmount}
                       step={maxLoanAmount >= 100000 ? 5000 : 1000}
-                      value={clampedAmount}
+                      value={sliderAmount}
                       onChange={(e) => setAmountInput(e.target.value)}
                       className="sm:col-span-7 accent-[#493326] cursor-pointer"
                     />
@@ -383,8 +390,11 @@ const PublicProductEstimatorSection = ({
                         min={minLoanAmount}
                         max={maxLoanAmount}
                         value={amountInput}
+                        placeholder="Enter amount (KES)"
                         onChange={(e) => setAmountInput(e.target.value)}
-                        onBlur={() => setAmountInput(String(clampedAmount))}
+                        onBlur={() => {
+                          if (amountInput !== '') setAmountInput(String(clampedAmount));
+                        }}
                         className="w-full rounded-md border border-[#D7BE9D] bg-white px-3 py-2 text-sm font-bold tabular-nums text-[#1F1B18] focus:outline-none focus:ring-2 focus:ring-[#614432]"
                       />
                     </div>
@@ -585,6 +595,7 @@ const PublicProductEstimatorSection = ({
                     min={0}
                     max={5000000}
                     value={monthlyContribution}
+                    placeholder="0"
                     onChange={(e) => setMonthlyContribution(e.target.value)}
                     className="w-full rounded-md border border-[#D7BE9D] bg-white px-3.5 py-2.5 text-sm font-bold tabular-nums text-[#1F1B18] focus:outline-none focus:ring-2 focus:ring-[#614432]"
                   />
@@ -619,6 +630,7 @@ const PublicProductEstimatorSection = ({
                     min={0}
                     max={50000000}
                     value={openingBalance}
+                    placeholder="0"
                     onChange={(e) => setOpeningBalance(e.target.value)}
                     className="w-full rounded-md border border-[#D7BE9D] bg-white px-3.5 py-2.5 text-sm font-bold tabular-nums text-[#1F1B18] focus:outline-none focus:ring-2 focus:ring-[#614432]"
                   />

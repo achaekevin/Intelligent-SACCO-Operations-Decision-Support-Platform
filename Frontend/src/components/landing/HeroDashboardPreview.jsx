@@ -50,6 +50,9 @@ const HeroDashboardPreview = ({ compact = false, externalData = null }) => {
   }, [externalData]);
 
   const { organizationName, stats, monthlySeries, branches, recentActivity } = liveData;
+  const hasMonthlySeriesActivity = monthlySeries.some(
+    (item) => Number(item.savings || 0) > 0 || Number(item.loans || 0) > 0
+  );
   const maxSeriesVal = Math.max(
     1,
     ...monthlySeries.flatMap((m) => [Number(m.savings) || 0, Number(m.loans) || 0])
@@ -176,7 +179,7 @@ const HeroDashboardPreview = ({ compact = false, externalData = null }) => {
                   </div>
 
                   <div className="bg-[#FAF7F1] border border-[#E8E1D8] rounded-md p-3.5">
-                    {monthlySeries.length === 0 ? (
+                    {!hasMonthlySeriesActivity ? (
                       <p className="text-xs text-[#4B433C] py-8 text-center">
                         No monthly trend records posted yet.
                       </p>

@@ -11,7 +11,7 @@ const StatisticsSection = ({
       value: statsLoading ? '—' : formatCompactKES(liveStats.totalSavings),
       detail: statsLoading
         ? 'Syncing ledgers...'
-        : `${liveStats.totalMembers} registered member${liveStats.totalMembers === 1 ? '' : 's'}`,
+        : `${liveStats.totalMembers} registered member${liveStats.totalMembers === 1 ? '' : 's'} · ${formatCompactKES(liveStats.totalShareCapital)} shares`,
     },
     {
       label: 'Active Loan Portfolio',

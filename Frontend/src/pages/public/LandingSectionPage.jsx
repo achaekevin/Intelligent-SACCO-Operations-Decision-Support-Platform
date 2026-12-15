@@ -13,7 +13,7 @@ import HeroDashboardPreview from '../../components/landing/HeroDashboardPreview'
 import InclusionBranchesSection from '../../components/landing/InclusionBranchesSection';
 import SaccoFaqsSection from '../../components/landing/SaccoFaqsSection';
 import AboutGovernanceSection from '../../components/landing/AboutGovernanceSection';
-import { EMPTY_PUBLIC_DATA, fetchPublicLandingStats } from '../../components/landing/publicStats';
+import { EMPTY_PUBLIC_DATA, EMPTY_PUBLIC_PRODUCTS, fetchPublicLandingStats, fetchPublicProducts } from '../../components/landing/publicStats';
 import { usePublicPageMetadata } from '../../utils/documentMeta';
 
 const SECTION_META = {
@@ -66,6 +66,7 @@ const SECTION_META = {
 
 const LandingSectionPage = ({ section }) => {
   const [publicStats, setPublicStats] = useState(EMPTY_PUBLIC_DATA);
+  const [publicProducts, setPublicProducts] = useState(EMPTY_PUBLIC_PRODUCTS);
   const [statsLoading, setStatsLoading] = useState(true);
   const meta = SECTION_META[section] || {
     title: 'SACCO Overview',
@@ -86,8 +87,12 @@ const LandingSectionPage = ({ section }) => {
     let mounted = true;
     const loadStats = async () => {
       try {
-        const data = await fetchPublicLandingStats();
-        if (mounted && data) setPublicStats(data);
+        const [statsRes, productsRes] = await Promise.all([
+          fetchPublicLandingStats().catch(() => null),
+          fetchPublicProducts().catch(() => null),
+        ]);
+        if (mounted && statsRes) setPublicStats(statsRes);
+        if (mounted && productsRes) setPublicProducts(productsRes);
       } catch {
         // Retain safe zero defaults when public telemetry is unreachable
       } finally {
@@ -123,6 +128,7 @@ const LandingSectionPage = ({ section }) => {
           <LoanRequirementsSection
             activeLoanProducts={liveStats.activeLoanProducts}
             statsLoading={statsLoading}
+            externalProducts={publicProducts}
           />
         );
       case 'statistics':
@@ -160,6 +166,7 @@ const LandingSectionPage = ({ section }) => {
             branches={publicStats.branches}
             statsLoading={statsLoading}
             organizationName={publicStats.organizationName}
+            organization={publicProducts.organization}
           />
         );
       case 'faqs':

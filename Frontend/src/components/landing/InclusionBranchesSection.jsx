@@ -37,7 +37,19 @@ const InclusionBranchesSection = ({
   branches = [],
   statsLoading = false,
   organizationName = 'Imara SACCO',
+  organization = null,
 }) => {
+  const contactPhone = organization?.phone || '+254 700 412 890';
+  const contactEmail = organization?.email || 'hello@imarasacco.co.ke';
+  const resolvedChannels = ACCESS_CHANNELS.map((ch) =>
+    ch.title === 'Enquiries & Complaints Desk'
+      ? {
+          ...ch,
+          description: `Have a delayed application or service issue? Contact our support desk on ${contactPhone}, email ${contactEmail}, or log a ticket in Member Support.`,
+        }
+      : ch
+  );
+
   return (
     <section
       id="support"
@@ -62,7 +74,7 @@ const InclusionBranchesSection = ({
           </div>
 
           <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            {ACCESS_CHANNELS.map((channel) => {
+            {resolvedChannels.map((channel) => {
               const Icon = channel.icon;
               return (
                 <div

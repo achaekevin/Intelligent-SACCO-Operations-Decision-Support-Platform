@@ -20,7 +20,7 @@ import MemberLifecycleStrip from '../../components/landing/MemberLifecycleStrip'
 import PublicProductEstimatorSection from '../../components/landing/PublicProductEstimatorSection';
 import HeroDashboardPreview from '../../components/landing/HeroDashboardPreview';
 import SaccoChannelsOverviewSection from '../../components/landing/SaccoChannelsOverviewSection';
-import { EMPTY_PUBLIC_DATA, fetchPublicLandingStats } from '../../components/landing/publicStats';
+import { EMPTY_PUBLIC_DATA, EMPTY_PUBLIC_PRODUCTS, fetchPublicLandingStats, fetchPublicProducts } from '../../components/landing/publicStats';
 import { usePublicPageMetadata } from '../../utils/documentMeta';
 
 const HERO_SLIDES = [
@@ -180,6 +180,7 @@ const LandingPage = () => {
   const [heroSlideIdx, setHeroSlideIdx] = useState(0);
   const [isHeroPaused, setIsHeroPaused] = useState(false);
   const [publicStats, setPublicStats] = useState(EMPTY_PUBLIC_DATA);
+  const [publicProducts, setPublicProducts] = useState(EMPTY_PUBLIC_PRODUCTS);
   const [statsLoading, setStatsLoading] = useState(true);
 
   useEffect(() => {
@@ -198,8 +199,12 @@ const LandingPage = () => {
     let mounted = true;
     const loadStats = async () => {
       try {
-        const data = await fetchPublicLandingStats();
-        if (mounted && data) setPublicStats(data);
+        const [statsRes, productsRes] = await Promise.all([
+          fetchPublicLandingStats().catch(() => null),
+          fetchPublicProducts().catch(() => null),
+        ]);
+        if (mounted && statsRes) setPublicStats(statsRes);
+        if (mounted && productsRes) setPublicProducts(productsRes);
       } catch {
         // Retain safe zero defaults when backend telemetry is unavailable
       } finally {
@@ -299,7 +304,10 @@ const LandingPage = () => {
 
           <MemberLifecycleStrip />
 
-          <PublicProductEstimatorSection />
+          <PublicProductEstimatorSection
+            externalProducts={publicProducts}
+            productsLoading={statsLoading}
+          />
 
           <section
             aria-label="Explore SACCO sections"
@@ -385,7 +393,7 @@ const LandingPage = () => {
             </div>
           </section>
 
-          <SaccoChannelsOverviewSection />
+          <SaccoChannelsOverviewSection organization={publicProducts.organization} />
         </main>
 
       <LandingFooter />
