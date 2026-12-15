@@ -3,7 +3,7 @@ import { classNames } from '../../utils/format'
 const VARIANT_STYLES = {
   success: 'bg-success-light text-success dark:bg-[#1E4631] dark:text-[#A7F3D0]',
   danger: 'bg-danger-light text-danger dark:bg-[#5E1A14] dark:text-[#FECACA]',
-  warning: 'bg-warning-light text-warning dark:bg-[#4E3410] dark:text-[#FDE68A]',
+  warning: 'bg-warning-light text-[#8A5600] dark:bg-[#4E3410] dark:text-[#FDE68A]',
   info: 'bg-info-light text-info dark:bg-[#243442] dark:text-[#BFDBFE]',
   neutral: 'bg-ink-100 text-ink-600 dark:bg-ink-700 dark:text-ink-200',
 }

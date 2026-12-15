@@ -53,9 +53,9 @@ const SECTION_META = {
     description: 'Locate active SACCO branches, desk services, and digital support channels.',
   },
   faqs: {
-    title: 'Kenyan SACCO FAQs',
+    title: 'Imara SACCO FAQs',
     group: 'Member Care',
-    description: 'Answers to common questions about SACCO membership, share capital, dividends, and loans in Kenya.',
+    description: 'Answers to common questions about Imara SACCO membership, share capital, dividends, and loans.',
   },
   about: {
     title: 'Institutional Governance & About',

@@ -72,7 +72,7 @@ const DataTable = ({ columns, data, loading, title = 'records', pageSize = 8, ex
             onChange={(e) => { setSearch(e.target.value); setPage(1) }}
             placeholder={`Search ${title}...`}
             aria-label={`Search ${title}`}
-            className="bg-transparent text-sm outline-none w-full placeholder:text-[#746C64] dark:placeholder:text-ink-300 text-[#292521] dark:text-ink-100"
+            className="bg-transparent text-sm font-medium outline-none w-full placeholder:text-[#5A524B] dark:placeholder:text-ink-300 text-[#1F1B18] dark:text-ink-100"
           />
         </div>
         {exportable && (
@@ -102,7 +102,7 @@ const DataTable = ({ columns, data, loading, title = 'records', pageSize = 8, ex
                         key={col.key}
                         aria-sort={col.sortable !== false && isSorted ? (sortDir === 'asc' ? 'ascending' : 'descending') : undefined}
                         className={classNames(
-                          'px-4 py-3 font-semibold text-[#5A524B] dark:text-ink-300 text-xs uppercase tracking-wide whitespace-nowrap',
+                          'px-4 py-3 font-bold text-[#4B433C] dark:text-ink-200 text-xs uppercase tracking-wide whitespace-nowrap',
                           col.align === 'right' && 'text-right'
                         )}
                       >
@@ -129,7 +129,7 @@ const DataTable = ({ columns, data, loading, title = 'records', pageSize = 8, ex
                       <td
                         key={col.key}
                         className={classNames(
-                          'px-4 py-3 text-[#292521] dark:text-ink-100 whitespace-nowrap',
+                          'px-4 py-3 text-[14px] text-[#1F1B18] dark:text-ink-100 whitespace-nowrap',
                           col.align === 'right' && 'text-right'
                         )}
                       >
@@ -143,7 +143,7 @@ const DataTable = ({ columns, data, loading, title = 'records', pageSize = 8, ex
           </div>
 
           <div className="flex flex-wrap items-center justify-between gap-2 px-4 py-3 border-t border-[#E8E1D8] dark:border-ink-700">
-            <p className="text-xs text-[#5A524B] dark:text-ink-300 tabular-nums">
+            <p className="text-xs font-medium text-[#4B433C] dark:text-ink-200 tabular-nums">
               Showing {(page - 1) * pageSize + 1}–{Math.min(page * pageSize, sorted.length)} of {sorted.length}
             </p>
             <div className="flex items-center gap-1">
@@ -156,7 +156,7 @@ const DataTable = ({ columns, data, loading, title = 'records', pageSize = 8, ex
               >
                 <ChevronLeft size={14} />
               </button>
-              <span className="text-xs text-[#5A524B] dark:text-ink-300 px-2 tabular-nums">{page} / {totalPages}</span>
+              <span className="text-xs font-semibold text-[#4B433C] dark:text-ink-200 px-2 tabular-nums">{page} / {totalPages}</span>
               <button
                 type="button"
                 disabled={page === totalPages}

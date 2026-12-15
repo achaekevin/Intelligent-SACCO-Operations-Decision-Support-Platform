@@ -47,8 +47,8 @@ const StatCard = ({ label, value, icon: Icon, trend, trendValue, accent = 'bronz
     >
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
-          <p className="text-xs font-medium text-[#5A524B] dark:text-ink-300 uppercase tracking-wide">{label}</p>
-          <p className="text-2xl font-display font-bold text-[#292521] dark:text-ivory mt-2 tabular-nums">{value}</p>
+          <p className="text-xs font-semibold text-[#4B433C] dark:text-ink-200 uppercase tracking-wide">{label}</p>
+          <p className="text-2xl font-display font-bold text-[#1F1B18] dark:text-ivory mt-2 tabular-nums">{value}</p>
         </div>
         {Icon && (
           <div className={classNames('w-11 h-11 rounded-xl flex items-center justify-center shrink-0', accents[accent] || accents.bronze)}>
@@ -60,7 +60,7 @@ const StatCard = ({ label, value, icon: Icon, trend, trendValue, accent = 'bronz
         <div className="flex items-center gap-1 mt-3">
           {isUp ? <ArrowUpRight size={14} className="text-success" /> : <ArrowDownRight size={14} className="text-danger" />}
           <span className={classNames('text-xs font-semibold tabular-nums', isUp ? 'text-success' : 'text-danger')}>{trendValue}</span>
-          <span className="text-xs text-[#5A524B] dark:text-ink-300">vs last month</span>
+          <span className="text-xs font-medium text-[#4B433C] dark:text-ink-200">vs last month</span>
         </div>
       )}
     </div>

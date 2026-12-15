@@ -124,7 +124,7 @@ const SaccoFaqsSection = () => {
                 Frequently Asked Questions
               </span>
               <h2 className="font-display text-2xl sm:text-3xl font-bold tracking-tight text-[#1F1B18] mt-2">
-                Answers on Kenyan SACCO membership, savings, loans, and dividends
+                Answers on Imara SACCO membership, savings, loans, and dividends
               </h2>
               <p className="text-[15px] text-[#4B433C] mt-3 leading-relaxed">
                 Browse clear guidance modeled on SASRA-aligned cooperative practices and how Imara

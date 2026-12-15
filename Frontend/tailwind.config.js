@@ -5,9 +5,9 @@ export default {
   theme: {
     extend: {
       fontFamily: {
-        display: ['Sora', 'system-ui', 'sans-serif'],
-        body: ['IBM Plex Sans', 'system-ui', 'sans-serif'],
-        mono: ['JetBrains Mono', 'monospace'],
+        display: ["'Plus Jakarta Sans'", "'Inter'", "'Segoe UI'", 'system-ui', 'sans-serif'],
+        body: ["'Inter'", "'Segoe UI'", 'system-ui', '-apple-system', 'sans-serif'],
+        mono: ["'JetBrains Mono'", 'Consolas', 'monospace'],
       },
       colors: {
         bronze: {

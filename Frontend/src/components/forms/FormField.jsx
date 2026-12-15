@@ -26,14 +26,14 @@ export const FormField = ({ label, htmlFor, error, hint, children, required }) =
       {label && (
         <label
           htmlFor={resolvedId}
-          className="block text-sm font-medium text-[#292521] dark:text-ink-200 mb-1.5"
+          className="block text-sm font-semibold text-[#1F1B18] dark:text-ink-100 mb-1.5"
         >
           {label} {required && <span className="text-danger">*</span>}
         </label>
       )}
       {renderedChild}
       {hint && !error && (
-        <p className="text-xs text-[#5A524B] dark:text-ink-300 mt-1">{hint}</p>
+        <p className="text-xs font-medium text-[#4B433C] dark:text-ink-200 mt-1">{hint}</p>
       )}
       {error && (
         <p id={errorId} role="alert" className="text-xs text-danger mt-1">
@@ -45,7 +45,7 @@ export const FormField = ({ label, htmlFor, error, hint, children, required }) =
 }
 
 const baseInputClass =
-  'w-full px-3.5 py-2.5 rounded-lg border bg-white dark:bg-ink-800 text-sm text-[#292521] dark:text-ink-100 placeholder:text-[#746C64] dark:placeholder:text-ink-300 outline-none transition-colors duration-200 hover:border-[#D7BE9D] dark:hover:border-ink-500 focus:border-[#79563F] focus:ring-2 focus:ring-[#D7BE9D]/40 dark:focus:ring-bronze-800'
+  'w-full px-3.5 py-2.5 rounded-lg border bg-white dark:bg-ink-800 text-[15px] text-[#1F1B18] dark:text-ink-100 placeholder:text-[#5A524B] dark:placeholder:text-ink-300 outline-none transition-colors duration-200 hover:border-[#D7BE9D] dark:hover:border-ink-500 focus:border-[#79563F] focus:ring-2 focus:ring-[#D7BE9D]/40 dark:focus:ring-bronze-800'
 
 export const TextInput = ({ register, name, error, className = '', ...rest }) => (
   <input

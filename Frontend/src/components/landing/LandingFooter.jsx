@@ -90,7 +90,7 @@ const LandingFooter = () => {
                 </li>
                 <li>
                   <Link to="/faqs" onClick={scrollToTop} className="text-[#FAF7F1] hover:text-[#F3E5D0] transition-colors">
-                    SACCO FAQs
+                    Imara SACCO FAQs
                   </Link>
                 </li>
               </ul>

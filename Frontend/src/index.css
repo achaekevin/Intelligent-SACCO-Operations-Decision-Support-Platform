@@ -10,8 +10,8 @@
   --color-ivory: #FAF7F1;
   --color-bg-main: #F8F6F2;
   --color-surface-white: #FFFFFF;
-  --color-text-primary: #292521;
-  --color-text-secondary: #746C64;
+  --color-text-primary: #1F1B18;
+  --color-text-secondary: #4B433C;
   --color-border: #E8E1D8;
   --color-bg-muted: #F1ECE4;
   --color-success: #287A52;
@@ -36,11 +36,31 @@ html, body, #root {
 body {
   background-color: var(--color-bg-main);
   color: var(--color-text-primary);
-  @apply font-body antialiased;
+  font-size: 15px;
+  line-height: 1.55;
+  -webkit-font-smoothing: auto;
+  -moz-osx-font-smoothing: auto;
+  text-rendering: optimizeLegibility;
+  @apply font-body;
 }
 
 html.dark body {
+  color: #FAF7F1;
   @apply bg-ink-900 text-ivory;
+}
+
+html:not(.dark) .text-ink-400 {
+  color: #524A43;
+}
+
+html:not(.dark) .text-ink-500 {
+  color: #463F39;
+}
+
+html:not(.dark) input,
+html:not(.dark) select,
+html:not(.dark) textarea {
+  color: #1F1B18;
 }
 
 h1, h2, h3, h4, h5, h6 {
@@ -155,7 +175,7 @@ table {
 
 /* Landing Page Scoped Readability & Glassmorphism Surfaces */
 .landing-readable {
-  font-family: 'IBM Plex Sans', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  font-family: 'Inter', 'Segoe UI', system-ui, -apple-system, sans-serif;
   -webkit-font-smoothing: auto;
   -moz-osx-font-smoothing: auto;
   color: #1F1B18;
@@ -165,7 +185,7 @@ table {
 .landing-readable h2,
 .landing-readable h3,
 .landing-readable h4 {
-  font-family: 'Sora', 'Segoe UI', system-ui, -apple-system, sans-serif;
+  font-family: 'Plus Jakarta Sans', 'Inter', 'Segoe UI', system-ui, sans-serif;
 }
 
 .landing-glass-nav {

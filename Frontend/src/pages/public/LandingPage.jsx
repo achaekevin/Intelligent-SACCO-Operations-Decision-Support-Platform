@@ -126,7 +126,7 @@ const DIRECTORY_CARDS = [
     path: '/faqs',
     bar: 'Top Header',
     icon: HelpCircle,
-    title: 'Kenyan SACCO FAQs',
+    title: 'Imara SACCO FAQs',
     description:
       'Read categorized answers on eligibility, BOSA vs Share Capital, guarantors, and annual dividends.',
   },
@@ -323,7 +323,7 @@ const LandingPage = () => {
                 </h2>
                 <p className="text-base text-[#4B433C] mt-3 leading-relaxed">
                   Select a card below or use either navigation bar above to review investments, member
-                  benefits, loan rules, branch support, or Kenyan SACCO FAQs without page clutter.
+                  benefits, loan rules, branch support, or Imara SACCO FAQs without page clutter.
                 </p>
               </div>
 

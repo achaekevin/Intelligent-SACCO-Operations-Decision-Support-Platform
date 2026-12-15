@@ -9,12 +9,12 @@ const Card = ({ title, subtitle, action, children, className = '' }) => {
         <div className="flex flex-wrap items-start justify-between gap-2 mb-4">
           <div className="min-w-0">
             {title && (
-              <h3 className="font-display text-sm font-semibold text-[#493326] dark:text-[#D7BE9D]">
+              <h3 className="font-display text-base font-semibold text-[#3A271C] dark:text-[#D7BE9D]">
                 {title}
               </h3>
             )}
             {subtitle && (
-              <p className="text-xs text-[#5A524B] dark:text-ink-300 mt-0.5">{subtitle}</p>
+              <p className="text-sm text-[#4B433C] dark:text-ink-200 mt-0.5 leading-snug">{subtitle}</p>
             )}
           </div>
           {action && <div className="shrink-0">{action}</div>}
