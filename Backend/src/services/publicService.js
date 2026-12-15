@@ -125,7 +125,10 @@ class PublicService {
           maxAmount: Number(lp.max_amount || 2000000),
           minTermMonths: Number(lp.min_duration_months || 1),
           maxTermMonths: Number(lp.max_duration_months || 48),
-          savingsMultiplier: Number(lp.max_multiplier_of_savings || 3),
+          savingsMultiplier:
+            lp.max_multiplier_of_savings !== undefined && lp.max_multiplier_of_savings !== null
+              ? Number(lp.max_multiplier_of_savings)
+              : 0,
           processingFeePercent:
             lp.processing_fee_percent !== undefined && lp.processing_fee_percent !== null
               ? Number(lp.processing_fee_percent)

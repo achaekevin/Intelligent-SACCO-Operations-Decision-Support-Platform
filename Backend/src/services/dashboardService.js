@@ -1674,8 +1674,8 @@ class DashboardService {
 
     const monthlySeries = savingsSeries.map((item, idx) => ({
       month: item.month,
-      savings: parseFloat((item.savings || 0).toFixed(2)),
-      loans: parseFloat((loanStats.portfolioTrend[idx]?.Disbursed || 0).toFixed(2)),
+      savings: parseFloat((item.savings || 0).toFixed(4)),
+      loans: parseFloat((loanStats.portfolioTrend[idx]?.Disbursed || 0).toFixed(4)),
     }));
 
     let branches = [];
@@ -1742,9 +1742,13 @@ class DashboardService {
         totalBranches: adminStats.totalBranches,
         totalSavings: adminStats.totalSavings,
         totalShareCapital: adminStats.totalShareCapital,
+        totalLoans: adminStats.totalLoans,
         activeLoans: adminStats.activeLoans,
         pendingLoans: adminStats.pendingLoans,
         outstandingLoans: adminStats.outstandingLoans,
+        totalDeposits: adminStats.totalDeposits,
+        totalWithdrawals: adminStats.totalWithdrawals,
+        monthlyIncome: adminStats.monthlyIncome,
         loanRecoveryRate: adminStats.loanRecoveryRate,
         par30Ratio: adminStats.par30Ratio,
         liquidityRatio: adminStats.liquidityRatio,
