@@ -251,7 +251,7 @@ const MemberRegister = () => {
                     id="reg-firstName"
                     {...register('firstName')}
                     type="text"
-                    placeholder="e.g. Wanjiku"
+                    placeholder=""
                     className="w-full bg-[#FAF7F1] border border-[#E8E1D8] rounded-xl px-4 py-3 text-[#292521] focus:outline-none focus:ring-2 focus:ring-[#79563F] focus:border-[#79563F] focus:bg-white transition"
                   />
                   {errors.firstName && <p className="mt-1 text-sm text-[#B42318]">{errors.firstName.message}</p>}
@@ -264,7 +264,7 @@ const MemberRegister = () => {
                     id="reg-lastName"
                     {...register('lastName')}
                     type="text"
-                    placeholder="e.g. Kamau"
+                    placeholder=""
                     className="w-full bg-[#FAF7F1] border border-[#E8E1D8] rounded-xl px-4 py-3 text-[#292521] focus:outline-none focus:ring-2 focus:ring-[#79563F] focus:border-[#79563F] focus:bg-white transition"
                   />
                   {errors.lastName && <p className="mt-1 text-sm text-[#B42318]">{errors.lastName.message}</p>}
@@ -279,7 +279,7 @@ const MemberRegister = () => {
                       id="reg-email"
                       {...register('email')}
                       type="email"
-                      placeholder="name@example.com"
+                      placeholder=""
                       className="w-full bg-[#FAF7F1] border border-[#E8E1D8] rounded-xl pl-11 pr-4 py-3 text-[#292521] focus:outline-none focus:ring-2 focus:ring-[#79563F] focus:border-[#79563F] focus:bg-white transition"
                     />
                   </div>
@@ -295,7 +295,7 @@ const MemberRegister = () => {
                       id="reg-phone"
                       {...register('phone')}
                       type="tel"
-                      placeholder="0712345678"
+                      placeholder=""
                       className="w-full bg-[#FAF7F1] border border-[#E8E1D8] rounded-xl pl-11 pr-4 py-3 text-[#292521] font-mono-id focus:outline-none focus:ring-2 focus:ring-[#79563F] focus:border-[#79563F] focus:bg-white transition"
                     />
                   </div>
@@ -313,7 +313,7 @@ const MemberRegister = () => {
                       type="text"
                       inputMode="numeric"
                       maxLength={9}
-                      placeholder="e.g. 31849205 (7-9 digits)"
+                      placeholder=""
                       className="w-full bg-[#FAF7F1] border border-[#E8E1D8] rounded-xl pl-11 pr-4 py-3 text-[#292521] font-mono-id focus:outline-none focus:ring-2 focus:ring-[#79563F] focus:border-[#79563F] focus:bg-white transition"
                     />
                   </div>
@@ -342,7 +342,7 @@ const MemberRegister = () => {
                       id="reg-address"
                       {...register('address')}
                       rows="2"
-                      placeholder="e.g. Kisii Town, Kisii County"
+                      placeholder=""
                       className="w-full bg-[#FAF7F1] border border-[#E8E1D8] rounded-xl pl-11 pr-4 py-3 text-[#292521] focus:outline-none focus:ring-2 focus:ring-[#79563F] focus:border-[#79563F] focus:bg-white transition resize-none"
                     />
                   </div>
