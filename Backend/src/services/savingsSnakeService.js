@@ -244,11 +244,11 @@ class SavingsSnakeService {
     }
   }
 
-  async withdraw(organizationId, branchId, { accountId, amount, paymentMethod, description, processedBy, skipAccounting = false }) {
+  async withdraw(organizationId, branchId, { accountId, amount, paymentMethod, description, processedBy, skipAccounting = false, transaction: extTx = null }) {
     const parsedAmount = formatAmount(amount);
     if (parsedAmount <= 0) throw new AppError('Withdrawal amount must be greater than zero.', 400);
 
-    const t = await sequelize.transaction();
+    const t = extTx || (await sequelize.transaction());
     try {
       const [accRows] = await sequelize.query(
         `SELECT sa.*, m.branch_id, COALESCE(sp.min_balance, 0) AS min_balance, sp.code AS product_code
@@ -308,21 +308,23 @@ class SavingsSnakeService {
         }
       }
 
-      await t.commit();
-      void notificationService.create({
-        organizationId,
-        memberId: account.member_id,
-        type: 'INFO',
-        title: 'Savings Withdrawal Processed',
-        message: `Withdrawal of KES ${parsedAmount.toLocaleString()} debited from ${account.account_number}. Reference: ${ref}. New balance: KES ${balanceAfter.toLocaleString()}.`,
-        channels: ['in_app'],
-      }).catch(() => {});
+      if (!extTx) {
+        await t.commit();
+        void notificationService.create({
+          organizationId,
+          memberId: account.member_id,
+          type: 'INFO',
+          title: 'Savings Withdrawal Processed',
+          message: `Withdrawal of KES ${parsedAmount.toLocaleString()} debited from ${account.account_number}. Reference: ${ref}. New balance: KES ${balanceAfter.toLocaleString()}.`,
+          channels: ['in_app'],
+        }).catch(() => {});
+      }
       return {
         transaction: { id: wId, reference: ref, type: 'withdrawal', amount: parsedAmount, balanceBefore, balanceAfter, status: 'completed' },
         account: { id: account.id, accountNumber: account.account_number, memberId: account.member_id, balance: balanceAfter },
       };
     } catch (err) {
-      await t.rollback();
+      if (!extTx) await t.rollback();
       throw err;
     }
   }
@@ -404,17 +406,76 @@ class SavingsSnakeService {
         member: { id: x.memberId, firstName: x.first_name, lastName: x.last_name, memberNumber: x.member_number },
       }));
 
-    if (query.type) combined = combined.filter((x) => x.type === query.type);
+    if (query.type) combined = combined.filter((x) => x.type === String(query.type).toLowerCase());
+    if (query.startDate) {
+      const start = new Date(query.startDate);
+      if (!Number.isNaN(start.getTime())) combined = combined.filter((x) => new Date(x.createdAt) >= start);
+    }
+    if (query.endDate) {
+      const end = new Date(query.endDate);
+      if (!Number.isNaN(end.getTime())) {
+        end.setHours(23, 59, 59, 999);
+        combined = combined.filter((x) => new Date(x.createdAt) <= end);
+      }
+    }
     const total = combined.length;
     return { transactions: combined.slice((page - 1) * limit, page * limit), total, page, limit };
   }
 
   async getAccountTransactions(accountId, organizationId, query = {}) {
     await this.getAccountById(accountId, organizationId);
-    const all = await this.getTransactions(organizationId, { limit: 500 });
-    const filtered = all.transactions.filter((t) => t.savingsAccountId === accountId);
+    const deps = await safeQuery(
+      `SELECT d.id, d.transaction_reference AS reference, 'deposit' AS type, d.amount, d.payment_method, d.narrative AS description,
+              COALESCE(NULLIF(d.status, ''), t.status, 'COMPLETED') AS status, d.created_at,
+              sa.id AS accountId, sa.account_number AS accountNumber, m.id AS memberId, m.first_name, m.last_name, m.member_number
+       FROM deposits d
+       JOIN savings_accounts sa ON sa.id = d.savings_account_id
+       JOIN members m ON m.id = sa.member_id
+       LEFT JOIN transactions t ON t.organization_id = m.organization_id AND t.transaction_number = d.transaction_reference
+       WHERE sa.id = ? AND m.organization_id = ?`,
+      [accountId, organizationId]
+    );
+    const wds = await safeQuery(
+      `SELECT w.id, w.transaction_reference AS reference, 'withdrawal' AS type, w.amount, w.payment_method, w.narrative AS description,
+              COALESCE(NULLIF(w.status, ''), t.status, 'COMPLETED') AS status, w.created_at,
+              sa.id AS accountId, sa.account_number AS accountNumber, m.id AS memberId, m.first_name, m.last_name, m.member_number
+       FROM withdrawals w
+       JOIN savings_accounts sa ON sa.id = w.savings_account_id
+       JOIN members m ON m.id = sa.member_id
+       LEFT JOIN transactions t ON t.organization_id = m.organization_id AND t.transaction_number = w.transaction_reference
+       WHERE sa.id = ? AND m.organization_id = ?`,
+      [accountId, organizationId]
+    );
+    let combined = [...deps, ...wds]
+      .sort((a, b) => new Date(b.created_at) - new Date(a.created_at))
+      .map((x) => ({
+        id: x.id,
+        reference: x.reference,
+        type: x.type,
+        amount: parseFloat(x.amount || 0),
+        paymentMethod: String(x.payment_method || 'CASH').toLowerCase(),
+        description: x.description,
+        status: String(x.status || 'COMPLETED').toLowerCase(),
+        createdAt: x.created_at,
+        savingsAccountId: x.accountId,
+        memberId: x.memberId,
+        account: { accountNumber: x.accountNumber },
+        member: { id: x.memberId, firstName: x.first_name, lastName: x.last_name, memberNumber: x.member_number },
+      }));
+    if (query.type) combined = combined.filter((x) => x.type === String(query.type).toLowerCase());
+    if (query.startDate) {
+      const start = new Date(query.startDate);
+      if (!Number.isNaN(start.getTime())) combined = combined.filter((x) => new Date(x.createdAt) >= start);
+    }
+    if (query.endDate) {
+      const end = new Date(query.endDate);
+      if (!Number.isNaN(end.getTime())) {
+        end.setHours(23, 59, 59, 999);
+        combined = combined.filter((x) => new Date(x.createdAt) <= end);
+      }
+    }
     const { page, limit } = getPagination(query);
-    return { transactions: filtered.slice((page - 1) * limit, page * limit), total: filtered.length, page, limit };
+    return { transactions: combined.slice((page - 1) * limit, page * limit), total: combined.length, page, limit };
   }
 
   async reverseTransaction(transactionId, organizationId, { reason, reversedBy }) {
@@ -557,7 +618,7 @@ class SavingsSnakeService {
     const [dep] = await safeQuery(
       `SELECT d.*, 'deposit' AS tx_kind, sa.account_number, sp.name AS product_name,
               t.status AS ledger_tx_status,
-              m.first_name, m.last_name, m.member_number,
+              m.id AS member_id, m.first_name, m.last_name, m.member_number,
               o.name AS org_name, o.phone AS org_phone, o.email AS org_email, o.address AS org_address,
               b.name AS branch_name, b.code AS branch_code
        FROM deposits d
@@ -574,7 +635,7 @@ class SavingsSnakeService {
       ? await safeQuery(
           `SELECT w.*, 'withdrawal' AS tx_kind, sa.account_number, sp.name AS product_name,
                   t.status AS ledger_tx_status,
-                  m.first_name, m.last_name, m.member_number,
+                  m.id AS member_id, m.first_name, m.last_name, m.member_number,
                   o.name AS org_name, o.phone AS org_phone, o.email AS org_email, o.address AS org_address,
                   b.name AS branch_name, b.code AS branch_code
            FROM withdrawals w
@@ -610,6 +671,7 @@ class SavingsSnakeService {
         status: resolvedStatus,
       },
       member: {
+        id: tx.member_id,
         name: `${tx.first_name || ''} ${tx.last_name || ''}`.trim(),
         memberNumber: tx.member_number,
       },
@@ -629,6 +691,36 @@ class SavingsSnakeService {
         code: tx.branch_code || 'HQ',
       },
     };
+  }
+
+  async accrueInterest(organizationId) {
+    const activeAccounts = await safeQuery(
+      `SELECT sa.id, sa.balance, m.branch_id, COALESCE(sp.interest_rate, 0) AS interest_rate
+       FROM savings_accounts sa
+       JOIN members m ON m.id = sa.member_id
+       LEFT JOIN savings_products sp ON sp.id = sa.product_id
+       WHERE m.organization_id = ? AND UPPER(sa.status) = 'ACTIVE' AND COALESCE(sp.interest_rate, 0) > 0`,
+      [organizationId]
+    );
+
+    let credited = 0;
+    for (const account of activeAccounts) {
+      const monthlyRate = parseFloat(account.interest_rate || 0) / 100 / 12;
+      const interest = formatAmount(parseFloat(account.balance || 0) * monthlyRate);
+      if (interest <= 0) continue;
+
+      await this.deposit(organizationId, account.branch_id, {
+        accountId: account.id,
+        amount: interest,
+        paymentMethod: 'internal',
+        description: 'Monthly interest credit',
+        processedBy: null,
+      });
+      credited += 1;
+    }
+
+    logger.info(`Interest accrual: credited ${credited} accounts in org ${organizationId}`);
+    return credited;
   }
 }
 

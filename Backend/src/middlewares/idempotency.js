@@ -103,8 +103,12 @@ export function requireIdempotency(operationName = 'financial_operation') {
                 `UPDATE idempotency_keys SET status = 'FAILED', response_status = ?, updated_at = NOW() WHERE id = ?`,
                 { replacements: [finalStatus, recordId] }
               );
-          persistPromise.catch((err) => logger.warn('Idempotency state update failed:', err.message));
-          return originalJson(body);
+          persistPromise
+            .catch((err) => logger.warn('Idempotency state update failed:', err.message))
+            .finally(() => {
+              originalJson(body);
+            });
+          return res;
         };
 
         return next();

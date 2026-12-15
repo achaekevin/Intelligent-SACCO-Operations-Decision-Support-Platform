@@ -55,7 +55,11 @@ const AccountDetails = () => {
   }
 
   const downloadStatement = () => {
-    toast.success('Statement download feature coming soon!')
+    if (account?.memberId) {
+      navigate(`/members/${account.memberId}/statement?category=savings`)
+    } else {
+      toast.info('Member record not available for statement export.')
+    }
   }
 
   if (loading) {
@@ -153,7 +157,7 @@ const AccountDetails = () => {
   return (
     <div>
       <button 
-        onClick={() => navigate('/savings/accounts')} 
+        onClick={() => navigate('/savings')} 
         className="flex items-center gap-1.5 text-sm text-ink-500 dark:text-ink-300 hover:text-[#493326] mb-4"
       >
         <ArrowLeft size={15} /> Back to accounts

@@ -38,6 +38,7 @@ const STATUS_MAP = {
   dormant: 'neutral',
   inactive: 'neutral',
   cancelled: 'neutral',
+  released: 'neutral',
   rejected: 'danger',
   declined: 'danger',
   failed: 'danger',

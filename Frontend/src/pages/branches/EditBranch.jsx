@@ -131,7 +131,7 @@ const EditBranch = () => {
                 value={formData.email}
                 onChange={handleChange}
                 className="w-full px-4 py-2 border border-[#E8E1D8] dark:border-ink-600 rounded-lg focus:ring-2 focus:ring-[#79563F] dark:bg-ink-700 dark:text-white"
-                placeholder="branch@amana.com"
+                placeholder="branch@imarasacco.co.ke"
               />
             </div>
 

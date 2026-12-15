@@ -1,5 +1,5 @@
 import branchService from '../services/branchService.js';
-import { successResponse, createdResponse, paginatedResponse } from '../utils/response.js';
+import { successResponse, createdResponse, paginatedResponse, notFoundResponse } from '../utils/response.js';
 
 class BranchController {
   async create(req, res, next) {
@@ -19,6 +19,7 @@ class BranchController {
   async getById(req, res, next) {
     try {
       const branch = await branchService.getById(req.params.id, req.user.organizationId);
+      if (!branch) return notFoundResponse(res, 'Branch not found.');
       return successResponse(res, { data: branch });
     } catch (err) { next(err); }
   }

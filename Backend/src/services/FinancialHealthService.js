@@ -43,7 +43,7 @@ export class FinancialHealthService {
       totalShareCapitalKES: adminStats.totalShareCapital || 0,
       branchPerformance: (publicSummary.branches || []).map((b) => ({
         name: b.name,
-        activeLoans: adminStats.activeLoans,
+        activeLoans: b.activeLoans ?? adminStats.activeLoans,
         totalSavings: b.savings,
         recoveryRate: b.recoveryRate,
         status: b.recoveryRate >= 95 ? 'HEALTHY' : 'ACTIVE',

@@ -3,7 +3,6 @@ export default {
   transform: {},
   testEnvironment: 'node',
   testMatch: ['**/tests/**/*.test.js'],
-  setupFilesAfterFramework: [],
   collectCoverageFrom: [
     'src/services/**/*.js',
     'src/controllers/**/*.js',

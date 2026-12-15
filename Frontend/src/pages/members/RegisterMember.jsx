@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState, useEffect } from 'react';
 import { useForm } from 'react-hook-form';
 import { yupResolver } from '@hookform/resolvers/yup';
 import * as yup from 'yup';
@@ -12,10 +12,12 @@ import { FormField, TextInput, SelectInput } from '../../components/forms/FormFi
 import Button from '../../components/common/Button';
 import Card from '../../components/common/Card';
 import { fetchMembers } from '../../redux/slices/membersSlice';
+import { fetchBranches } from '../../redux/slices/branchesSlice';
 import { validateKenyanNationalId, normalizeKenyanNationalId } from '../../utils/kenyanIdentity';
 import axios from 'axios';
 
 const schema = yup.object({
+  branchId: yup.string(),
   firstName: yup.string().required('First name is required'),
   lastName: yup.string().required('Last name is required'),
   email: yup.string().email('Enter a valid email').required('Email is required'),
@@ -45,15 +47,20 @@ const RegisterMember = () => {
   const navigate = useNavigate();
   const dispatch = useDispatch();
   const { user } = useSelector((state) => state.auth);
+  const { list: branches } = useSelector((state) => state.branches);
   const [profilePhoto, setProfilePhoto] = useState(null);
   const [photoPreview, setPhotoPreview] = useState(null);
+  const userBranchId = user?.branchId || user?.branch?.id || '';
   const { register, handleSubmit, formState: { errors, isSubmitting } } = useForm({
     resolver: yupResolver(schema),
+    defaultValues: { branchId: userBranchId },
   });
 
-  console.log('Logged in user:', user);
-  console.log('Form errors:', errors);
-  console.log('isSubmitting:', isSubmitting);
+  useEffect(() => {
+    if (!userBranchId && branches.length === 0) {
+      dispatch(fetchBranches());
+    }
+  }, [userBranchId, branches.length, dispatch]);
 
   const handlePhotoChange = (e) => {
     const file = e.target.files[0];
@@ -73,9 +80,6 @@ const RegisterMember = () => {
   };
 
   const onSubmit = async (data) => {
-    console.log('onSubmit called!', data);
-    alert('Form submitted! Check console.');
-    
     let loadingToast;
     try {
       const token = localStorage.getItem('accessToken');
@@ -85,23 +89,19 @@ const RegisterMember = () => {
         return;
       }
       
-      console.log('Starting member registration...', data);
       loadingToast = toast.loading('Registering member...');
       
-      // Get branch ID from logged in user or use a default
-      const branchId = user?.branchId || user?.branch?.id;
+      const branchId = data.branchId || userBranchId;
       
       if (!branchId) {
         toast.update(loadingToast, {
-          render: 'Branch information missing. Please contact administrator.',
+          render: 'Please select a branch before registering this member.',
           type: 'error',
           isLoading: false,
           autoClose: 4000,
         });
         return;
       }
-      
-      console.log('Using branchId:', branchId);
       
       const apiRoot = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1').replace(/\/api\/v1\/?$/, '');
       const memberRes = await axios.post(
@@ -122,7 +122,6 @@ const RegisterMember = () => {
         { headers: { Authorization: `Bearer ${token}` } }
       );
 
-      console.log('Member created:', memberRes.data);
       const memberId = memberRes.data.data.id;
       const memberNumber = memberRes.data.data.memberNumber;
 
@@ -271,6 +270,16 @@ const RegisterMember = () => {
           <div>
             <h3 className="text-sm font-semibold text-ink-700 dark:text-ink-200 mb-3">Personal Details</h3>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
+              {!userBranchId && (
+                <FormField label="Branch" error={errors.branchId} required>
+                  <SelectInput register={register} name="branchId" error={errors.branchId}>
+                    <option value="">Select branch</option>
+                    {branches.map((b) => (
+                      <option key={b.id} value={b.id}>{b.name}</option>
+                    ))}
+                  </SelectInput>
+                </FormField>
+              )}
               <FormField label="First name" error={errors.firstName} required>
                 <TextInput register={register} name="firstName" placeholder="e.g. Mary" error={errors.firstName} />
               </FormField>
@@ -388,7 +397,6 @@ const RegisterMember = () => {
             <Button 
               type="submit" 
               loading={isSubmitting}
-              onClick={() => console.log('Button clicked!')}
             >
               {isSubmitting ? 'Registering...' : 'Register Member'}
             </Button>

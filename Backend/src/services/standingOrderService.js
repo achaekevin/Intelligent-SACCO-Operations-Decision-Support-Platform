@@ -141,36 +141,69 @@ class StandingOrderService {
             processedBy: triggeredBy,
           });
         } else if (so.target_type === 'LOAN_REPAYMENT') {
-          await savingsSnakeService.withdraw(orgId, null, {
-            accountId: so.source_account_id,
-            amount: so.amount,
-            paymentMethod: 'bank_transfer',
-            description: `Standing Order deduction for loan repayment`,
-            processedBy: triggeredBy,
-          });
-          await loanSnakeService.repay(so.target_id, orgId, {
-            amount: so.amount,
-            paymentMethod: 'account_debit',
-            externalReference: generateTransactionRef(),
-            processedBy: triggeredBy,
-          });
+          const t = await sequelize.transaction();
+          try {
+            await savingsSnakeService.withdraw(orgId, null, {
+              accountId: so.source_account_id,
+              amount: so.amount,
+              paymentMethod: 'bank_transfer',
+              description: `Standing Order deduction for loan repayment`,
+              processedBy: triggeredBy,
+              transaction: t,
+            });
+            await loanSnakeService.repay(so.target_id, orgId, {
+              amount: so.amount,
+              paymentMethod: 'account_debit',
+              externalReference: generateTransactionRef(),
+              processedBy: triggeredBy,
+              transaction: t,
+            });
+            await t.commit();
+          } catch (innerErr) {
+            await t.rollback();
+            throw innerErr;
+          }
         } else if (so.target_type === 'SHARE_PURCHASE') {
-          await savingsSnakeService.withdraw(orgId, null, {
-            accountId: so.source_account_id,
-            amount: so.amount,
-            paymentMethod: 'bank_transfer',
-            description: `Standing Order share capital contribution`,
-            processedBy: triggeredBy,
-          });
-          await sequelize.query(
-            `UPDATE share_accounts SET total_amount = total_amount + ?, total_shares = (total_amount + ?) / COALESCE(NULLIF(share_value, 0), 100), updated_at = NOW() WHERE id = ?`,
-            { replacements: [so.amount, so.amount, so.target_id] }
-          );
-          await sequelize.query(
-            `INSERT INTO share_transactions (id, share_account_id, transaction_type, shares_count, price_per_share, total_amount, reference, created_at)
-             VALUES (UUID(), ?, 'PURCHASE', ?, 100.00, ?, ?, NOW())`,
-            { replacements: [so.target_id, formatAmount(parseFloat(so.amount) / 100), so.amount, generateTransactionRef()] }
-          );
+          const t = await sequelize.transaction();
+          try {
+            const [shareRows] = await sequelize.query(
+              `SELECT id, share_value FROM share_accounts WHERE id = ? LIMIT 1 FOR UPDATE`,
+              { replacements: [so.target_id], transaction: t }
+            );
+            const shareAcc = shareRows?.[0];
+            if (!shareAcc) {
+              throw new NotFoundError('Target share account not found.');
+            }
+            const shareValue = parseFloat(shareAcc.share_value) > 0 ? parseFloat(shareAcc.share_value) : 100;
+            const purchaseAmount = formatAmount(so.amount);
+            const sharesCount = formatAmount(purchaseAmount / shareValue);
+
+            await savingsSnakeService.withdraw(orgId, null, {
+              accountId: so.source_account_id,
+              amount: purchaseAmount,
+              paymentMethod: 'bank_transfer',
+              description: `Standing Order share capital contribution`,
+              processedBy: triggeredBy,
+              transaction: t,
+            });
+            await sequelize.query(
+              `UPDATE share_accounts
+               SET total_shares = (total_amount + ?) / COALESCE(NULLIF(share_value, 0), 100),
+                   total_amount = total_amount + ?,
+                   updated_at = NOW()
+               WHERE id = ?`,
+              { replacements: [purchaseAmount, purchaseAmount, so.target_id], transaction: t }
+            );
+            await sequelize.query(
+              `INSERT INTO share_transactions (id, share_account_id, transaction_type, shares_count, price_per_share, total_amount, reference, created_at)
+               VALUES (UUID(), ?, 'PURCHASE', ?, ?, ?, ?, NOW())`,
+              { replacements: [so.target_id, sharesCount, shareValue, purchaseAmount, generateTransactionRef()], transaction: t }
+            );
+            await t.commit();
+          } catch (innerErr) {
+            await t.rollback();
+            throw innerErr;
+          }
         }
 
         const nextDate = addFrequencyInterval(so.next_run_date, so.frequency);

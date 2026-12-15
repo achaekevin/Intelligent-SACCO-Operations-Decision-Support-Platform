@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { Plus, Search, Filter, Eye } from 'lucide-react'
+import { useSelector } from 'react-redux'
+import { Plus, Search, Filter, Eye, X } from 'lucide-react'
 import { toast } from 'react-toastify'
 import axios from 'axios'
 import PageHeader from '../../components/common/PageHeader'
@@ -13,16 +14,80 @@ const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1'
 
 const SavingsAccounts = () => {
   const navigate = useNavigate()
+  const { user } = useSelector((s) => s.auth)
+  const canOpenAccount = ['sacco_admin', 'admin', 'accountant', 'finance_manager'].includes((user?.role || '').toLowerCase())
   const [accounts, setAccounts] = useState([])
   const [loading, setLoading] = useState(true)
   const [searchTerm, setSearchTerm] = useState('')
   const [accountTypeFilter, setAccountTypeFilter] = useState('')
   const [statusFilter, setStatusFilter] = useState('')
   const [showFilters, setShowFilters] = useState(false)
+  const [showCreateModal, setShowCreateModal] = useState(false)
+  const [membersList, setMembersList] = useState([])
+  const [creating, setCreating] = useState(false)
+  const [createForm, setCreateForm] = useState({
+    memberId: '',
+    accountType: 'ordinary',
+    fixedDepositAmount: '',
+    fixedDepositDurationMonths: '12',
+  })
 
   useEffect(() => {
     fetchAccounts()
   }, [])
+
+  const openCreateModal = async () => {
+    setShowCreateModal(true)
+    if (membersList.length === 0) {
+      try {
+        const token = localStorage.getItem('accessToken')
+        const res = await axios.get(`${API_URL}/members?status=active&limit=100`, {
+          headers: { Authorization: `Bearer ${token}` }
+        })
+        setMembersList(res.data?.data || [])
+      } catch {
+        toast.error('Unable to load active members')
+      }
+    }
+  }
+
+  const handleCreateAccount = async (e) => {
+    e.preventDefault()
+    if (!createForm.memberId) {
+      toast.error('Please select a member')
+      return
+    }
+    const selectedMember = membersList.find((m) => m.id === createForm.memberId)
+    const branchId = selectedMember?.branchId || selectedMember?.branch?.id || user?.branchId
+    if (!branchId) {
+      toast.error('Selected member has no branch assigned')
+      return
+    }
+    setCreating(true)
+    try {
+      const token = localStorage.getItem('accessToken')
+      const payload = {
+        memberId: createForm.memberId,
+        branchId,
+        accountType: createForm.accountType,
+      }
+      if (createForm.accountType === 'fixed_deposit') {
+        payload.fixedDepositAmount = parseFloat(createForm.fixedDepositAmount)
+        payload.fixedDepositDurationMonths = parseInt(createForm.fixedDepositDurationMonths, 10)
+      }
+      await axios.post(`${API_URL}/savings/accounts`, payload, {
+        headers: { Authorization: `Bearer ${token}` }
+      })
+      toast.success('Savings account opened successfully')
+      setShowCreateModal(false)
+      setCreateForm({ memberId: '', accountType: 'ordinary', fixedDepositAmount: '', fixedDepositDurationMonths: '12' })
+      fetchAccounts()
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to open savings account')
+    } finally {
+      setCreating(false)
+    }
+  }
 
   const fetchAccounts = async () => {
     try {
@@ -149,9 +214,11 @@ const SavingsAccounts = () => {
         title="Savings Accounts"
         subtitle={`${filteredAccounts.length} accounts • Total Balance: ${formatKES(totalBalance)}`}
         actions={
-          <Button icon={Plus} onClick={() => navigate('/savings/accounts/create')}>
-            Open Account
-          </Button>
+          canOpenAccount && (
+            <Button icon={Plus} onClick={openCreateModal}>
+              Open Account
+            </Button>
+          )
         }
       />
 
@@ -249,6 +316,80 @@ const SavingsAccounts = () => {
         </div>
       ) : (
         <DataTable columns={columns} data={filteredAccounts} title="savings-accounts" exportable />
+      )}
+
+      {showCreateModal && (
+        <div className="fixed inset-0 bg-[#292521]/50 z-50 flex items-center justify-center p-4">
+          <div role="dialog" aria-modal="true" className="bg-white dark:bg-ink-800 rounded-2xl max-w-md w-full p-6 shadow-xl border border-[#E8E1D8] dark:border-ink-700">
+            <div className="flex items-center justify-between mb-4">
+              <h3 className="text-lg font-bold text-[#292521] dark:text-ivory">Open Savings Account</h3>
+              <button type="button" onClick={() => setShowCreateModal(false)} className="p-1.5 rounded-lg hover:bg-[#FAF7F1] dark:hover:bg-ink-700">
+                <X size={18} />
+              </button>
+            </div>
+            <form onSubmit={handleCreateAccount} className="space-y-4 text-sm">
+              <div>
+                <label className="block font-medium text-[#292521] dark:text-ink-200 mb-1">Active Member *</label>
+                <select
+                  required
+                  value={createForm.memberId}
+                  onChange={(e) => setCreateForm((p) => ({ ...p, memberId: e.target.value }))}
+                  className="w-full px-3 py-2 border border-[#E8E1D8] dark:border-ink-600 rounded-lg dark:bg-ink-700 dark:text-white"
+                >
+                  <option value="">Select member</option>
+                  {membersList.map((m) => (
+                    <option key={m.id} value={m.id}>
+                      {m.memberNumber} — {m.firstName} {m.lastName}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="block font-medium text-[#292521] dark:text-ink-200 mb-1">Account Type *</label>
+                <select
+                  value={createForm.accountType}
+                  onChange={(e) => setCreateForm((p) => ({ ...p, accountType: e.target.value }))}
+                  className="w-full px-3 py-2 border border-[#E8E1D8] dark:border-ink-600 rounded-lg dark:bg-ink-700 dark:text-white"
+                >
+                  <option value="ordinary">Ordinary Savings</option>
+                  <option value="fixed_deposit">Fixed Deposit</option>
+                  <option value="share_capital">Share Capital</option>
+                </select>
+              </div>
+              {createForm.accountType === 'fixed_deposit' && (
+                <div className="grid grid-cols-2 gap-3">
+                  <div>
+                    <label className="block font-medium text-[#292521] dark:text-ink-200 mb-1">Deposit Amount (KES) *</label>
+                    <input
+                      type="number"
+                      required
+                      min="1"
+                      value={createForm.fixedDepositAmount}
+                      onChange={(e) => setCreateForm((p) => ({ ...p, fixedDepositAmount: e.target.value }))}
+                      className="w-full px-3 py-2 border border-[#E8E1D8] dark:border-ink-600 rounded-lg dark:bg-ink-700 dark:text-white"
+                    />
+                  </div>
+                  <div>
+                    <label className="block font-medium text-[#292521] dark:text-ink-200 mb-1">Duration (Months) *</label>
+                    <input
+                      type="number"
+                      required
+                      min="1"
+                      max="120"
+                      value={createForm.fixedDepositDurationMonths}
+                      onChange={(e) => setCreateForm((p) => ({ ...p, fixedDepositDurationMonths: e.target.value }))}
+                      className="w-full px-3 py-2 border border-[#E8E1D8] dark:border-ink-600 rounded-lg dark:bg-ink-700 dark:text-white"
+                    />
+                  </div>
+                </div>
+              )}
+              <div className="flex justify-end gap-2 pt-2">
+                <Button type="button" variant="outline" onClick={() => setShowCreateModal(false)}>Cancel</Button>
+                <Button type="submit" loading={creating}>Open Account</Button>
+              </div>
+            </form>
+          </div>
+        </div>
       )}
     </div>
   )

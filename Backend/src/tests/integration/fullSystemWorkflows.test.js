@@ -172,9 +172,11 @@ describe('Phase 16: End-to-End 8-Workflow System Integration Suite', () => {
         await sequelize.query(`DELETE FROM audit_logs WHERE entity_id IN (${bph})`, { replacements: createdBackupIds });
         await sequelize.query(`DELETE FROM backup_logs WHERE id IN (${bph})`, { replacements: createdBackupIds });
       }
-      await sequelize.query(`DELETE FROM general_ledger WHERE description LIKE ?`, { replacements: [`%FY ${dividendYear}%`] });
       if (createdUserIds.length > 0) {
         const uph = createdUserIds.map(() => '?').join(',');
+        await sequelize.query(`DELETE FROM automation_job_runs WHERE triggered_by IN (${uph})`, {
+          replacements: createdUserIds,
+        }).catch(() => {});
         const [jeRows] = await sequelize.query(`SELECT id FROM journal_entries WHERE posted_by IN (${uph})`, {
           replacements: createdUserIds,
         });
@@ -184,9 +186,11 @@ describe('Phase 16: End-to-End 8-Workflow System Integration Suite', () => {
           await sequelize.query('DELETE FROM journal_entries WHERE id = ?', { replacements: [je.id] });
         }
       }
+      await sequelize.query(`DELETE FROM transactions WHERE narrative LIKE ?`, { replacements: [`%FY ${dividendYear}%`] }).catch(() => {});
       await sequelize.query(`DELETE FROM dividends WHERE financial_year = ?`, { replacements: [dividendYear] });
       if (createdDeclIds.length > 0) {
         const dph = createdDeclIds.map(() => '?').join(',');
+        await sequelize.query(`DELETE FROM audit_logs WHERE entity_id IN (${dph})`, { replacements: createdDeclIds }).catch(() => {});
         await sequelize.query(`DELETE FROM dividend_declarations WHERE id IN (${dph})`, { replacements: createdDeclIds });
       }
       if (createdAppIds.length > 0) {
@@ -196,16 +200,21 @@ describe('Phase 16: End-to-End 8-Workflow System Integration Suite', () => {
         });
         for (const l of loans) {
           createdLoanIds.push(l.id);
-          await sequelize.query('DELETE FROM transactions WHERE narrative LIKE ?', { replacements: [`%${l.loan_number}%`] });
+          await sequelize.query('DELETE FROM email_logs WHERE subject LIKE ?', { replacements: [`%${l.loan_number}%`] }).catch(() => {});
+          await sequelize.query('DELETE FROM sms_logs WHERE message LIKE ?', { replacements: [`%${l.loan_number}%`] }).catch(() => {});
+          await sequelize.query('DELETE FROM transactions WHERE narrative LIKE ?', { replacements: [`%${l.loan_number}%`] }).catch(() => {});
         }
         if (createdLoanIds.length > 0) {
           const lph = createdLoanIds.map(() => '?').join(',');
           await sequelize.query(`DELETE FROM loan_repayments WHERE loan_id IN (${lph})`, { replacements: createdLoanIds });
+          await sequelize.query(`DELETE FROM loan_penalties WHERE loan_id IN (${lph})`, { replacements: createdLoanIds }).catch(() => {});
           await sequelize.query(`DELETE FROM loan_schedules WHERE loan_id IN (${lph})`, { replacements: createdLoanIds });
+          await sequelize.query(`DELETE FROM loan_guarantors WHERE loan_id IN (${lph})`, { replacements: createdLoanIds }).catch(() => {});
           await sequelize.query(`DELETE FROM loans WHERE id IN (${lph})`, { replacements: createdLoanIds });
         }
         await sequelize.query(`DELETE FROM loan_appraisals WHERE loan_id IN (${aph})`, { replacements: createdAppIds });
         await sequelize.query(`DELETE FROM loan_application_documents WHERE application_id IN (${aph})`, { replacements: createdAppIds });
+        await sequelize.query(`DELETE FROM staged_loan_guarantors WHERE application_id IN (${aph})`, { replacements: createdAppIds }).catch(() => {});
         await sequelize.query(`DELETE FROM approval_requests WHERE entity_id IN (${aph})`, { replacements: createdAppIds });
         await sequelize.query(`DELETE FROM loan_applications WHERE id IN (${aph})`, { replacements: createdAppIds });
       }
@@ -215,6 +224,7 @@ describe('Phase 16: End-to-End 8-Workflow System Integration Suite', () => {
           replacements: createdMemberIds,
         });
         for (const sa of shAccs) {
+          await sequelize.query('DELETE FROM dividends WHERE share_account_id = ?', { replacements: [sa.id] }).catch(() => {});
           await sequelize.query('DELETE FROM share_transactions WHERE share_account_id = ?', { replacements: [sa.id] });
         }
         await sequelize.query(`DELETE FROM share_accounts WHERE member_id IN (${mph})`, { replacements: createdMemberIds });
@@ -230,6 +240,7 @@ describe('Phase 16: End-to-End 8-Workflow System Integration Suite', () => {
       }
       if (createdUserIds.length > 0) {
         const uph = createdUserIds.map(() => '?').join(',');
+        await sequelize.query(`DELETE FROM error_diagnostics WHERE user_id IN (${uph})`, { replacements: createdUserIds }).catch(() => {});
         await sequelize.query(`DELETE FROM notifications WHERE user_id IN (${uph})`, { replacements: createdUserIds });
         await sequelize.query(`DELETE FROM login_history WHERE user_id IN (${uph})`, { replacements: createdUserIds });
         await sequelize.query(`DELETE FROM user_sessions WHERE user_id IN (${uph})`, { replacements: createdUserIds });
@@ -239,6 +250,7 @@ describe('Phase 16: End-to-End 8-Workflow System Integration Suite', () => {
       }
       if (createdMemberIds.length > 0) {
         const mph = createdMemberIds.map(() => '?').join(',');
+        await sequelize.query(`DELETE FROM member_contacts WHERE member_id IN (${mph})`, { replacements: createdMemberIds }).catch(() => {});
         await sequelize.query(`DELETE FROM members WHERE id IN (${mph})`, { replacements: createdMemberIds });
       }
       if (createdUserIds.length > 0) {

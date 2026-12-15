@@ -36,7 +36,7 @@ const ForgotPassword = () => {
           <MailCheck size={26} className="text-success" />
         </div>
         <h1 className="font-display text-xl font-bold text-ink-800 dark:text-ink-50">Check your email</h1>
-        <p className="text-sm text-ink-400 mt-2 mb-6">We've sent a password reset link to your inbox. It expires in 30 minutes.</p>
+        <p className="text-sm text-ink-400 mt-2 mb-6">We&apos;ve sent a password reset link to your inbox. It expires in 30 minutes.</p>
         <Link to="/login">
           <Button variant="outline" className="w-full" icon={ArrowLeft}>Back to login</Button>
         </Link>
@@ -47,7 +47,7 @@ const ForgotPassword = () => {
   return (
     <div>
       <h1 className="font-display text-2xl font-bold text-[#292521] dark:text-ivory">Forgot password?</h1>
-      <p className="text-sm text-[#746C64] mt-1.5 mb-6">Enter your email and we'll send you a reset link.</p>
+      <p className="text-sm text-[#746C64] mt-1.5 mb-6">Enter your email and we&apos;ll send you a reset link.</p>
       <form onSubmit={handleSubmit(onSubmit)} noValidate>
         <FormField label="Email address" error={errors.email} required>
           <div className="relative">

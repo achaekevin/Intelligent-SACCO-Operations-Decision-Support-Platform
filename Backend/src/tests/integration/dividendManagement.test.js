@@ -143,11 +143,11 @@ describe('Dividend Management (Feature 9)', () => {
 
   afterAll(async () => {
     try {
-      await sequelize.query(`DELETE FROM general_ledger WHERE description LIKE ?`, { replacements: [`%FY ${testYear}%`] });
       const [jeRows] = await sequelize.query(`SELECT id FROM journal_entries WHERE narration LIKE ?`, {
         replacements: [`%FY ${testYear}%`],
       });
       for (const je of jeRows) {
+        await sequelize.query(`DELETE FROM general_ledger WHERE journal_entry_id = ?`, { replacements: [je.id] });
         await sequelize.query(`DELETE FROM journal_entry_lines WHERE journal_entry_id = ?`, { replacements: [je.id] });
         await sequelize.query(`DELETE FROM journal_entries WHERE id = ?`, { replacements: [je.id] });
       }
@@ -176,6 +176,8 @@ describe('Dividend Management (Feature 9)', () => {
       }
       if (createdUserIds.length > 0) {
         const uph = createdUserIds.map(() => '?').join(',');
+        await sequelize.query(`DELETE FROM error_diagnostics WHERE user_id IN (${uph})`, { replacements: createdUserIds }).catch(() => {});
+        await sequelize.query(`DELETE FROM idempotency_keys WHERE user_id IN (${uph})`, { replacements: createdUserIds }).catch(() => {});
         await sequelize.query(`DELETE FROM notifications WHERE user_id IN (${uph})`, { replacements: createdUserIds });
         await sequelize.query(`DELETE FROM audit_logs WHERE user_id IN (${uph})`, { replacements: createdUserIds });
         await sequelize.query(`DELETE FROM users WHERE id IN (${uph})`, { replacements: createdUserIds });

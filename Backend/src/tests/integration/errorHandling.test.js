@@ -203,28 +203,34 @@ describe('System-Wide Error Handling, Diagnostics & Financial Protections', () =
     const testApp = buildErrorTestApp();
 
     it('replays original response on duplicate Idempotency-Key without re-executing handler', async () => {
-      const key = 'TXN-1111222233334444';
-      const first = await request(testApp)
-        .post('/t/idempotent-tx')
-        .set('Idempotency-Key', key)
-        .send({ amount: 5000 });
-      expect(first.status).toBe(201);
-      expect(first.body.executionCount).toBe(1);
+      const key = `TXN-${Date.now()}-${Math.floor(Math.random() * 9000 + 1000)}`;
+      try {
+        const first = await request(testApp)
+          .post('/t/idempotent-tx')
+          .set('Idempotency-Key', key)
+          .send({ amount: 5000 });
+        expect(first.status).toBe(201);
+        expect(first.body.executionCount).toBe(1);
 
-      const second = await request(testApp)
-        .post('/t/idempotent-tx')
-        .set('Idempotency-Key', key)
-        .send({ amount: 5000 });
-      expect(second.status).toBe(201);
-      expect(second.headers['x-idempotent-replay']).toBe('true');
-      expect(second.body.executionCount).toBe(1);
+        const second = await request(testApp)
+          .post('/t/idempotent-tx')
+          .set('Idempotency-Key', key)
+          .send({ amount: 5000 });
+        expect(second.status).toBe(201);
+        expect(second.headers['x-idempotent-replay']).toBe('true');
+        expect(second.body.executionCount).toBe(1);
 
-      const mismatch = await request(testApp)
-        .post('/t/idempotent-tx')
-        .set('Idempotency-Key', key)
-        .send({ amount: 9000 });
-      expect(mismatch.status).toBe(409);
-      expect(mismatch.body.code).toBe('IDEMPOTENCY_KEY_MISMATCH');
+        const mismatch = await request(testApp)
+          .post('/t/idempotent-tx')
+          .set('Idempotency-Key', key)
+          .send({ amount: 9000 });
+        expect(mismatch.status).toBe(409);
+        expect(mismatch.body.code).toBe('IDEMPOTENCY_KEY_MISMATCH');
+      } finally {
+        await sequelize.query('DELETE FROM idempotency_keys WHERE idempotency_key IN (?, ?)', {
+          replacements: [key, 'TXN-1111222233334444'],
+        }).catch(() => {});
+      }
     });
 
     it('rejects malformed Idempotency-Key values cleanly with 400', async () => {

@@ -126,7 +126,7 @@ describe('Member Dashboard Error Handling, Data Protection & Financial Safety', 
       const okRes = await request(app)
         .put('/api/v1/members/me/profile')
         .set('Authorization', `Bearer ${token}`)
-        .send({ phone: '0712345678' });
+        .send({ phone: `071${suffix.padStart(6, '0')}9` });
       expect(okRes.status).toBe(200);
       expect(okRes.body.success).toBe(true);
     } finally {

@@ -191,7 +191,7 @@ const Notifications = () => {
       <PageHeader 
         title="Notifications" 
         subtitle="Stay updated with in-app, email, and SMS notifications"
-        action={
+        actions={
           stats.unread > 0 && (
             <Button onClick={handleMarkAllRead} size="sm">
               <CheckCheck className="w-4 h-4 mr-2" />

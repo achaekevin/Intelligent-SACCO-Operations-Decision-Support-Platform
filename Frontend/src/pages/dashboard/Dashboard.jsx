@@ -364,7 +364,7 @@ const Dashboard = () => {
               value={formatKES(stats.totalDeposits)} 
               icon={Wallet} 
               accent="teal" 
-              onClick={() => navigate('/savings/deposits')}
+              onClick={() => navigate('/transactions')}
               subtitle={`Withdrawals: ${formatKES(stats.totalWithdrawals)}`}
             />
             <StatCard 
@@ -379,7 +379,7 @@ const Dashboard = () => {
               value={formatKES(stats.monthlyIncome)} 
               icon={TrendingUp} 
               accent="info" 
-              onClick={() => navigate('/reports/financial')}
+              onClick={() => navigate('/reports')}
               subtitle="Interest + Fees"
             />
             <StatCard 
@@ -387,7 +387,7 @@ const Dashboard = () => {
               value={formatKES(stats.yearToDateRevenue)} 
               icon={TrendingUp} 
               accent="info" 
-              onClick={() => navigate('/reports/financial')}
+              onClick={() => navigate('/reports')}
               subtitle="Year to Date"
             />
             <StatCard 

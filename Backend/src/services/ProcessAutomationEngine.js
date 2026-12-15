@@ -7,6 +7,7 @@ import { formatAmount, generateTransactionRef } from '../utils/helpers.js';
 import accountingSnakeService from './accountingSnakeService.js';
 import notificationService from './notificationService.js';
 import smsService from './smsService.js';
+import { ForbiddenError } from '../utils/errors.js';
 import logger from '../utils/logger.js';
 
 export class ProcessAutomationEngine {
@@ -163,22 +164,29 @@ export class ProcessAutomationEngine {
           totalInterestPosted = formatAmount(totalInterestPosted + interest);
           recordsAffected += 1;
         }
+
+        if (totalInterestPosted > 0) {
+          try {
+            await accountingSnakeService.post({
+              organizationId: orgId,
+              description: `Monthly Savings Interest Posting (${monthKey})`,
+              postedBy: triggeredBy,
+              transaction: t,
+              lines: [
+                { accountCode: '5002', type: 'debit', amount: totalInterestPosted },
+                { accountCode: '2001', type: 'credit', amount: totalInterestPosted },
+              ],
+            });
+          } catch (glErr) {
+            if (glErr instanceof ForbiddenError) throw glErr;
+            logger.warn(`Monthly interest GL post skipped: ${glErr.message}`);
+          }
+        }
+
         await t.commit();
       } catch (err) {
         await t.rollback();
         throw err;
-      }
-
-      if (totalInterestPosted > 0) {
-        await accountingSnakeService.post({
-          organizationId: orgId,
-          description: `Monthly Savings Interest Posting (${monthKey})`,
-          postedBy: triggeredBy,
-          lines: [
-            { accountCode: '5002', type: 'debit', amount: totalInterestPosted },
-            { accountCode: '2001', type: 'credit', amount: totalInterestPosted },
-          ],
-        }).catch((e) => logger.warn(`Monthly interest GL post skipped: ${e.message}`));
       }
 
       countNote = `Posted KES ${totalInterestPosted.toLocaleString()} interest across ${recordsAffected} account(s) for ${monthKey}.`;

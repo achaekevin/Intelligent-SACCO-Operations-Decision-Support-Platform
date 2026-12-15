@@ -1,8 +1,35 @@
+import { sequelize } from '../models/index.js';
 import { getDbSchema, safeQuery, resolveOrganizationId } from '../utils/schemaHelper.js';
+
+const RESOLUTION_PREFIX = 'smart_alert_resolution:';
 
 // Smart Alerts & Risk Detection Service (backed by live database queries)
 export class SmartAlertService {
   static resolvedMap = new Map();
+
+  static async _loadResolutions(orgId) {
+    const map = new Map();
+    if (!orgId) return map;
+    const prefixKey = `${RESOLUTION_PREFIX}${orgId}:`;
+    for (const [k, v] of this.resolvedMap.entries()) {
+      if (k.startsWith(prefixKey)) {
+        map.set(k.slice(prefixKey.length), v);
+      }
+    }
+    const rows = await safeQuery(
+      `SELECT setting_key, setting_value FROM organization_settings WHERE organization_id = ? AND setting_key LIKE ?`,
+      [orgId, `${RESOLUTION_PREFIX}%`]
+    );
+    for (const row of rows) {
+      const alertId = row.setting_key.slice(RESOLUTION_PREFIX.length);
+      try {
+        map.set(alertId, JSON.parse(row.setting_value));
+      } catch {
+        map.set(alertId, { note: row.setting_value, resolvedAt: null });
+      }
+    }
+    return map;
+  }
 
   static async getAlerts({ severity, status, organizationId = null } = {}) {
     const schema = await getDbSchema();
@@ -10,7 +37,8 @@ export class SmartAlertService {
     const list = [];
 
     if (schema.isSnakeCase && orgId) {
-      const [overdueLoans, pendingHighWithdrawals, dormantMembers] = await Promise.all([
+      const [resolutions, overdueLoans, pendingHighWithdrawals, dormantMembers] = await Promise.all([
+        this._loadResolutions(orgId),
         safeQuery(
           `SELECT l.id, l.loan_number, l.balance_amount, l.member_id,
                   CONCAT(m.first_name, ' ', m.last_name) AS memberName,
@@ -48,7 +76,7 @@ export class SmartAlertService {
 
       overdueLoans.forEach((row) => {
         const id = `alt_loan_${row.id}`;
-        const resolution = this.resolvedMap.get(id);
+        const resolution = resolutions.get(id);
         list.push({
           id,
           memberId: row.member_id,
@@ -67,7 +95,7 @@ export class SmartAlertService {
 
       pendingHighWithdrawals.forEach((row) => {
         const id = `alt_appr_${row.id}`;
-        const resolution = this.resolvedMap.get(id);
+        const resolution = resolutions.get(id);
         list.push({
           id,
           memberId: null,
@@ -86,7 +114,7 @@ export class SmartAlertService {
 
       dormantMembers.forEach((row) => {
         const id = `alt_dormant_${row.id}`;
-        const resolution = this.resolvedMap.get(id);
+        const resolution = resolutions.get(id);
         list.push({
           id,
           memberId: row.id,
@@ -110,13 +138,39 @@ export class SmartAlertService {
     return filtered;
   }
 
-  static resolveAlert(alertId, resolutionNote) {
+  static async resolveAlert(alertId, resolutionNote, organizationId = null) {
     const resolvedAt = new Date().toISOString();
-    this.resolvedMap.set(alertId, { note: resolutionNote, resolvedAt });
+    const orgId = await resolveOrganizationId(organizationId);
+    const payload = { note: resolutionNote || 'Reviewed and resolved', resolvedAt };
+
+    if (orgId) {
+      this.resolvedMap.set(`${RESOLUTION_PREFIX}${orgId}:${alertId}`, payload);
+      const schema = await getDbSchema();
+      if (schema.isSnakeCase && schema.tables.has('organization_settings')) {
+        const key = `${RESOLUTION_PREFIX}${alertId}`.slice(0, 100);
+        const [ex] = await safeQuery(
+          `SELECT id FROM organization_settings WHERE organization_id = ? AND setting_key = ? LIMIT 1`,
+          [orgId, key]
+        );
+        if (ex) {
+          await sequelize.query(
+            `UPDATE organization_settings SET setting_value = ?, updated_at = NOW() WHERE id = ?`,
+            { replacements: [JSON.stringify(payload), ex.id] }
+          );
+        } else {
+          await sequelize.query(
+            `INSERT INTO organization_settings (id, organization_id, setting_key, setting_value, data_type, updated_at)
+             VALUES (UUID(), ?, ?, ?, 'json', NOW())`,
+            { replacements: [orgId, key, JSON.stringify(payload)] }
+          );
+        }
+      }
+    }
+
     return {
       id: alertId,
       status: 'RESOLVED',
-      resolutionNote,
+      resolutionNote: payload.note,
       resolvedAt,
     };
   }

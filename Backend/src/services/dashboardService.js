@@ -1403,7 +1403,7 @@ class DashboardService {
             [orgId, branchId]
           ),
           safeScalar(
-            `SELECT COALESCE(SUM(lr.amount), 0) AS val FROM loan_repayments lr JOIN loans l ON l.id = lr.loan_id JOIN members m ON m.id = l.member_id WHERE m.organization_id = ? AND m.branch_id = ?`,
+            `SELECT COALESCE(SUM(lr.amount_paid), 0) AS val FROM loan_repayments lr JOIN loans l ON l.id = lr.loan_id JOIN members m ON m.id = l.member_id WHERE m.organization_id = ? AND m.branch_id = ?`,
             [orgId, branchId]
           ),
         ]);
@@ -1683,7 +1683,13 @@ class DashboardService {
       const branchRows = await safeRows(
         `SELECT b.id, b.name,
                 COUNT(DISTINCT m.id) AS membersCount,
-                COALESCE(SUM(sa.balance), 0) AS totalSavings
+                COALESCE(SUM(sa.balance), 0) AS totalSavings,
+                (SELECT COUNT(*)
+                 FROM loans l
+                 INNER JOIN members ml ON ml.id = l.member_id
+                 WHERE ml.organization_id = ?
+                   AND ml.branch_id = b.id
+                   AND UPPER(l.status) IN ('DISBURSED','ACTIVE','RESTRUCTURED')) AS activeLoansCount
          FROM branches b
          LEFT JOIN members m ON m.branch_id = b.id
          LEFT JOIN savings_accounts sa ON sa.member_id = m.id AND UPPER(sa.status) = 'ACTIVE'
@@ -1691,12 +1697,13 @@ class DashboardService {
          GROUP BY b.id, b.name
          ORDER BY b.created_at ASC
          LIMIT 5`,
-        [orgId]
+        [orgId, orgId]
       );
       branches = branchRows.map((b) => ({
         name: b.name,
         members: Number(b.membersCount || 0),
         savings: parseFloat(b.totalSavings || 0),
+        activeLoans: Number(b.activeLoansCount || 0),
         recoveryRate: adminStats.loanRecoveryRate,
       }));
     } else {
@@ -1710,7 +1717,14 @@ class DashboardService {
               [b.id, orgId]
             )
           );
-          return { name: b.name, members, savings: sav, recoveryRate: adminStats.loanRecoveryRate };
+          const activeLoans = await Loan.count({
+            where: {
+              organizationId: orgId,
+              branchId: b.id,
+              status: { [Op.in]: ['disbursed', 'active', 'restructured'] },
+            },
+          });
+          return { name: b.name, members, savings: sav, activeLoans, recoveryRate: adminStats.loanRecoveryRate };
         })
       );
     }

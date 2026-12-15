@@ -1921,7 +1921,7 @@ class LoanSnakeService {
     }
   }
 
-  async repay(id, organizationId, { amount, paymentMethod, externalReference, processedBy, skipAccounting = false }) {
+  async repay(id, organizationId, { amount, paymentMethod, externalReference, processedBy, skipAccounting = false, transaction: extTx = null }) {
     const { loan } = await resolveLoanOrApp(id, organizationId);
     if (!loan || !['ACTIVE', 'RESTRUCTURED', 'DEFAULTED'].includes(loan.status)) {
       throw new AppError('Only active/disbursed loans can receive repayments.', 400);
@@ -1940,7 +1940,7 @@ class LoanSnakeService {
       }
     }
 
-    const t = await sequelize.transaction();
+    const t = extTx || (await sequelize.transaction());
     try {
       const [lockedLoans] = await sequelize.query(
         `SELECT * FROM loans WHERE id = ? LIMIT 1 FOR UPDATE`,
@@ -2076,24 +2076,35 @@ class LoanSnakeService {
         }
       }
 
-      await t.commit();
-      await writeAudit(processedBy, 'LOAN_REPAYMENT', 'loans', loan.id, null, {
-        repaymentId,
-        receiptNo,
-        amount: parsedAmount,
-        principalPaid,
-        interestPaid,
-        penaltyPaid,
-        paymentMethod: dbMethod,
-      });
+      if (!extTx) {
+        await t.commit();
+        await writeAudit(processedBy, 'LOAN_REPAYMENT', 'loans', loan.id, null, {
+          repaymentId,
+          receiptNo,
+          amount: parsedAmount,
+          principalPaid,
+          interestPaid,
+          penaltyPaid,
+          paymentMethod: dbMethod,
+        });
 
-      const updated = await resolveLoanOrApp(loan.id, organizationId);
-      const result = formatUnifiedRecord(updated.application, updated.loan, null);
-      result.lastRepaymentId = repaymentId;
-      result.lastReceiptNumber = receiptNo;
-      return result;
+        const updated = await resolveLoanOrApp(loan.id, organizationId);
+        const result = formatUnifiedRecord(updated.application, updated.loan, null);
+        result.lastRepaymentId = repaymentId;
+        result.lastReceiptNumber = receiptNo;
+        return result;
+      }
+
+      return {
+        id: loan.id,
+        loanNumber: loan.loan_number,
+        balanceAmount: newBalance,
+        status: newStatus.toLowerCase(),
+        lastRepaymentId: repaymentId,
+        lastReceiptNumber: receiptNo,
+      };
     } catch (err) {
-      await t.rollback();
+      if (!extTx) await t.rollback();
       throw err;
     }
   }

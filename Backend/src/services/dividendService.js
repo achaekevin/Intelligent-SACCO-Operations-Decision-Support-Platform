@@ -265,26 +265,23 @@ class DividendService {
         }
       );
 
-      await t.commit();
-    } catch (err) {
-      await t.rollback();
-      throw err;
-    }
-
-    if (totalCredited > 0) {
-      try {
+      if (totalCredited > 0) {
         await accountingSnakeService.post({
           organizationId: orgId,
           description: `FY ${decl.financial_year} Annual Dividend Distribution (${paidCount} members)`,
           postedBy: checkerUser.id,
+          transaction: t,
           lines: [
             { accountCode: '3002', type: 'debit', amount: totalCredited },
             { accountCode: '2001', type: 'credit', amount: totalCredited },
           ],
         });
-      } catch (err) {
-        logger.warn(`Dividend GL posting skipped: ${err.message}`);
       }
+
+      await t.commit();
+    } catch (err) {
+      await t.rollback();
+      throw err;
     }
 
     for (const pm of paidMembers) {

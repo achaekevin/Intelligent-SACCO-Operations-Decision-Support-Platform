@@ -68,7 +68,7 @@ export class AnalyticsService {
     const fastestGrowingBranches = (publicSummary.branches || []).map((b) => ({
       name: b.name,
       memberGrowthPct: `${b.members} members`,
-      newLoansCount: adminStats.activeLoans || 0,
+      newLoansCount: b.activeLoans ?? adminStats.activeLoans ?? 0,
       netSavingsDepositKES: b.savings || 0,
     }));
 

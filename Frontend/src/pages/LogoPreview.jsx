@@ -196,7 +196,7 @@ const LogoPreview = () => {
             How to Export Logo
           </h2>
           <div className="space-y-3 text-[#292521] dark:text-ink-300">
-            <p><strong>As PNG:</strong> Right-click on any logo above → "Save image as" → Choose PNG format</p>
+            <p><strong>As PNG:</strong> Right-click on any logo above → &quot;Save image as&quot; → Choose PNG format</p>
             <p><strong>As SVG:</strong> Open browser DevTools → Copy SVG code from the component files</p>
             <p><strong>High Resolution:</strong> SVG is vector-based, so it scales infinitely without quality loss</p>
             <p><strong>Code Location:</strong> <code className="bg-white dark:bg-ink-900 px-2 py-1 rounded">Frontend/src/components/common/ImaraLogo.jsx</code></p>

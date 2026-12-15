@@ -36,7 +36,7 @@ const ViewMember = () => {
 
       // Fetch savings accounts
       try {
-        const savingsRes = await axios.get(`${API_URL}/savings?memberId=${id}`, { headers })
+        const savingsRes = await axios.get(`${API_URL}/savings/members/${id}/accounts`, { headers })
         setSavingsAccounts(savingsRes.data.data || [])
       } catch (err) {
         console.error('Failed to fetch savings:', err)
@@ -72,17 +72,17 @@ const ViewMember = () => {
   const fullName = `${member.firstName} ${member.lastName}`
   const ordinarySavings = savingsAccounts.find(acc => acc.accountType === 'ordinary')
   const shareCapital = savingsAccounts.find(acc => acc.accountType === 'share_capital')
-  const activeLoans = loans.filter(l => l.status === 'disbursed').length
+  const activeLoans = loans.filter(l => ['disbursed', 'active', 'restructured'].includes(String(l.status || '').toLowerCase())).length
 
   const loanCols = [
     { key: 'loanNumber', label: 'Loan #' },
-    { key: 'product', label: 'Type', render: (r) => r.product?.name || 'N/A' },
-    { key: 'principal', label: 'Principal', render: (r) => formatKES(r.principal) },
-    { key: 'balance', label: 'Balance', render: (r) => formatKES(r.balance) },
+    { key: 'product', label: 'Type', render: (r) => r.product?.name || r.productName || 'N/A' },
+    { key: 'principal', label: 'Principal', render: (r) => formatKES(r.principalAmount ?? r.principal ?? 0) },
+    { key: 'balance', label: 'Balance', render: (r) => formatKES(r.outstandingBalance ?? r.balance ?? 0) },
     { key: 'status', label: 'Status', render: (r) => <Badge>{r.status}</Badge> },
   ]
 
-  const nextOfKin = member.nextOfKin?.filter(kin => kin.isPrimary) || []
+  const nextOfKin = member.nextOfKin?.filter(kin => kin.isPrimary !== false && !kin.isBeneficiary) || []
   const beneficiaries = member.nextOfKin?.filter(kin => kin.isBeneficiary) || []
 
   return (
@@ -197,7 +197,7 @@ const ViewMember = () => {
               <div className="grid grid-cols-2 gap-4 text-sm">
                 <div>
                   <span className="text-ink-400">Name:</span>
-                  <span className="ml-2 font-medium">{kin.name}</span>
+                  <span className="ml-2 font-medium">{kin.name || kin.fullName || kin.full_name}</span>
                 </div>
                 <div>
                   <span className="text-ink-400">Phone:</span>
@@ -230,7 +230,7 @@ const ViewMember = () => {
               <div className="grid grid-cols-2 gap-4 text-sm">
                 <div>
                   <span className="text-ink-400">Name:</span>
-                  <span className="ml-2 font-medium">{ben.name}</span>
+                  <span className="ml-2 font-medium">{ben.name || ben.fullName || ben.full_name}</span>
                 </div>
                 <div>
                   <span className="text-ink-400">Phone:</span>

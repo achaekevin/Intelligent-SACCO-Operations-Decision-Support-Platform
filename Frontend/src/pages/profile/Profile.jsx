@@ -151,8 +151,8 @@ const Profile = () => {
       if ((user?.role || '').toLowerCase() === 'member') {
         try {
           await api.put('/api/v1/members/me/profile', { phone: data.phone })
-          dispatch(updateProfileState(updatePayload))
-          toast.success('Profile updated successfully!')
+          dispatch(updateProfileState({ phone: data.phone }))
+          toast.success('Contact phone number updated successfully.')
         } catch (memberErr) {
           const parsed = parseApiError(memberErr)
           toast.error(formatErrorMessage(parsed, 'Failed to update contact details'))
@@ -160,10 +160,10 @@ const Profile = () => {
         return
       }
 
-      try {
-        await dispatch(updateProfile(updatePayload))
-      } catch {
-        dispatch(updateProfileState(updatePayload))
+      const result = await dispatch(updateProfile(updatePayload))
+      if (updateProfile.rejected.match(result)) {
+        toast.error(result.payload || 'Failed to update profile details')
+        return
       }
 
       toast.success('Profile updated successfully!')
@@ -232,11 +232,24 @@ const Profile = () => {
 
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
             <FormField label="Full Name" error={errors.name} required>
-              <TextInput register={register} name="name" error={errors.name} placeholder="e.g. John Doe" />
+              <TextInput
+                register={register}
+                name="name"
+                error={errors.name}
+                disabled={(user?.role || '').toLowerCase() === 'member'}
+                className={(user?.role || '').toLowerCase() === 'member' ? 'bg-ink-50 dark:bg-ink-900 cursor-not-allowed opacity-75' : ''}
+              />
             </FormField>
 
             <FormField label="Email Address" error={errors.email} required>
-              <TextInput register={register} name="email" type="email" error={errors.email} placeholder="name@sacco.com" />
+              <TextInput
+                register={register}
+                name="email"
+                type="email"
+                error={errors.email}
+                disabled={(user?.role || '').toLowerCase() === 'member'}
+                className={(user?.role || '').toLowerCase() === 'member' ? 'bg-ink-50 dark:bg-ink-900 cursor-not-allowed opacity-75' : ''}
+              />
             </FormField>
 
             <FormField label="Phone Number" error={errors.phone}>

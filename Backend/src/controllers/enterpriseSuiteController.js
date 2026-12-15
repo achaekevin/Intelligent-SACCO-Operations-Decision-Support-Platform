@@ -187,10 +187,14 @@ export const getSmartAlerts = async (req, res, next) => {
   }
 };
 
-export const resolveSmartAlert = (req, res) => {
-  const { alertId, note } = req.body;
-  const alert = SmartAlertService.resolveAlert(alertId, note);
-  res.json({ success: true, data: alert });
+export const resolveSmartAlert = async (req, res, next) => {
+  try {
+    const { alertId, note } = req.body;
+    const alert = await SmartAlertService.resolveAlert(alertId, note, req.user?.organizationId);
+    res.json({ success: true, data: alert });
+  } catch (err) {
+    next(err);
+  }
 };
 
 export const getFraudFlags = async (req, res, next) => {

@@ -57,7 +57,7 @@ const ResetPassword = () => {
   return (
     <div>
       <h1 className="font-display text-2xl font-bold text-[#292521] dark:text-ivory">Set a new password</h1>
-      <p className="text-sm text-[#746C64] mt-1.5 mb-6">Choose a strong password you haven't used before.</p>
+      <p className="text-sm text-[#746C64] mt-1.5 mb-6">Choose a strong password you haven&apos;t used before.</p>
       <form onSubmit={handleSubmit(onSubmit)} noValidate>
         <FormField label="New password" error={errors.password} required>
           <div className="relative">

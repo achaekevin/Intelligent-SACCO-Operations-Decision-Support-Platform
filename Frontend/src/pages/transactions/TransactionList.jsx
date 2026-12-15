@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react'
-import { Search, Filter, Download, RotateCcw, Eye, Receipt, X } from 'lucide-react'
+import { Search, Filter, Download, RotateCcw, Receipt, X } from 'lucide-react'
 import { toast } from 'react-toastify'
 import axios from 'axios'
 import PageHeader from '../../components/common/PageHeader'
@@ -268,7 +268,7 @@ const TransactionList = () => {
             {totalReversals}
           </p>
           <p className="text-xs text-ink-400 mt-1">
-            {((totalReversals / filteredTransactions.length) * 100).toFixed(1)}% of total
+            {filteredTransactions.length ? ((totalReversals / filteredTransactions.length) * 100).toFixed(1) : '0.0'}% of total
           </p>
         </Card>
       </div>

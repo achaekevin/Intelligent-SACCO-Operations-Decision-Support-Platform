@@ -157,6 +157,50 @@ class AccountingSnakeService {
     return { entries: mapped, total, page: p, limit: l };
   }
 
+  async getJournalEntryById(entryId, organizationId) {
+    await ensureGovernanceTables();
+    const [e] = await safeQuery(
+      `SELECT je.*, u.email AS posted_by_email, u.first_name, u.last_name
+       FROM journal_entries je
+       LEFT JOIN users u ON u.id = je.posted_by
+       WHERE je.id = ? AND je.organization_id = ? LIMIT 1`,
+      [entryId, organizationId]
+    );
+    if (!e) return null;
+
+    const lines = await safeQuery(
+      `SELECT jel.*, coa.account_code, coa.account_name, coa.account_type
+       FROM journal_entry_lines jel
+       JOIN chart_of_accounts coa ON coa.id = jel.account_id
+       WHERE jel.journal_entry_id = ?`,
+      [e.id]
+    );
+    const entryLines = lines.map((ln) => ({
+      id: ln.id,
+      accountId: ln.account_id,
+      debit: parseFloat(ln.debit || 0),
+      credit: parseFloat(ln.credit || 0),
+      type: parseFloat(ln.debit || 0) > 0 ? 'debit' : 'credit',
+      amount: parseFloat(ln.debit || 0) > 0 ? parseFloat(ln.debit) : parseFloat(ln.credit || 0),
+      account: { code: ln.account_code, name: ln.account_name, type: String(ln.account_type).toLowerCase() },
+    }));
+    const totalDebit = entryLines.reduce((s, x) => s + x.debit, 0);
+    const totalCredit = entryLines.reduce((s, x) => s + x.credit, 0);
+    return {
+      id: e.id,
+      reference: e.entry_number,
+      date: e.entry_date,
+      description: e.narration,
+      postedBy: e.posted_by_email ? `${e.first_name || ''} ${e.last_name || ''}`.trim() || e.posted_by_email : 'System',
+      postedById: e.posted_by,
+      totalDebit: formatAmount(totalDebit),
+      totalCredit: formatAmount(totalCredit),
+      status: 'posted',
+      lines: entryLines,
+      createdAt: e.created_at,
+    };
+  }
+
   async post({ organizationId, description, date, lines = [], postedBy, transaction: extTx }) {
     await ensureGovernanceTables();
     if (!lines || lines.length < 2) {
@@ -359,38 +403,47 @@ class AccountingSnakeService {
     const ref = payload.reference || generateTransactionRef();
     const id = crypto.randomUUID();
 
-    if (kind === 'INCOME') {
-      await sequelize.query(
-        `INSERT INTO income (id, category_id, branch_id, amount, reference, received_from, description, income_date, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW())`,
-        { replacements: [id, payload.categoryId, branchId || null, amount, ref, payload.party || 'Member / Partner', payload.description || 'Operating income', recordDate] }
-      );
-      await this.post({
-        organizationId,
-        description: `Income (${ref}): ${payload.description || payload.party || 'SACCO Income'}`,
-        date: recordDate,
-        postedBy: user.id,
-        lines: [
-          { accountCode: '1001', type: 'debit', amount },
-          { accountCode: '4002', type: 'credit', amount },
-        ],
-      }).catch(() => {});
-    } else {
-      await sequelize.query(
-        `INSERT INTO expenses (id, category_id, branch_id, amount, reference, paid_to, description, expense_date, created_at)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW())`,
-        { replacements: [id, payload.categoryId, branchId || null, amount, ref, payload.party || 'Vendor / Supplier', payload.description || 'Operating expense', recordDate] }
-      );
-      await this.post({
-        organizationId,
-        description: `Expense (${ref}): ${payload.description || payload.party || 'SACCO Expense'}`,
-        date: recordDate,
-        postedBy: user.id,
-        lines: [
-          { accountCode: '5001', type: 'debit', amount },
-          { accountCode: '1001', type: 'credit', amount },
-        ],
-      }).catch(() => {});
+    const t = await sequelize.transaction();
+    try {
+      if (kind === 'INCOME') {
+        await sequelize.query(
+          `INSERT INTO income (id, category_id, branch_id, amount, reference, received_from, description, income_date, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW())`,
+          { replacements: [id, payload.categoryId, branchId || null, amount, ref, payload.party || 'Member / Partner', payload.description || 'Operating income', recordDate], transaction: t }
+        );
+        await this.post({
+          organizationId,
+          description: `Income (${ref}): ${payload.description || payload.party || 'SACCO Income'}`,
+          date: recordDate,
+          postedBy: user.id,
+          transaction: t,
+          lines: [
+            { accountCode: '1001', type: 'debit', amount },
+            { accountCode: '4002', type: 'credit', amount },
+          ],
+        });
+      } else {
+        await sequelize.query(
+          `INSERT INTO expenses (id, category_id, branch_id, amount, reference, paid_to, description, expense_date, created_at)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, NOW())`,
+          { replacements: [id, payload.categoryId, branchId || null, amount, ref, payload.party || 'Vendor / Supplier', payload.description || 'Operating expense', recordDate], transaction: t }
+        );
+        await this.post({
+          organizationId,
+          description: `Expense (${ref}): ${payload.description || payload.party || 'SACCO Expense'}`,
+          date: recordDate,
+          postedBy: user.id,
+          transaction: t,
+          lines: [
+            { accountCode: '5001', type: 'debit', amount },
+            { accountCode: '1001', type: 'credit', amount },
+          ],
+        });
+      }
+      await t.commit();
+    } catch (err) {
+      await t.rollback();
+      throw err;
     }
 
     return { id, kind, amount, reference: ref, date: recordDate };

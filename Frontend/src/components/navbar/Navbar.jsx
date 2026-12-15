@@ -17,6 +17,7 @@ const Navbar = () => {
   const { user, logout } = useAuth()
   const [profileOpen, setProfileOpen] = useState(false)
   const [notifOpen, setNotifOpen] = useState(false)
+  const [searchQuery, setSearchQuery] = useState('')
   const profileRef = useRef(null)
   const notifRef = useRef(null)
 
@@ -43,15 +44,24 @@ const Navbar = () => {
         >
           <Menu size={22} />
         </button>
-        <div className="hidden md:flex items-center gap-2 bg-[#FAF7F1] border border-[#E8E1D8] dark:bg-ink-700/50 dark:border-ink-600 rounded-lg px-3 py-2 w-full max-w-sm focus-within:border-[#79563F] focus-within:ring-2 focus-within:ring-[#D7BE9D]/40 dark:focus-within:ring-bronze-800 transition-colors">
+        <form
+          onSubmit={(e) => {
+            e.preventDefault()
+            const q = searchQuery.trim()
+            navigate(q ? `/members/search?q=${encodeURIComponent(q)}` : '/members/search')
+          }}
+          className="hidden md:flex items-center gap-2 bg-[#FAF7F1] border border-[#E8E1D8] dark:bg-ink-700/50 dark:border-ink-600 rounded-lg px-3 py-2 w-full max-w-sm focus-within:border-[#79563F] focus-within:ring-2 focus-within:ring-[#D7BE9D]/40 dark:focus-within:ring-bronze-800 transition-colors"
+        >
           <Search size={16} className="text-[#5A524B] dark:text-ink-300" />
           <input
             type="text"
+            value={searchQuery}
+            onChange={(e) => setSearchQuery(e.target.value)}
             aria-label="Search members, loans, and transactions"
             placeholder="Search members, loans, transactions..."
             className="bg-transparent text-sm outline-none w-full placeholder:text-[#746C64] dark:placeholder:text-ink-300 text-[#292521] dark:text-ink-100"
           />
-        </div>
+        </form>
       </div>
 
       <div className="flex items-center gap-2">
@@ -138,14 +148,16 @@ const Navbar = () => {
               >
                 <KeyRound size={16} /> Change Password
               </button>
-              <button
-                type="button"
-                role="menuitem"
-                onClick={() => { navigate('/settings'); setProfileOpen(false) }}
-                className="w-full flex items-center gap-2 px-4 py-2 text-sm text-[#292521] dark:text-ink-100 hover:bg-[#FAF7F1] dark:hover:bg-ink-700/50"
-              >
-                <Settings size={16} /> Settings
-              </button>
+              {(user?.role || '').toLowerCase() === 'sacco_admin' && (
+                <button
+                  type="button"
+                  role="menuitem"
+                  onClick={() => { navigate('/settings'); setProfileOpen(false) }}
+                  className="w-full flex items-center gap-2 px-4 py-2 text-sm text-[#292521] dark:text-ink-100 hover:bg-[#FAF7F1] dark:hover:bg-ink-700/50"
+                >
+                  <Settings size={16} /> Settings
+                </button>
+              )}
               <hr className="my-1 border-[#E8E1D8] dark:border-ink-700" />
               <button
                 type="button"

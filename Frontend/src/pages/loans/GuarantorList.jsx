@@ -1,8 +1,8 @@
 import { useState, useEffect } from 'react'
 import { useSelector } from 'react-redux'
 import { 
-  Search, Plus, X, CheckCircle, XCircle, AlertTriangle, 
-  TrendingUp, Users, DollarSign, UserCheck, Shield
+  Search, Plus, CheckCircle, XCircle, AlertTriangle, 
+  TrendingUp, Users, UserCheck, Shield
 } from 'lucide-react'
 import PageHeader from '../../components/common/PageHeader'
 import DataTable from '../../components/tables/DataTable'
@@ -245,15 +245,15 @@ const GuarantorList = () => {
       label: 'Status', 
       render: (r) => {
         const statusConfig = {
-          pending: { color: 'yellow', icon: AlertTriangle },
-          accepted: { color: 'green', icon: CheckCircle },
-          declined: { color: 'red', icon: XCircle },
-          released: { color: 'gray', icon: Shield }
+          pending: { variant: 'warning', icon: AlertTriangle },
+          accepted: { variant: 'success', icon: CheckCircle },
+          declined: { variant: 'danger', icon: XCircle },
+          released: { variant: 'neutral', icon: Shield }
         }
         const config = statusConfig[r.status] || statusConfig.pending
         const Icon = config.icon
         return (
-          <Badge color={config.color}>
+          <Badge variant={config.variant}>
             <Icon className="w-3 h-3 mr-1" />
             {r.status}
           </Badge>
@@ -281,7 +281,7 @@ const GuarantorList = () => {
               </button>
             </>
           )}
-          {['accepted'].includes(r.status) && ['SACCO Admin', 'Loan Officer'].includes(user?.role) && (
+          {['accepted'].includes(r.status) && ['sacco_admin', 'manager', 'loan_officer'].includes((user?.role || '').toLowerCase()) && (
             <button
               onClick={() => handleRelease(r.id)}
               className="text-[#493326] hover:text-[#746C64] text-sm font-medium"
@@ -305,8 +305,8 @@ const GuarantorList = () => {
       <PageHeader 
         title="Guarantor Management" 
         subtitle="Track guarantor commitments, validate shares, and manage liability across all loans"
-        action={
-          ['SACCO Admin', 'Loan Officer'].includes(user?.role) && (
+        actions={
+          ['sacco_admin', 'manager', 'loan_officer'].includes((user?.role || '').toLowerCase()) && (
             <Button onClick={() => setShowAddModal(true)}>
               <Plus className="w-4 h-4 mr-2" />
               Add Guarantor
@@ -594,7 +594,7 @@ const GuarantorList = () => {
                           Borrower: {g.loan?.member?.firstName} {g.loan?.member?.lastName}
                         </div>
                       </div>
-                      <Badge color={g.status === 'accepted' ? 'green' : 'yellow'}>
+                      <Badge variant={g.status === 'accepted' ? 'success' : g.status === 'declined' ? 'danger' : g.status === 'released' ? 'neutral' : 'warning'}>
                         {g.status}
                       </Badge>
                     </div>

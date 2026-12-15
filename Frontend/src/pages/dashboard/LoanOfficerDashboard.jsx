@@ -170,7 +170,7 @@ const LoanOfficerDashboard = () => {
               value={`${stats.portfolioAtRisk}%`}
               icon={AlertTriangle}
               accent="danger"
-              onClick={() => navigate('/loans?status=overdue')}
+              onClick={() => navigate('/loans?status=arrears')}
               subtitle={`${stats.overdueLoansCount} overdue loans`}
             />
             <StatCard
@@ -213,14 +213,14 @@ const LoanOfficerDashboard = () => {
             <span className="text-xs font-medium">Guarantors</span>
           </button>
           <button
-            onClick={() => navigate('/loans/repayment')}
+            onClick={() => navigate('/loans?status=disbursed')}
             className="flex flex-col items-center justify-center p-3 rounded-lg bg-[#5E4232] hover:bg-[#79563F] text-[#FAF7F1] transition border border-[#D7BE9D]/30"
           >
             <DollarSign className="w-5 h-5 text-[#D7BE9D] mb-1" />
-            <span className="text-xs font-medium">Loan Repayments</span>
+            <span className="text-xs font-medium">Active Loans</span>
           </button>
           <button
-            onClick={() => navigate('/members/search')}
+            onClick={() => navigate('/enterprise/eligibility')}
             className="flex flex-col items-center justify-center p-3 rounded-lg bg-[#5E4232] hover:bg-[#79563F] text-[#FAF7F1] transition border border-[#D7BE9D]/30"
           >
             <Search className="w-5 h-5 text-[#D7BE9D] mb-1" />

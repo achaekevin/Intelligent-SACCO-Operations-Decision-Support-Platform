@@ -208,6 +208,16 @@ class OrganizationService {
   }
 
   async updateStatus(id, status) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      const [org] = await safeQuery(`SELECT id FROM organizations WHERE id = ? LIMIT 1`, [id]);
+      if (!org) throw new NotFoundError('Organization not found.');
+      await sequelize.query(`UPDATE organizations SET status = ?, updated_at = NOW() WHERE id = ?`, {
+        replacements: [String(status || 'ACTIVE').toUpperCase(), id],
+      });
+      await redisDel(`org:${id}`);
+      return this.getById(id);
+    }
     const org = await organizationRepository.update(id, { status });
     await redisDel(`org:${id}`);
     return org;
@@ -238,6 +248,22 @@ class OrganizationService {
   // Super Admin: list all organizations
   async listAll({ page = 1, limit = 20, status } = {}) {
     const offset = (page - 1) * limit;
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      const params = [];
+      let extra = '';
+      if (status) {
+        extra = 'WHERE LOWER(status) = ?';
+        params.push(String(status).toLowerCase());
+      }
+      const count = await safeScalar(`SELECT COUNT(*) AS total FROM organizations ${extra}`, params);
+      const rows = await safeQuery(
+        `SELECT id, name, code, registration_number AS registrationNumber, tax_pin AS taxPin, email, phone, website, logo_url AS logoUrl, address, LOWER(status) AS status, created_at AS createdAt, updated_at AS updatedAt
+         FROM organizations ${extra} ORDER BY created_at DESC LIMIT ? OFFSET ?`,
+        [...params, limit, offset]
+      );
+      return { rows, count };
+    }
     const where = {};
     if (status) where.status = status;
     return Organization.findAndCountAll({ where, limit, offset, order: [['createdAt', 'DESC']] });

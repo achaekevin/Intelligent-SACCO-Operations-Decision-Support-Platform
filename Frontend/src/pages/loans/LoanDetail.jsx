@@ -52,8 +52,8 @@ const LoanDetail = () => {
   const [tab, setTab] = useState('schedule')
 
   const [appraisalForm, setAppraisalForm] = useState({
-    monthlyIncome: '90000',
-    monthlyExpenses: '25000',
+    monthlyIncome: '',
+    monthlyExpenses: '',
     collateralVerified: true,
     guarantorsVerified: true,
     riskRating: 'LOW',
@@ -98,6 +98,8 @@ const LoanDetail = () => {
 
   const submitAppraisal = async (e) => {
     e.preventDefault()
+    if (actionBusy) return
+    setActionBusy(true)
     try {
       await axios.post(`${API_URL}/loans/${appTargetId}/assess`, {
         ...appraisalForm,
@@ -108,6 +110,8 @@ const LoanDetail = () => {
       loadAll()
     } catch (err) {
       toast.error(err.response?.data?.message || 'Appraisal failed')
+    } finally {
+      setActionBusy(false)
     }
   }
 
@@ -244,6 +248,8 @@ const LoanDetail = () => {
 
   const submitCollateral = async (e) => {
     e.preventDefault()
+    if (actionBusy) return
+    setActionBusy(true)
     try {
       await axios.post(`${API_URL}/loans/${id}/collateral`, {
         ...collateralForm,
@@ -254,11 +260,15 @@ const LoanDetail = () => {
       loadAll()
     } catch (err) {
       toast.error(err.response?.data?.message || 'Failed to save collateral')
+    } finally {
+      setActionBusy(false)
     }
   }
 
   const submitFollowup = async (e) => {
     e.preventDefault()
+    if (actionBusy) return
+    setActionBusy(true)
     try {
       await axios.post(`${API_URL}/loans/${id}/followups`, followupForm, authHeader())
       toast.success('Collection follow-up logged')
@@ -266,11 +276,15 @@ const LoanDetail = () => {
       loadAll()
     } catch (err) {
       toast.error(err.response?.data?.message || 'Failed to record follow-up')
+    } finally {
+      setActionBusy(false)
     }
   }
 
   const submitRestructure = async (e) => {
     e.preventDefault()
+    if (actionBusy) return
+    setActionBusy(true)
     try {
       await axios.post(`${API_URL}/loans/${id}/restructure-recommend`, {
         newTermMonths: parseInt(restructureForm.newTermMonths, 10),
@@ -282,6 +296,8 @@ const LoanDetail = () => {
       loadAll()
     } catch (err) {
       toast.error(err.response?.data?.message || 'Restructure submission failed')
+    } finally {
+      setActionBusy(false)
     }
   }
 

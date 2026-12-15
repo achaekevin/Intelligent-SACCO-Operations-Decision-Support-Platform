@@ -23,20 +23,21 @@ export class FraudDetectionEngine {
             )
           : [],
         safeQuery(
-          `SELECT national_id, COUNT(*) AS cnt, GROUP_CONCAT(member_number SEPARATOR ', ') AS members
+          `SELECT id_number AS national_id, COUNT(*) AS cnt, GROUP_CONCAT(member_number SEPARATOR ', ') AS members
            FROM members
-           WHERE organization_id = ? AND national_id IS NOT NULL AND national_id <> ''
-           GROUP BY national_id
+           WHERE organization_id = ? AND id_number IS NOT NULL AND id_number <> ''
+           GROUP BY id_number
            HAVING COUNT(*) > 1
            LIMIT 10`,
           [orgId]
         ),
         safeQuery(
-          `SELECT phone, COUNT(*) AS cnt, GROUP_CONCAT(member_number SEPARATOR ', ') AS members
-           FROM members
-           WHERE organization_id = ? AND phone IS NOT NULL AND phone <> ''
-           GROUP BY phone
-           HAVING COUNT(*) > 1
+          `SELECT mc.contact_value AS phone, COUNT(DISTINCT mc.member_id) AS cnt, GROUP_CONCAT(DISTINCT m.member_number SEPARATOR ', ') AS members
+           FROM member_contacts mc
+           INNER JOIN members m ON m.id = mc.member_id
+           WHERE m.organization_id = ? AND mc.contact_type = 'PRIMARY_PHONE' AND mc.contact_value IS NOT NULL AND mc.contact_value <> ''
+           GROUP BY mc.contact_value
+           HAVING COUNT(DISTINCT mc.member_id) > 1
            LIMIT 10`,
           [orgId]
         ),

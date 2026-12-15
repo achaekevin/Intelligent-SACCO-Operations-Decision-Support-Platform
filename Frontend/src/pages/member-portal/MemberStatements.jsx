@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react'
-import { useParams } from 'react-router-dom'
+import { useParams, useSearchParams } from 'react-router-dom'
 import { FileDown, Printer, RefreshCw } from 'lucide-react'
 import { toast } from 'react-toastify'
 import api from '../../services/api'
@@ -22,7 +22,10 @@ const STATEMENT_CATEGORIES = [
 
 const MemberStatements = () => {
   const { id: staffTargetMemberId } = useParams()
-  const [category, setCategory] = useState('all')
+  const [searchParams] = useSearchParams()
+  const initialCategory = searchParams.get('category') || 'all'
+  const validCategories = STATEMENT_CATEGORIES.map((c) => c.key)
+  const [category, setCategory] = useState(validCategories.includes(initialCategory) ? initialCategory : 'all')
   const [startDate, setStartDate] = useState('')
   const [endDate, setEndDate] = useState('')
   const [statement, setStatement] = useState(null)

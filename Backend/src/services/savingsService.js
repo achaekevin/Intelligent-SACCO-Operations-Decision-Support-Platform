@@ -364,10 +364,10 @@ class SavingsService {
   // ─── Interest Accrual ────────────────────────────────────────
 
   async accrueInterest(organizationId) {
-    const accounts = await SavingsAccount.findAll({
-      where: { organizationId, status: 'active', interestRate: { [sequelize.Sequelize?.Op ? 'gt' : 'gt']: 0 } },
-    });
-
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      return savingsSnakeService.accrueInterest(organizationId);
+    }
     const { Op } = await import('sequelize');
     const activeAccounts = await SavingsAccount.findAll({
       where: { organizationId, status: 'active', interestRate: { [Op.gt]: 0 } },

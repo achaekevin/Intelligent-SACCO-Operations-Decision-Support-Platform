@@ -1,35 +1,33 @@
-import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useState, useEffect, useCallback } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import axios from 'axios';
 import { toast } from 'react-toastify';
 import {
-  Search, User, Phone, CreditCard, Hash, IdCard,
-  Wallet, TrendingUp, AlertCircle, Clock, ChevronRight,
-  Building, Mail, Calendar, MapPin
+  Search, User, Phone, CreditCard, IdCard,
+  Wallet, TrendingUp, AlertCircle, ChevronRight,
+  Building, Mail, Calendar
 } from 'lucide-react';
 import PageHeader from '../../components/common/PageHeader';
 import Card from '../../components/common/Card';
 import Button from '../../components/common/Button';
-import { formatKES, formatDate, formatNumber } from '../../utils/format';
+import { formatKES, formatDate } from '../../utils/format';
 
 const API_URL = import.meta.env.VITE_API_URL || 'http://localhost:5000/api/v1';
 
 const MemberSearch = () => {
   const navigate = useNavigate();
-  const [searchQuery, setSearchQuery] = useState('');
+  const [searchParams] = useSearchParams();
+  const initialQuery = searchParams.get('q') || '';
+  const [searchQuery, setSearchQuery] = useState(initialQuery);
   const [searching, setSearching] = useState(false);
   const [searchResults, setSearchResults] = useState([]);
   const [selectedMember, setSelectedMember] = useState(null);
   const [loadingProfile, setLoadingProfile] = useState(false);
   const [memberProfile, setMemberProfile] = useState(null);
 
-  const handleSearch = async (e) => {
-    e.preventDefault();
-    
-    if (!searchQuery.trim()) {
-      toast.error('Please enter a search term');
-      return;
-    }
+  const runSearch = useCallback(async (term) => {
+    const clean = String(term || '').trim();
+    if (!clean) return;
 
     setSearching(true);
     setSelectedMember(null);
@@ -40,15 +38,15 @@ const MemberSearch = () => {
       const response = await axios.get(
         `${API_URL}/members/search`,
         {
-          params: { q: searchQuery.trim() },
+          params: { q: clean },
           headers: { Authorization: `Bearer ${token}` }
         }
       );
 
       setSearchResults(response.data.data || []);
-      
-      if (response.data.data.length === 0) {
-        toast.error('No members found matching your search');
+
+      if ((response.data.data || []).length === 0) {
+        toast.info('No members found matching your search');
       }
     } catch (error) {
       console.error('Search failed:', error);
@@ -57,6 +55,25 @@ const MemberSearch = () => {
     } finally {
       setSearching(false);
     }
+  }, []);
+
+  useEffect(() => {
+    const q = searchParams.get('q') || '';
+    if (q.trim()) {
+      setSearchQuery(q);
+      runSearch(q);
+    }
+  }, [searchParams, runSearch]);
+
+  const handleSearch = async (e) => {
+    e.preventDefault();
+
+    if (!searchQuery.trim()) {
+      toast.error('Please enter a search term');
+      return;
+    }
+
+    await runSearch(searchQuery);
   };
 
   const handleSelectMember = async (member) => {

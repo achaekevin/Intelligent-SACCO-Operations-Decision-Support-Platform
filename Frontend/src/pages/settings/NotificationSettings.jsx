@@ -276,7 +276,7 @@ const NotificationSettings = () => {
                     <Mail className="w-5 h-5 text-success" />
                     <div className="flex-1">
                       <span className="font-medium text-[#292521]">Email Notification</span>
-                      <p className="text-xs text-[#746C64]">Send to member's email address</p>
+                      <p className="text-xs text-[#746C64]">Send to member&apos;s email address</p>
                     </div>
                     <Badge variant="success">Free</Badge>
                   </label>
@@ -291,7 +291,7 @@ const NotificationSettings = () => {
                     <MessageSquare className="w-5 h-5 text-[#79563F]" />
                     <div className="flex-1">
                       <span className="font-medium text-[#292521]">SMS Notification</span>
-                      <p className="text-xs text-[#746C64]">Send text message to member's phone</p>
+                      <p className="text-xs text-[#746C64]">Send text message to member&apos;s phone</p>
                     </div>
                     <Badge variant="warning">Paid</Badge>
                   </label>
@@ -375,7 +375,7 @@ const NotificationSettings = () => {
           <div>
             <h4 className="font-medium text-[#292521] mb-1">Notification Tips</h4>
             <ul className="text-sm text-[#746C64] space-y-1">
-              <li>• Use "Send to All" for critical system announcements</li>
+              <li>• Use &quot;Send to All&quot; for critical system announcements</li>
               <li>• Select specific members for targeted notifications</li>
               <li>• SMS messages are limited to 160 characters</li>
               <li>• In-app and email notifications are free</li>

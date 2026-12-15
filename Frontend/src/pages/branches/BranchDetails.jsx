@@ -208,32 +208,28 @@ const BranchDetails = () => {
           <h3 className="text-xl font-semibold mb-4">Branch Statistics</h3>
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-6">
             <StatCard
-              title="Total Members"
+              label="Total Members"
               value={formatNumber(currentStats.totalMembers || 0)}
               icon={Users}
-              iconBg="bg-[#FAF7F1] border border-[#E8E1D8] dark:bg-[#493326]/30"
-              iconColor="text-[#493326] dark:text-[#D7BE9D]"
+              accent="bronze"
             />
             <StatCard
-              title="Active Members"
+              label="Active Members"
               value={formatNumber(currentStats.activeMembers || 0)}
               icon={Users}
-              iconBg="bg-success-light dark:bg-[#1E4631]"
-              iconColor="text-success dark:text-[#A7F3D0]"
+              accent="success"
             />
             <StatCard
-              title="Total Savings"
+              label="Total Savings"
               value={formatKES(currentStats.totalSavings || 0)}
               icon={Wallet}
-              iconBg="bg-[#F1ECE4] dark:bg-[#79563F]/30"
-              iconColor="text-[#79563F] dark:text-[#D7BE9D]"
+              accent="sand"
             />
             <StatCard
-              title="Active Loans"
+              label="Active Loans"
               value={formatNumber(currentStats.activeLoans || 0)}
               icon={TrendingUp}
-              iconBg="bg-warning-light dark:bg-[#4E3410]"
-              iconColor="text-warning dark:text-[#FDE68A]"
+              accent="warning"
             />
           </div>
         </div>

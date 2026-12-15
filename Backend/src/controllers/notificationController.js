@@ -1,7 +1,7 @@
 import { Notification } from '../models/index.js';
 import notificationService from '../services/notificationService.js';
 import smsService from '../services/smsService.js';
-import { successResponse, paginatedResponse, createdResponse } from '../utils/response.js';
+import { successResponse, paginatedResponse, createdResponse, errorResponse } from '../utils/response.js';
 import { Op } from 'sequelize';
 
 class NotificationController {

@@ -177,11 +177,11 @@ describe('Loan Approval and Workflow Management (Feature 3)', () => {
         });
         for (const l of loans) {
           createdLoanIds.push(l.id);
-          await sequelize.query('DELETE FROM general_ledger WHERE description LIKE ?', { replacements: [`%${l.loan_number}%`] });
           const [jeRows] = await sequelize.query('SELECT id FROM journal_entries WHERE narration LIKE ?', {
             replacements: [`%${l.loan_number}%`],
           });
           for (const je of jeRows) {
+            await sequelize.query('DELETE FROM general_ledger WHERE journal_entry_id = ?', { replacements: [je.id] });
             await sequelize.query('DELETE FROM journal_entry_lines WHERE journal_entry_id = ?', { replacements: [je.id] });
             await sequelize.query('DELETE FROM journal_entries WHERE id = ?', { replacements: [je.id] });
           }
@@ -203,10 +203,13 @@ describe('Loan Approval and Workflow Management (Feature 3)', () => {
       }
       if (createdSavIds.length > 0) {
         const sph = createdSavIds.map(() => '?').join(',');
+        await sequelize.query(`DELETE FROM deposits WHERE savings_account_id IN (${sph})`, { replacements: createdSavIds }).catch(() => {});
+        await sequelize.query(`DELETE FROM withdrawals WHERE savings_account_id IN (${sph})`, { replacements: createdSavIds }).catch(() => {});
         await sequelize.query(`DELETE FROM savings_accounts WHERE id IN (${sph})`, { replacements: createdSavIds });
       }
       if (createdUserIds.length > 0) {
         const uph = createdUserIds.map(() => '?').join(',');
+        await sequelize.query(`DELETE FROM error_diagnostics WHERE user_id IN (${uph})`, { replacements: createdUserIds }).catch(() => {});
         await sequelize.query(`DELETE FROM notifications WHERE user_id IN (${uph})`, { replacements: createdUserIds });
         await sequelize.query(`DELETE FROM audit_logs WHERE user_id IN (${uph})`, { replacements: createdUserIds });
         await sequelize.query(`DELETE FROM idempotency_keys WHERE user_id IN (${uph})`, { replacements: createdUserIds });

@@ -45,8 +45,13 @@ const SavingsSettings = () => {
   }
 
   const toggleStatus = async (p) => {
-    await axios.patch(`${API_URL}/admin/products/savings/${p.id}`, { status: p.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE' }, authHeader())
-    loadProducts()
+    try {
+      await axios.patch(`${API_URL}/admin/products/savings/${p.id}`, { status: p.status === 'ACTIVE' ? 'INACTIVE' : 'ACTIVE' }, authHeader())
+      toast.success(`Savings product ${p.status === 'ACTIVE' ? 'deactivated' : 'activated'}`)
+      loadProducts()
+    } catch (err) {
+      toast.error(err.response?.data?.message || 'Failed to update product status')
+    }
   }
 
   return (

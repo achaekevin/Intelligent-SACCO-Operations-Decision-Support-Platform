@@ -132,17 +132,28 @@ describe('Share Capital Management (Feature 8)', () => {
 
   afterAll(async () => {
     try {
+      if (createdUserIds.length > 0) {
+        const uph = createdUserIds.map(() => '?').join(',');
+        const [postedJes] = await sequelize.query(`SELECT id FROM journal_entries WHERE posted_by IN (${uph})`, {
+          replacements: createdUserIds,
+        });
+        for (const je of postedJes) {
+          await sequelize.query('DELETE FROM general_ledger WHERE journal_entry_id = ?', { replacements: [je.id] });
+          await sequelize.query('DELETE FROM journal_entry_lines WHERE journal_entry_id = ?', { replacements: [je.id] });
+          await sequelize.query('DELETE FROM journal_entries WHERE id = ?', { replacements: [je.id] });
+        }
+      }
       if (createdMemberIds.length > 0) {
         const mph = createdMemberIds.map(() => '?').join(',');
         const [shAccs] = await sequelize.query(`SELECT id, account_number FROM share_accounts WHERE member_id IN (${mph})`, {
           replacements: createdMemberIds,
         });
         for (const sa of shAccs) {
-          await sequelize.query('DELETE FROM general_ledger WHERE description LIKE ?', { replacements: [`%${sa.account_number}%`] });
           const [jeRows] = await sequelize.query('SELECT id FROM journal_entries WHERE narration LIKE ?', {
             replacements: [`%${sa.account_number}%`],
           });
           for (const je of jeRows) {
+            await sequelize.query('DELETE FROM general_ledger WHERE journal_entry_id = ?', { replacements: [je.id] });
             await sequelize.query('DELETE FROM journal_entry_lines WHERE journal_entry_id = ?', { replacements: [je.id] });
             await sequelize.query('DELETE FROM journal_entries WHERE id = ?', { replacements: [je.id] });
           }
@@ -161,7 +172,8 @@ describe('Share Capital Management (Feature 8)', () => {
       }
       if (createdUserIds.length > 0) {
         const uph = createdUserIds.map(() => '?').join(',');
-        await sequelize.query(`DELETE FROM transactions WHERE narrative LIKE '%SHR-%'`);
+        await sequelize.query(`DELETE FROM transactions WHERE narrative LIKE '%SHR-%' OR narrative = 'Initial equity purchase'`);
+        await sequelize.query(`DELETE FROM error_diagnostics WHERE user_id IN (${uph})`, { replacements: createdUserIds }).catch(() => {});
         await sequelize.query(`DELETE FROM notifications WHERE user_id IN (${uph})`, { replacements: createdUserIds });
         await sequelize.query(`DELETE FROM audit_logs WHERE user_id IN (${uph})`, { replacements: createdUserIds });
         await sequelize.query(`DELETE FROM idempotency_keys WHERE user_id IN (${uph})`, { replacements: createdUserIds });

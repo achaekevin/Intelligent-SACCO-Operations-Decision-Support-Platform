@@ -144,8 +144,7 @@ router.get('/journal-entries/:id', authorize(...accountants), async (req, res, n
   try {
     const schema = await getDbSchema();
     if (schema.isSnakeCase) {
-      const { entries } = await accountingSnakeService.listJournalEntries(req.user.organizationId, { limit: 100 });
-      const found = entries.find((e) => e.id === req.params.id);
+      const found = await accountingSnakeService.getJournalEntryById(req.params.id, req.user.organizationId);
       if (!found) return notFoundResponse(res, 'Journal entry not found.');
       return successResponse(res, { data: found });
     }

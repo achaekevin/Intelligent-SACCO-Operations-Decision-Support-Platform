@@ -265,6 +265,41 @@ router.post('/', authorize(...admins), validate(createUserSchema), auditLog('cre
  */
 router.get('/:id', authorize(...admins), async (req, res, next) => {
   try {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      const [u] = await safeQuery(
+        `SELECT u.id, u.organization_id AS organizationId, u.branch_id AS branchId, u.username, u.email,
+                u.first_name AS firstName, u.last_name AS lastName, u.phone, u.user_type AS userType,
+                u.role, u.status, u.mfa_enabled AS mfaEnabled, u.last_login_at AS lastLoginAt,
+                u.created_at AS createdAt, u.updated_at AS updatedAt,
+                b.name AS branchName, b.code AS branchCode
+         FROM users u
+         LEFT JOIN branches b ON b.id = u.branch_id
+         WHERE u.id = ? AND u.organization_id = ? LIMIT 1`,
+        [req.params.id, req.user.organizationId]
+      );
+      if (!u) return notFoundResponse(res, 'User not found.');
+      return successResponse(res, {
+        data: {
+          id: u.id,
+          organizationId: u.organizationId,
+          branchId: u.branchId,
+          username: u.username,
+          email: u.email,
+          firstName: u.firstName,
+          lastName: u.lastName,
+          phone: u.phone,
+          userType: u.userType,
+          role: u.role,
+          status: String(u.status || 'ACTIVE').toLowerCase(),
+          mfaEnabled: Boolean(Number(u.mfaEnabled)),
+          lastLoginAt: u.lastLoginAt,
+          createdAt: u.createdAt,
+          updatedAt: u.updatedAt,
+          branch: u.branchId ? { id: u.branchId, name: u.branchName, code: u.branchCode } : null,
+        },
+      });
+    }
     const user = await User.findOne({
       where: { id: req.params.id, organizationId: req.user.organizationId },
       attributes: { exclude: ['password', 'emailVerificationToken', 'passwordResetToken', 'twoFactorSecret'] },

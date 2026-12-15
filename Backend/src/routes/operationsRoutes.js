@@ -208,7 +208,7 @@ router.get('/tickets', async (req, res, next) => {
       params
     );
 
-    if ([ROLES.SACCO_ADMIN, ROLES.MANAGER, ROLES.CLERK].includes(req.user.role)) {
+    if ([ROLES.SACCO_ADMIN, ROLES.MANAGER, ROLES.LOAN_OFFICER, ROLES.ACCOUNTANT].includes(req.user.role)) {
       const inquiryRows = await safeQuery(
         `SELECT id,
                 inquiry_number AS ticket_number,

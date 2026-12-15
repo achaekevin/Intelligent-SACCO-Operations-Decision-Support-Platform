@@ -290,7 +290,7 @@ const Deposits = () => {
         {/* Quick Stats */}
         <div className="space-y-4">
           <Card>
-            <h3 className="text-sm font-semibold text-ink-700 dark:text-ink-200 mb-3">Today's Deposits</h3>
+            <h3 className="text-sm font-semibold text-ink-700 dark:text-ink-200 mb-3">Today&apos;s Deposits</h3>
             <div className="space-y-2">
               <div className="flex justify-between items-center">
                 <span className="text-sm text-ink-400">Total Amount</span>

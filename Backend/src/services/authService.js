@@ -115,15 +115,17 @@ class AuthService {
   async login({ email, password, otpCode, ipAddress, userAgent = '' }) {
     let user = null;
     const lowerEmail = (email || '').toLowerCase().trim();
+    const schema = await getDbSchema();
 
-    try {
-      user = await authRepository.findByEmail(lowerEmail);
-    } catch (dbErr) {
-      logger.warn(`DB login lookup notice: ${dbErr.message}`);
+    if (!schema.isSnakeCase) {
+      try {
+        user = await authRepository.findByEmail(lowerEmail);
+      } catch (dbErr) {
+        logger.warn(`DB login lookup notice: ${dbErr.message}`);
+      }
     }
 
     if (!user) {
-      const schema = await getDbSchema();
       if (schema.isSnakeCase) {
         const dbRows = await safeQuery(
           `SELECT id, organization_id, branch_id, email, password_hash, first_name, last_name, user_type, role, status, mfa_enabled, mfa_secret
@@ -501,6 +503,10 @@ class AuthService {
    * Verify email with token
    */
   async verifyEmail(token) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      throw new AppError('Email verification tokens are managed during account activation on this deployment.', 400);
+    }
     const user = await authRepository.findByEmailVerificationToken(token);
     if (!user) throw new AppError('Invalid or expired verification token.', 400);
 
@@ -660,6 +666,12 @@ class AuthService {
    * Resend verification email
    */
   async resendVerificationEmail(userId) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) {
+      const [u] = await safeQuery(`SELECT id, email, status FROM users WHERE id = ? LIMIT 1`, [userId]);
+      if (!u) throw new NotFoundError('User not found.');
+      throw new AppError('Email verification is already handled at account activation on this deployment.', 400);
+    }
     const user = await User.findByPk(userId);
     if (!user) throw new NotFoundError('User not found.');
     if (user.isEmailVerified) throw new AppError('Email is already verified.', 400);

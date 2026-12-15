@@ -165,6 +165,8 @@ class MemberService {
   }
 
   async register(organizationId, branchId, data, createdBy) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) return memberSnakeService.register(organizationId, branchId, data, createdBy);
     const t = await sequelize.transaction();
     try {
       // Uniqueness checks
@@ -357,6 +359,8 @@ class MemberService {
   }
 
   async update(id, organizationId, data, updatedBy) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) return memberSnakeService.update(id, organizationId, data, updatedBy);
     const member = await memberRepository.findOne({ where: { id, organizationId } });
     if (!member) throw new NotFoundError('Member not found.');
 
@@ -489,6 +493,8 @@ class MemberService {
   }
 
   async addNextOfKin(memberId, organizationId, data, addedBy) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) return memberSnakeService.addNextOfKin(memberId, organizationId, data, addedBy);
     const member = await memberRepository.findOne({ where: { id: memberId, organizationId } });
     if (!member) throw new NotFoundError('Member not found.');
 
@@ -501,6 +507,8 @@ class MemberService {
   }
 
   async uploadDocument(memberId, organizationId, fileInfo, uploadedBy) {
+    const schema = await getDbSchema();
+    if (schema.isSnakeCase) return memberSnakeService.uploadDocument(memberId, organizationId, fileInfo, uploadedBy);
     const member = await memberRepository.findOne({ where: { id: memberId, organizationId } });
     if (!member) throw new NotFoundError('Member not found.');
 
