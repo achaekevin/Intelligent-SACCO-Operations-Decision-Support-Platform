@@ -658,47 +658,65 @@ const Dashboard = () => {
         )
       })()}
 
-      {!loading && savingsGrowth.length > 0 && (
-        <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-4 mb-4">
-          <ChartCard title="Savings Growth" subtitle="Total savings vs. share capital (KES millions)">
-            <ResponsiveContainer width="100%" height={300}>
-              <AreaChart data={savingsGrowth}>
-                <defs>
-                  <linearGradient id="savingsGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#493326" stopOpacity={0.28} />
-                    <stop offset="100%" stopColor="#493326" stopOpacity={0} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E8E1D8" />
-                <XAxis dataKey="month" tick={{ fontSize: 12, fill: '#5A524B' }} axisLine={false} tickLine={false} />
-                <YAxis tick={{ fontSize: 12, fill: '#5A524B' }} axisLine={false} tickLine={false} />
-                <Tooltip contentStyle={{ fontSize: 12, borderColor: '#E8E1D8', backgroundColor: '#FFFFFF', color: '#292521' }} />
-                <Area type="monotone" dataKey="savings" name="Savings" stroke="#493326" strokeWidth={2} fill="url(#savingsGrad)" />
-                <Line type="monotone" dataKey="shareCapital" name="Share Capital" stroke="#79563F" strokeWidth={2} dot={false} />
-                <Legend wrapperStyle={{ fontSize: 12 }} />
-              </AreaChart>
-            </ResponsiveContainer>
-          </ChartCard>
+      {!loading && (() => {
+        const hasSavingsActivity = savingsGrowth.some(
+          (d) => Number(d.savings || 0) > 0 || Number(d.shareCapital || 0) > 0
+        )
+        const hasMemberActivity = memberGrowth.some((d) => Number(d.members || 0) > 0)
+        return (
+          <div className="grid grid-cols-1 lg:grid-cols-2 gap-3 sm:gap-4 mb-4">
+            <ChartCard title="Savings Growth" subtitle="Total savings vs. share capital (KES millions)">
+              {!hasSavingsActivity ? (
+                <div className="h-[300px] flex items-center justify-center text-sm text-[#746C64] dark:text-ink-300 text-center px-4">
+                  No savings or share capital balances posted yet.
+                </div>
+              ) : (
+                <ResponsiveContainer width="100%" height={300}>
+                  <AreaChart data={savingsGrowth}>
+                    <defs>
+                      <linearGradient id="savingsGrad" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="#493326" stopOpacity={0.28} />
+                        <stop offset="100%" stopColor="#493326" stopOpacity={0} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E8E1D8" />
+                    <XAxis dataKey="month" tick={{ fontSize: 12, fill: '#5A524B' }} axisLine={false} tickLine={false} />
+                    <YAxis tick={{ fontSize: 12, fill: '#5A524B' }} axisLine={false} tickLine={false} />
+                    <Tooltip contentStyle={{ fontSize: 12, borderColor: '#E8E1D8', backgroundColor: '#FFFFFF', color: '#292521' }} />
+                    <Area type="monotone" dataKey="savings" name="Savings" stroke="#493326" strokeWidth={2} fill="url(#savingsGrad)" />
+                    <Line type="monotone" dataKey="shareCapital" name="Share Capital" stroke="#79563F" strokeWidth={2} dot={false} />
+                    <Legend wrapperStyle={{ fontSize: 12 }} />
+                  </AreaChart>
+                </ResponsiveContainer>
+              )}
+            </ChartCard>
 
-          <ChartCard title="Member Growth" subtitle="Cumulative registered members">
-            <ResponsiveContainer width="100%" height={300}>
-              <AreaChart data={memberGrowth}>
-                <defs>
-                  <linearGradient id="memberGrad" x1="0" y1="0" x2="0" y2="1">
-                    <stop offset="0%" stopColor="#79563F" stopOpacity={0.28} />
-                    <stop offset="100%" stopColor="#79563F" stopOpacity={0} />
-                  </linearGradient>
-                </defs>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E8E1D8" />
-                <XAxis dataKey="month" tick={{ fontSize: 12, fill: '#5A524B' }} axisLine={false} tickLine={false} />
-                <YAxis tick={{ fontSize: 12, fill: '#5A524B' }} axisLine={false} tickLine={false} />
-                <Tooltip contentStyle={{ fontSize: 12, borderColor: '#E8E1D8', backgroundColor: '#FFFFFF', color: '#292521' }} />
-                <Area type="monotone" dataKey="members" stroke="#79563F" strokeWidth={2} fill="url(#memberGrad)" />
-              </AreaChart>
-            </ResponsiveContainer>
-          </ChartCard>
-        </div>
-      )}
+            <ChartCard title="Member Growth" subtitle="Cumulative registered members">
+              {!hasMemberActivity ? (
+                <div className="h-[300px] flex items-center justify-center text-sm text-[#746C64] dark:text-ink-300 text-center px-4">
+                  No member growth activity recorded yet.
+                </div>
+              ) : (
+                <ResponsiveContainer width="100%" height={300}>
+                  <AreaChart data={memberGrowth}>
+                    <defs>
+                      <linearGradient id="memberGrad" x1="0" y1="0" x2="0" y2="1">
+                        <stop offset="0%" stopColor="#79563F" stopOpacity={0.28} />
+                        <stop offset="100%" stopColor="#79563F" stopOpacity={0} />
+                      </linearGradient>
+                    </defs>
+                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E8E1D8" />
+                    <XAxis dataKey="month" tick={{ fontSize: 12, fill: '#5A524B' }} axisLine={false} tickLine={false} />
+                    <YAxis tick={{ fontSize: 12, fill: '#5A524B' }} axisLine={false} tickLine={false} />
+                    <Tooltip contentStyle={{ fontSize: 12, borderColor: '#E8E1D8', backgroundColor: '#FFFFFF', color: '#292521' }} />
+                    <Area type="monotone" dataKey="members" stroke="#79563F" strokeWidth={2} fill="url(#memberGrad)" />
+                  </AreaChart>
+                </ResponsiveContainer>
+              )}
+            </ChartCard>
+          </div>
+        )
+      })()}
 
       {!loading && transactions.length > 0 && (
         <div className="mt-4 overflow-x-auto">

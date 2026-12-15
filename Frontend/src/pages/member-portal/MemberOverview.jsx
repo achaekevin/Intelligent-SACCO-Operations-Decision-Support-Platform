@@ -410,7 +410,7 @@ const MemberOverview = () => {
         </div>
       )}
 
-      {savingsGrowth.length > 0 && (
+      {savingsGrowth.some((d) => Number(d.savings || 0) > 0 || Number(d.shareCapital || 0) > 0) && (
         <ErrorBoundary scope="route" homeTo="/portal">
           <ChartCard title="Your Savings Growth" subtitle="Last 6 months (KES millions)" height={240}>
             <ResponsiveContainer>

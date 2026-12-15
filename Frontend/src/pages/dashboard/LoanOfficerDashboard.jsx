@@ -303,16 +303,22 @@ const LoanOfficerDashboard = () => {
             title="Loan Disbursements vs Repayments (Millions KES)"
             subtitle="6-month trend"
           >
-            <ResponsiveContainer width="100%" height={220}>
-              <AreaChart data={portfolioTrend}>
-                <CartesianGrid strokeDasharray="3 3" stroke="#E8E1D8" />
-                <XAxis dataKey="month" tick={{ fontSize: 12, fill: '#5A524B' }} />
-                <YAxis tick={{ fontSize: 12, fill: '#5A524B' }} />
-                <Tooltip formatter={(value) => `${value}M KES`} contentStyle={{ borderColor: '#E8E1D8', backgroundColor: '#FFFFFF', color: '#292521' }} />
-                <Area type="monotone" dataKey="Disbursed" stroke="#493326" fill="#D7BE9D" fillOpacity={0.35} />
-                <Area type="monotone" dataKey="Repaid" stroke="#287A52" fill="#EAF5EF" fillOpacity={0.5} />
-              </AreaChart>
-            </ResponsiveContainer>
+            {!portfolioTrend.some((t) => Number(t.Disbursed || 0) > 0 || Number(t.Repaid || 0) > 0) ? (
+              <div className="h-[220px] flex items-center justify-center text-xs text-[#5A524B] dark:text-ink-300 text-center px-4">
+                No loan disbursements or repayments recorded yet.
+              </div>
+            ) : (
+              <ResponsiveContainer width="100%" height={220}>
+                <AreaChart data={portfolioTrend}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="#E8E1D8" />
+                  <XAxis dataKey="month" tick={{ fontSize: 12, fill: '#5A524B' }} />
+                  <YAxis tick={{ fontSize: 12, fill: '#5A524B' }} />
+                  <Tooltip formatter={(value) => `${value}M KES`} contentStyle={{ borderColor: '#E8E1D8', backgroundColor: '#FFFFFF', color: '#292521' }} />
+                  <Area type="monotone" dataKey="Disbursed" stroke="#493326" fill="#D7BE9D" fillOpacity={0.35} />
+                  <Area type="monotone" dataKey="Repaid" stroke="#287A52" fill="#EAF5EF" fillOpacity={0.5} />
+                </AreaChart>
+              </ResponsiveContainer>
+            )}
           </ChartCard>
         </div>
       </div>

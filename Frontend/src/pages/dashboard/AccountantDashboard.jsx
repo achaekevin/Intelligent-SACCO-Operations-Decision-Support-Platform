@@ -149,16 +149,22 @@ export default function AccountantDashboard() {
             <BarChart3 className="w-5 h-5 text-[#79563F] dark:text-[#D7BE9D]" /> Income vs Expenses Monthly Performance
           </h3>
           <div className="h-64">
-            <ResponsiveContainer width="100%" height="100%">
-              <AreaChart data={cashFlowTrend}>
-                <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E8E1D8" />
-                <XAxis dataKey="month" tick={{ fontSize: 12, fill: '#746C64' }} />
-                <YAxis tick={{ fontSize: 12, fill: '#746C64' }} />
-                <Tooltip formatter={(value) => formatKES(value)} contentStyle={{ borderColor: '#E8E1D8', backgroundColor: '#FFFFFF', color: '#292521' }} />
-                <Area type="monotone" dataKey="Income" stroke="#493326" fill="#D7BE9D" fillOpacity={0.35} />
-                <Area type="monotone" dataKey="Expenses" stroke="#B42318" fill="#FDECEC" fillOpacity={0.5} />
-              </AreaChart>
-            </ResponsiveContainer>
+            {!cashFlowTrend.some((t) => Number(t.Income || 0) > 0 || Number(t.Expenses || 0) > 0) ? (
+              <div className="h-full flex items-center justify-center text-xs text-[#746C64] dark:text-ink-300 text-center px-4">
+                No income or expense postings recorded yet.
+              </div>
+            ) : (
+              <ResponsiveContainer width="100%" height="100%">
+                <AreaChart data={cashFlowTrend}>
+                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#E8E1D8" />
+                  <XAxis dataKey="month" tick={{ fontSize: 12, fill: '#746C64' }} />
+                  <YAxis tick={{ fontSize: 12, fill: '#746C64' }} />
+                  <Tooltip formatter={(value) => formatKES(value)} contentStyle={{ borderColor: '#E8E1D8', backgroundColor: '#FFFFFF', color: '#292521' }} />
+                  <Area type="monotone" dataKey="Income" stroke="#493326" fill="#D7BE9D" fillOpacity={0.35} />
+                  <Area type="monotone" dataKey="Expenses" stroke="#B42318" fill="#FDECEC" fillOpacity={0.5} />
+                </AreaChart>
+              </ResponsiveContainer>
+            )}
           </div>
         </div>
 
