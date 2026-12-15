@@ -48,10 +48,10 @@ const writeUserSecurityAudit = async (actorId, action, entityId, oldValues, newV
 };
 
 const createUserSchema = Joi.object({
-  firstName:   Joi.string().min(2).max(100).required(),
-  lastName:    Joi.string().min(2).max(100).required(),
-  email:       Joi.string().email().required(),
-  phone:       Joi.string().pattern(/^\+?[\d\s\-]{9,15}$/).required(),
+  firstName:   Joi.string().trim().min(2).max(100).required(),
+  lastName:    Joi.string().trim().min(2).max(100).required(),
+  email:       Joi.string().trim().email().required(),
+  phone:       Joi.string().trim().pattern(/^\+?[\d\s\-]{9,15}$/).required(),
   role:        Joi.string().valid(...Object.values(ROLES)).required(),
   branchId:    Joi.string().uuid().optional().allow(null, ''),
   password:    Joi.string().min(8).optional().allow(null, ''),
@@ -168,7 +168,12 @@ router.post('/', authorize(...admins), validate(createUserSchema), auditLog('cre
 
     if (schema.isSnakeCase) {
       await ensureGovernanceTables();
-      const existingRows = await safeQuery(`SELECT id FROM users WHERE LOWER(email) = ? LIMIT 1`, [email.toLowerCase()]);
+      const cleanEmail = String(email).trim().toLowerCase();
+      const cleanUsername = cleanEmail.slice(0, 100);
+      const existingRows = await safeQuery(
+        `SELECT id FROM users WHERE LOWER(email) = ? OR LOWER(username) = ? LIMIT 1`,
+        [cleanEmail, cleanUsername]
+      );
       if (existingRows.length > 0) throw new ConflictError('A user with this email already exists.');
 
       const tempPassword = password || generateSecureTempPassword(12);
@@ -183,14 +188,14 @@ router.post('/', authorize(...admins), validate(createUserSchema), auditLog('cre
         {
           replacements: [
             id, req.user.organizationId, branchId || req.user.branchId || null,
-            email.toLowerCase(), email.toLowerCase(), hash, firstName, lastName, phone, userType, role,
+            cleanUsername, cleanEmail, hash, firstName.trim(), lastName.trim(), phone.trim(), userType, role,
           ],
         }
       );
 
       const prevRevoked = await safeQuery(
         `SELECT user_id FROM revoked_users WHERE LOWER(email) = ?`,
-        [email.toLowerCase()]
+        [cleanEmail]
       );
       for (const rev of prevRevoked) {
         if (rev?.user_id) {
@@ -200,18 +205,18 @@ router.post('/', authorize(...admins), validate(createUserSchema), auditLog('cre
       }
       await sequelize.query(
         `DELETE FROM revoked_users WHERE LOWER(email) = ?`,
-        { replacements: [email.toLowerCase()] }
+        { replacements: [cleanEmail] }
       );
 
-      logger.info(`Staff user created in sacco_db: ${email} (${role}) by ${req.user.email}`);
+      logger.info(`Staff user created in sacco_db: ${cleanEmail} (${role}) by ${req.user.email}`);
       return createdResponse(res, {
-        message: `Staff user ${firstName} ${lastName} (${role}) created.`,
+        message: `Staff user ${firstName.trim()} ${lastName.trim()} (${role}) created.`,
         data: {
           id,
-          firstName,
-          lastName,
-          email: email.toLowerCase(),
-          phone,
+          firstName: firstName.trim(),
+          lastName: lastName.trim(),
+          email: cleanEmail,
+          phone: phone.trim(),
           role,
           branchId: branchId || req.user.branchId,
           status: 'active',

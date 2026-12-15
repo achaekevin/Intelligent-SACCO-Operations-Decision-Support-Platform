@@ -16,7 +16,7 @@ const INITIAL_FORM = {
   firstName: '',
   lastName: '',
   email: '',
-  phone: '+254700000000',
+  phone: '',
   role: 'loan_officer',
   branchId: '',
   password: '',
@@ -143,13 +143,12 @@ const UsersAndRoles = () => {
       })
       const created = res.data?.data || {}
       toast.success(res.data?.message || 'Staff account created')
-      if (created.temporaryPassword) {
-        setCreatedBanner({
-          name: `${firstName} ${lastName}`,
-          email: created.email || email,
-          temporaryPassword: created.temporaryPassword,
-        })
-      }
+      setCreatedBanner({
+        name: `${firstName} ${lastName}`,
+        email: created.email || email,
+        roleLabel: ROLE_LABELS[created.role || form.role] || created.role || form.role,
+        temporaryPassword: created.temporaryPassword || null,
+      })
       setShowForm(false)
       setForm(INITIAL_FORM)
       loadAll()
@@ -231,6 +230,7 @@ const UsersAndRoles = () => {
             icon={Plus}
             onClick={() => {
               setFormError('')
+              setForm(INITIAL_FORM)
               setShowForm((s) => !s)
             }}
           >
@@ -243,11 +243,19 @@ const UsersAndRoles = () => {
         <div className="p-4 rounded-2xl bg-[#ECFDF3] dark:bg-ink-800 border border-[#A6F4C5] dark:border-success flex items-start justify-between gap-4">
           <div className="flex items-start gap-3">
             <CheckCircle2 className="text-[#287A52] shrink-0 mt-0.5" size={18} />
-            <div className="text-sm text-[#292521] dark:text-ivory">
-              <p className="font-semibold">Staff account created for {createdBanner.name} ({createdBanner.email})</p>
-              <p className="text-xs text-[#746C64] dark:text-ink-300 mt-1">
-                Temporary password: <code className="px-2 py-0.5 rounded bg-white dark:bg-ink-900 border font-mono font-bold">{createdBanner.temporaryPassword}</code>
+            <div className="text-sm text-[#1F1B18] dark:text-ivory">
+              <p className="font-semibold">
+                Staff account created for {createdBanner.name} ({createdBanner.email}) — {createdBanner.roleLabel}
               </p>
+              {createdBanner.temporaryPassword ? (
+                <p className="text-xs text-[#4B433C] dark:text-ink-200 mt-1">
+                  Temporary password: <code className="px-2 py-0.5 rounded bg-white dark:bg-ink-900 border font-mono font-bold">{createdBanner.temporaryPassword}</code>
+                </p>
+              ) : (
+                <p className="text-xs text-[#4B433C] dark:text-ink-200 mt-1">
+                  Configured password saved. This staff member can sign in immediately with their email and password.
+                </p>
+              )}
             </div>
           </div>
           <button
@@ -299,50 +307,55 @@ const UsersAndRoles = () => {
             </div>
           )}
 
-          <form onSubmit={handleCreateUser} noValidate className="grid grid-cols-1 md:grid-cols-3 gap-4">
+          <form onSubmit={handleCreateUser} noValidate autoComplete="off" className="grid grid-cols-1 md:grid-cols-3 gap-4">
             <div>
-              <label className="block text-xs font-semibold text-[#292521] dark:text-ivory mb-1">First Name *</label>
+              <label className="block text-xs font-semibold text-[#1F1B18] dark:text-ivory mb-1">First Name *</label>
               <input
-                placeholder="e.g. Jane"
+                name="staffFirstName"
+                autoComplete="off"
                 value={form.firstName}
                 onChange={(e) => { setFormError(''); setForm({ ...form, firstName: e.target.value }) }}
-                className="w-full px-3 py-2 border border-[#E8E1D8] dark:border-ink-600 rounded-xl text-sm bg-white dark:bg-ink-900"
+                className="w-full px-3 py-2 border border-[#E8E1D8] dark:border-ink-600 rounded-xl text-sm bg-white dark:bg-ink-900 text-[#1F1B18] dark:text-ivory"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-[#292521] dark:text-ivory mb-1">Last Name *</label>
+              <label className="block text-xs font-semibold text-[#1F1B18] dark:text-ivory mb-1">Last Name *</label>
               <input
-                placeholder="e.g. Wanjiku"
+                name="staffLastName"
+                autoComplete="off"
                 value={form.lastName}
                 onChange={(e) => { setFormError(''); setForm({ ...form, lastName: e.target.value }) }}
-                className="w-full px-3 py-2 border border-[#E8E1D8] dark:border-ink-600 rounded-xl text-sm bg-white dark:bg-ink-900"
+                className="w-full px-3 py-2 border border-[#E8E1D8] dark:border-ink-600 rounded-xl text-sm bg-white dark:bg-ink-900 text-[#1F1B18] dark:text-ivory"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-[#292521] dark:text-ivory mb-1">Staff Email *</label>
+              <label className="block text-xs font-semibold text-[#1F1B18] dark:text-ivory mb-1">Staff Email *</label>
               <input
                 type="email"
-                placeholder="jane@sacco.co.ke"
+                name="staffEmail"
+                autoComplete="off"
                 value={form.email}
                 onChange={(e) => { setFormError(''); setForm({ ...form, email: e.target.value }) }}
-                className="w-full px-3 py-2 border border-[#E8E1D8] dark:border-ink-600 rounded-xl text-sm bg-white dark:bg-ink-900"
+                className="w-full px-3 py-2 border border-[#E8E1D8] dark:border-ink-600 rounded-xl text-sm bg-white dark:bg-ink-900 text-[#1F1B18] dark:text-ivory"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-[#292521] dark:text-ivory mb-1">Phone *</label>
+              <label className="block text-xs font-semibold text-[#1F1B18] dark:text-ivory mb-1">Phone *</label>
               <input
-                placeholder="+254700000000"
+                type="tel"
+                name="staffPhone"
+                autoComplete="off"
                 value={form.phone}
                 onChange={(e) => { setFormError(''); setForm({ ...form, phone: e.target.value }) }}
-                className="w-full px-3 py-2 border border-[#E8E1D8] dark:border-ink-600 rounded-xl text-sm bg-white dark:bg-ink-900"
+                className="w-full px-3 py-2 border border-[#E8E1D8] dark:border-ink-600 rounded-xl text-sm bg-white dark:bg-ink-900 text-[#1F1B18] dark:text-ivory"
               />
             </div>
             <div>
-              <label className="block text-xs font-semibold text-[#292521] dark:text-ivory mb-1">Role *</label>
+              <label className="block text-xs font-semibold text-[#1F1B18] dark:text-ivory mb-1">Role *</label>
               <select
                 value={form.role}
                 onChange={(e) => setForm({ ...form, role: e.target.value })}
-                className="w-full px-3 py-2 border border-[#E8E1D8] dark:border-ink-600 rounded-xl text-sm bg-white dark:bg-ink-900"
+                className="w-full px-3 py-2 border border-[#E8E1D8] dark:border-ink-600 rounded-xl text-sm bg-white dark:bg-ink-900 text-[#1F1B18] dark:text-ivory"
               >
                 <option value="manager">Manager</option>
                 <option value="accountant">Accountant</option>
@@ -351,33 +364,34 @@ const UsersAndRoles = () => {
               </select>
             </div>
             <div>
-              <label className="block text-xs font-semibold text-[#292521] dark:text-ivory mb-1">Branch</label>
+              <label className="block text-xs font-semibold text-[#1F1B18] dark:text-ivory mb-1">Branch</label>
               <select
                 value={form.branchId}
                 onChange={(e) => setForm({ ...form, branchId: e.target.value })}
-                className="w-full px-3 py-2 border border-[#E8E1D8] dark:border-ink-600 rounded-xl text-sm bg-white dark:bg-ink-900"
+                className="w-full px-3 py-2 border border-[#E8E1D8] dark:border-ink-600 rounded-xl text-sm bg-white dark:bg-ink-900 text-[#1F1B18] dark:text-ivory"
               >
                 <option value="">Default Branch (HQ)</option>
                 {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
               </select>
             </div>
             <div className="md:col-span-3">
-              <label className="block text-xs font-semibold text-[#292521] dark:text-ivory mb-1">
+              <label className="block text-xs font-semibold text-[#1F1B18] dark:text-ivory mb-1">
                 Initial Password (optional — min 8 chars if entered)
               </label>
               <input
                 type="password"
-                placeholder="Leave blank to auto-generate a secure temporary password"
+                name="staffPassword"
+                autoComplete="new-password"
                 value={form.password}
                 onChange={(e) => { setFormError(''); setForm({ ...form, password: e.target.value }) }}
-                className="w-full md:max-w-md px-3 py-2 border border-[#E8E1D8] dark:border-ink-600 rounded-xl text-sm bg-white dark:bg-ink-900"
+                className="w-full md:max-w-md px-3 py-2 border border-[#E8E1D8] dark:border-ink-600 rounded-xl text-sm bg-white dark:bg-ink-900 text-[#1F1B18] dark:text-ivory"
               />
             </div>
             <div className="md:col-span-3 flex items-center justify-end gap-3 pt-3 border-t border-[#E8E1D8] dark:border-ink-700">
               <Button
                 type="button"
                 variant="outline"
-                onClick={() => { setShowForm(false); setFormError('') }}
+                onClick={() => { setShowForm(false); setFormError(''); setForm(INITIAL_FORM) }}
               >
                 Cancel
               </Button>
