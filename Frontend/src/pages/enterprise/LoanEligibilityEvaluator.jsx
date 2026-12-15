@@ -25,8 +25,8 @@ export default function LoanEligibilityEvaluator() {
   const [productsLoading, setProductsLoading] = useState(true);
   const [loanProductId, setLoanProductId] = useState('');
   const [memberId, setMemberId] = useState('');
-  const [requestedAmount, setRequestedAmount] = useState('450000');
-  const [monthlyIncome, setMonthlyIncome] = useState('80000');
+  const [requestedAmount, setRequestedAmount] = useState('');
+  const [monthlyIncome, setMonthlyIncome] = useState('');
   const [loading, setLoading] = useState(false);
   const [evalError, setEvalError] = useState(null);
   const [fieldError, setFieldError] = useState('');
@@ -141,15 +141,7 @@ useEffect(() => {
     ]);
     if (!active) return;
     if (memberList.length > 0) {
-      const firstId = memberList[0].id;
-      setMemberId(firstId);
-      await runAssessment({
-        targetMemberId: firstId,
-        targetProductId: '',
-        targetRequested: '450000',
-        targetIncome: '80000',
-        silentValidation: true,
-      });
+      setMemberId(memberList[0].id);
     }
   };
   init();

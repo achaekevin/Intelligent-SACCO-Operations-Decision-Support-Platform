@@ -12,11 +12,11 @@ export default function DynamicProductBuilderPage() {
   const [creating, setCreating] = useState(false);
   const [type, setType] = useState('LOAN');
   const [name, setName] = useState('');
-  const [interestRate, setInterestRate] = useState(8.5);
-  const [maxAmount, setMaxAmount] = useState(500000);
-  const [gracePeriodMonths, setGracePeriodMonths] = useState(3);
-  const [minDeposit, setMinDeposit] = useState(500);
-  const [withdrawalLockMonths, setWithdrawalLockMonths] = useState(12);
+  const [interestRate, setInterestRate] = useState('');
+  const [maxAmount, setMaxAmount] = useState('');
+  const [gracePeriodMonths, setGracePeriodMonths] = useState('');
+  const [minDeposit, setMinDeposit] = useState('');
+  const [withdrawalLockMonths, setWithdrawalLockMonths] = useState('');
 
   const loadProducts = useCallback(async () => {
     setLoadError(null);
